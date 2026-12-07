@@ -19,6 +19,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "CalculiX.h"
+#include "nonlinear_diagnostics.h"
 #ifdef SPOOLES 
    #include "spooles.h"
 #endif
@@ -72,6 +73,8 @@ void checkdivergence(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
        => repeat the increment with a smaller size */
 
 	*dtheta=*dtheta*qa[2];
+	ccx_nldiag_cutback(jobnamec,*istep,*iinc,*icutb+1,
+	                   "network_requested_pnewdt",*dtheta/qa[2],*dtheta);
 	printf("increment size decrease requested by the network\n\n");
 	*dthetaref=*dtheta;
 	printf(" divergence; the increment size is decreased to %e\n",*dtheta**tper);
