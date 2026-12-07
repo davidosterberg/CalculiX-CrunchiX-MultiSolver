@@ -26,6 +26,7 @@ option(PARDISO "enable Pardiso solver" OFF)
 option(PASTIX "enable PaStiX solver" OFF)
 option(PASTIX4CALCULIX "enable forked PaStiX4CalculiX solver" OFF)
 option(MKL "use Intel OneAPI MKL (BLAS/LAPACK)" OFF)
+option(CCX_ENABLE_NONLINEAR_DIAGNOSTICS "compile optional nonlinear iteration diagnostics" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -75,6 +76,9 @@ target_compile_definitions(ccx PUBLIC
   ARCH=${CMAKE_SYSTEM_NAME}
   MATRIXSTORAGE
 )
+if(CCX_ENABLE_NONLINEAR_DIAGNOSTICS)
+  target_compile_definitions(ccx PUBLIC CCX_ENABLE_NONLINEAR_DIAGNOSTICS)
+endif()
 target_link_libraries(ccx PUBLIC flags)
 
 add_executable(CalculiX src/CalculiX.c)

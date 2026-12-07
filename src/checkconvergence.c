@@ -19,6 +19,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "CalculiX.h"
+#include "nonlinear_diagnostics.h"
 #ifdef SPOOLES 
 #include "spooles.h"
 #endif
@@ -675,6 +676,11 @@ void checkconvergence(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 	    }
 	  }
 	  *dthetaref=*dtheta;
+	  ccx_nldiag_cutback(jobnamec,*istep,*iinc,*icutb+1,
+	                     qa[2]>0. ? "material_requested_pnewdt" :
+	                     (idivergence==1 ? "nonlinear_divergence" :
+	                      "convergence_control"),
+	                     dthetaold,*dtheta);
 	  printf(" Divergence; the increment size is decreased to %e\n",*dtheta**tper);
 	  printf(" the increment is reattempted\n\n");
 
@@ -818,8 +824,16 @@ void checkconvergence(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
       if((((iest>ic)||(*iit==ic))&&(*mortar!=1))||((*mortar==1)&&(*iit==itf2f))){
 		
 	if(*idrct!=1){
+	  dthetaold=*dtheta;
 	  if((*mortar!=1)||(*icutb!=0)) *dtheta=*dtheta*dc;
 	  *dthetaref=*dtheta;
+	  if((*mortar==1)&&(*iit==itf2f)){
+	    ccx_nldiag_cutback(jobnamec,*istep,*iinc,*icutb+1,
+	                       "contact_iteration_limit",dthetaold,*dtheta);
+	  }else{
+	    ccx_nldiag_cutback(jobnamec,*istep,*iinc,*icutb+1,
+	                       "slow_convergence",dthetaold,*dtheta);
+	  }
 	  if((*mortar==1)&&(*iit==itf2f)){
 	    printf( " Maximum number of iterations for face-to-face contact reached\n");
 	    printf(" the increment size is decreased to %e\n",*dtheta**tper);

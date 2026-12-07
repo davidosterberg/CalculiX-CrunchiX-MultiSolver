@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include "CalculiX.h"
 #include "mortar.h"
+#include "nonlinear_diagnostics.h"
 #ifdef SPOOLES
 #include "spooles.h"
 #endif
@@ -187,6 +188,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     *fullgmatrix=NULL,*fullr=NULL,*alglob=NULL,*damn=NULL,*errn=NULL;
 	 
   FILE *f1;
+#ifdef CCX_ENABLE_NONLINEAR_DIAGNOSTICS
+  double ccx_nldiag_residual_norm;
+#endif
 
 #ifdef SGI
   ITG token;
@@ -2343,6 +2347,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     } 
       
     iit=1;
+    flinesearch=1.;
 
     /* change due to previous checkdivergence routine */
 
@@ -3482,6 +3487,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       /* line search (only for static surface-to-surface penalty contact)
          and not in the first iteration */
 
+      flinesearch=1.;
       if((*mortar==1)&&(iit!=1)&&(*ne-ne0>0)&&(*nmethod!=4)){
 
 	SFREE(v);SFREE(stx);SFREE(fn);
@@ -3708,6 +3714,18 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  
 	FORTRAN(writecvg,(istep,&iinc,&icutb,&iit,ne,&ne0,ram,qam,cam,uam,
 			  ithermal));
+
+	/* Optional nonlinear diagnostics are compiled out unless explicitly
+	   enabled. Contact-state breakdown is not inferred from spring count. */
+	#ifdef CCX_ENABLE_NONLINEAR_DIAGNOSTICS
+	ccx_nldiag_residual_norm=0.;
+	for(k=0;k<neq[1];++k){
+	  ccx_nldiag_residual_norm+=b[k]*b[k];
+	}
+	ccx_nldiag_iteration(jobnamec,*istep,iinc,icutb+1,iit,time,dtime,
+	                      sqrt(ccx_nldiag_residual_norm),NAN,cam[0],
+	                      -1,-1,-1,NAN,-1,*ne-ne0,iflagact,flinesearch);
+	#endif
 
 	checkconvergence(co,nk,kon,ipkon,lakon,ne,stn,nmethod, 
 			 kode,filab,een,t1act,&time,epn,ielmat,matname,enern, 
