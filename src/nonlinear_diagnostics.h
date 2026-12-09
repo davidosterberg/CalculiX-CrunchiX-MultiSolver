@@ -34,6 +34,8 @@ void ccx_nldiag_iteration(char *jobname, ITG step, ITG increment,
 void ccx_nldiag_cutback(char *jobname, ITG step, ITG increment,
                         ITG attempt, const char *reason,
                         double old_increment, double new_increment);
+void ccx_nldiag_pressure_recovery(char *jobname, ITG step, ITG provisional_increment,
+                                  double pressure_ratio, double threshold);
 #else
 static inline void ccx_nldiag_contact_reset(void) {}
 static inline void ccx_nldiag_contact_counts(ITG *open_count,
@@ -45,6 +47,7 @@ static inline void ccx_nldiag_contact_counts(ITG *open_count,
 }
 #define ccx_nldiag_iteration(...) ((void)0)
 #define ccx_nldiag_cutback(...) ((void)0)
+#define ccx_nldiag_pressure_recovery(...) ((void)0)
 void FORTRAN(ccx_nldiag_contact_site_register,(ITG *site_id,
     ITG *formulation, ITG *slave_element, ITG *slave_face,
     ITG *slave_node_count, ITG *slave_nodes, ITG *master_element,

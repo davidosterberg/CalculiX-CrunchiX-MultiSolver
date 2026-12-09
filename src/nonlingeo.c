@@ -19,9 +19,68 @@
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include "CalculiX.h"
 #include "mortar.h"
 #include "nonlinear_diagnostics.h"
+
+static ITG ccx_read_experimental_settings(char *jobname, ITG *every_increment) {
+  char path[512],line[1024];
+  size_t n=0;
+  ITG in_experimental=0;
+  FILE *input;
+  *every_increment=0;
+  while(n<132 && jobname[n]!='\0' && jobname[n]!=' ') ++n;
+  if(n==0 || n>=sizeof(path)-5) return 0;
+  memcpy(path,jobname,n);
+  memcpy(path+n,".inp",5);
+  input=fopen(path,"r");
+  if(input==NULL) return 0;
+  while(fgets(line,sizeof(line),input)!=NULL) {
+    char *p=line,*end,*equals;
+    while(isspace((unsigned char)*p)) ++p;
+    if(*p=='\0' || *p=='\n' || (*p=='*' && p[1]=='*')) continue;
+    if(*p=='*') {
+      char keyword[64];
+      size_t i=0;
+      ++p;
+      while(*p && *p!=',' && !isspace((unsigned char)*p) && i<sizeof(keyword)-1)
+        keyword[i++]=(char)toupper((unsigned char)*p++);
+      keyword[i]='\0';
+      in_experimental=(strcmp(keyword,"EXPERIMENTAL")==0);
+      continue;
+    }
+    if(!in_experimental) continue;
+    end=strpbrk(p,"\r\n");
+    if(end!=NULL) *end='\0';
+    equals=strchr(p,'=');
+    if(equals==NULL) {
+      fprintf(stderr,"*ERROR: expected NAME=VALUE in *EXPERIMENTAL block: %s\n",p);
+      fclose(input); return -1;
+    }
+    *equals++='\0';
+    end=p+strlen(p);
+    while(end>p && isspace((unsigned char)end[-1])) *--end='\0';
+    while(isspace((unsigned char)*equals)) ++equals;
+    end=equals+strlen(equals);
+    while(end>equals && isspace((unsigned char)end[-1])) *--end='\0';
+    for(end=p;*end;++end) *end=(char)toupper((unsigned char)*end);
+    for(end=equals;*end;++end) *end=(char)toupper((unsigned char)*end);
+    if(strcmp(p,"PRESSURE_CHECK_FREQUENCY")==0) {
+      if(strcmp(equals,"EVERY_INCREMENT")==0) *every_increment=1;
+      else if(strcmp(equals,"END_OF_STEP")==0) *every_increment=0;
+      else {
+        fprintf(stderr,"*ERROR: invalid PRESSURE_CHECK_FREQUENCY=%s\n",equals);
+        fclose(input); return -1;
+      }
+    } else {
+      fprintf(stderr,"*ERROR: unknown *EXPERIMENTAL setting '%s'\n",p);
+      fclose(input); return -1;
+    }
+  }
+  fclose(input);
+  return 1;
+}
 #ifdef SPOOLES
 #include "spooles.h"
 #endif
@@ -147,7 +206,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     intpointvarm,calcul_fn,calcul_f,calcul_qa,calcul_cauchy,ikin,
     intpointvart,*jqbi=NULL,*irowbi=NULL,*jqib=NULL,*irowib=NULL,
     idispfrdonly,*inumcp=NULL,nmethodold=*nmethod,*inoel=NULL,
-    materialchange=0;
+    materialchange=0,pressurecheckeveryinc=0,experimentalsettingsvalid=1;
 
   double *stn=NULL,*v=NULL,*een=NULL,cam[5],*epn=NULL,*cg=NULL,
     *cdn=NULL,*pslavsurfold=NULL,*fextload=NULL,
@@ -160,7 +219,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     *xforcact=NULL,*xloadact=NULL,*fext=NULL,*clearini=NULL,
     reltime,time,bet=0.,gam=0.,*aux2=NULL,dtime,*fini=NULL,
     *fextini=NULL,*veini=NULL,*accini=NULL,*xstateini=NULL,
-    *ampli=NULL,scal1,*eei=NULL,*t1ini=NULL,pressureratio,
+     *ampli=NULL,scal1,*eei=NULL,*t1ini=NULL,pressureratio,
+     pressureratiothreshold=-0.05,
     *xbounini=NULL,dev,*xstiff=NULL,*stx=NULL,*stiini=NULL,
     *enern=NULL,*coefmpc=NULL,*aux=NULL,*xstaten=NULL,
     *coefmpcref=NULL,*enerini=NULL,*emn=NULL,alpham,betam,
@@ -188,6 +248,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     *fullgmatrix=NULL,*fullr=NULL,*alglob=NULL,*damn=NULL,*errn=NULL;
 	 
   FILE *f1;
+  experimentalsettingsvalid=ccx_read_experimental_settings(
+      jobnamec,&pressurecheckeveryinc);
+  if(experimentalsettingsvalid<0) exit(1);
 #ifdef CCX_ENABLE_NONLINEAR_DIAGNOSTICS
   double ccx_nldiag_residual_norm;
   ITG ccx_nldiag_open_count, ccx_nldiag_sticking_count,
@@ -3592,7 +3655,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	   for face-to-face contact
 	   only done at the end of a step */
 
-	if((*mortar==1)&&(1.-theta-dtheta<=1.e-6)){
+	if((*mortar==1)&&((1.-theta-dtheta<=1.e-6)||pressurecheckeveryinc)){
 	  FORTRAN(negativepressure,(&ne0,ne,mi,stx,&pressureratio));
 	}else{pressureratio=0.;}
       }
@@ -3917,12 +3980,20 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 
       if(*ithermal!=2){
 	if(negpres==0){
-	  if((*mortar==1)&&(1.-theta-dtheta<=1.e-6)&&(itruecontact==1)){
+	  if((*mortar==1)&&((1.-theta-dtheta<=1.e-6)||pressurecheckeveryinc)&&
+	     (itruecontact==1)){
 	    printf(" pressure ratio (smallest/largest pressure over all contact areas) =%e\n\n",pressureratio);
-	    	    if(pressureratio<-0.05){
-	    //	    if((pressureratio<-0.05)||((*nmethod==1)&&(iperturb[1]==1))){
-	      printf(" zero-size increment is appended\n\n");
-	      negpres=1;theta=1.-1.e-6;dtheta=1.e-6;
+	      if(pressureratio<pressureratiothreshold){
+	      printf(" pressure recovery increment is appended\n\n");
+	      ccx_nldiag_pressure_recovery(jobnamec,*istep,iinc,
+					   pressureratio,pressureratiothreshold);
+	      negpres=1;
+	      if(1.-theta-dtheta<=1.e-6){
+	        theta=1.-1.e-6;dtheta=1.e-6;
+	      }else{
+	        dtheta=dtime/(*tper);
+	        theta-=dtheta;
+	      }
 	    }
 	  }
 	}else{negpres=0;}
