@@ -41,3 +41,6 @@ test_NewLib/originaltest_json_report.csv
 
 # Benchmarks moved to CalculiX-CrunchiX-Benchmarks; ignore local leftovers
 /benchmarks/
+
+# Local Bolted Flange Study workspace (large generated/results data)
+/bolted-flange-study-work/

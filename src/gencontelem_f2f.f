@@ -44,6 +44,11 @@
      &     imastop(3,*), itriangle(100),ntriangle,ntriangle_,itriold,
      &     itrinew,id,islavsurf(2,*),itiefac(2,*),nelems,m,mint2d,nopes,
      &     igauss,nopem,nodefs(9),indexf,ialeatoric,nmethod
+      integer nldiagstate
+      integer nldiagform,nldiagslavecount,nldiagmastercount
+      integer nldiaghasmaster,nldiaghasgap
+      integer nldiagcontactstatus,nldiagfrictionstatus
+      integer nldiagno
 !     
       real*8 cg(3,*),straight(16,*),co(3,*),vold(0:mi(2),*),p(3),
      &     dist,xo(*),yo(*),zo(*),x(*),y(*),z(*),clearini(3,9,*),
@@ -410,6 +415,17 @@ c     write(*,*) '**regular solution'
                 if(iit.le.0) then
                   pmastsurf(3,igauss)=0.5d0
                 endif
+!     Preserve unmapped slave sites too: their status and gap are unknown,
+!     rather than silently dropping them from an all-sites snapshot.
+                nldiagform=1
+                nldiagslavecount=nopes
+                nldiagmastercount=0
+                nldiaghasmaster=0
+                nldiaghasgap=0
+                call ccx_nldiag_contact_site_register(igauss,
+     &              nldiagform,nelems,jfaces,nldiagslavecount,nodefs,
+     &              nelemm,jfacem,nldiagmastercount,nodefm,
+     &              nldiaghasmaster,p,p,nldiaghasgap,clear)
               else
 !     
 !     determining the clearance
@@ -550,6 +566,29 @@ c     write(*,*) '**regular solution'
 !     distance from surface along normal (= clearance)
 !     
                 clear=al(1)*xn(1)+al(2)*xn(2)+al(3)*xn(3)
+!     Optional formulation-neutral contact-site registration. The site ID is
+!     the solver's global slave integration-point index (igauss).
+                if(int(pmastsurf(3,igauss)).gt.0) then
+                  nldiagform=1
+                  nldiagslavecount=nopes
+                  nldiagmastercount=nopem
+                  nldiaghasmaster=1
+                  nldiaghasgap=1
+                  call ccx_nldiag_contact_site_register(igauss,
+     &              nldiagform,nelems,jfaces,nldiagslavecount,nodefs,
+     &              nelemm,jfacem,nldiagmastercount,nodefm,
+     &              nldiaghasmaster,p,pproj,nldiaghasgap,clear)
+                else
+                  nldiagform=1
+                  nldiagslavecount=nopes
+                  nldiagmastercount=0
+                  nldiaghasmaster=0
+                  nldiaghasgap=0
+                  call ccx_nldiag_contact_site_register(igauss,
+     &              nldiagform,nelems,jfaces,nldiagslavecount,nodefs,
+     &              nelemm,jfacem,nldiagmastercount,nodefm,
+     &              nldiaghasmaster,p,pproj,nldiaghasgap,clear)
+                endif
 !     
                 if((nmethod.eq.4).or.(nmethod.eq.2)) then
 !     
@@ -663,10 +702,39 @@ c     if(harvest.gt.0.9d0) isol=0
      &                     xstateini(6,1,ne0+igauss)**2)
      &                     .lt.1.d-30) isol=0
                     endif
-                  endif
+              endif
 !     
+              endif
+              if(int(pmastsurf(3,igauss)).gt.0) then
+                if(clear.gt.0.d0) then
+                  nldiagcontactstatus=1
+                else
+                  nldiagcontactstatus=2
                 endif
+                if((ncmat_.ge.7).and.(elcon(6,1,imat).gt.0.d0)) then
+                  nldiagfrictionstatus=0
+                  if(clear.gt.0.d0) nldiagfrictionstatus=1
+                else
+                  nldiagfrictionstatus=1
+                endif
+                nldiaghasgap=1
+                nldiagno=0
+                call ccx_nldiag_contact_site_update(igauss,
+     &              nldiagcontactstatus,nldiagfrictionstatus,
+     &              nldiaghasgap,clear,nldiagno,clear,nldiagno,clear,
+     &              nldiagno,clear,nldiagno,clear)
+              endif
 !     
+              endif
+              if(ncmat_.ge.7) then
+                if(elcon(6,1,imat).gt.0.d0) then
+                  if(int(pmastsurf(3,igauss)).gt.0) then
+                    if((isol.eq.0).and.(clear.gt.0.d0)) then
+                      nldiagstate=0
+                      call ccx_nldiag_contact_point(igauss,nldiagstate)
+                    endif
+                  endif
+                endif
               endif
 !     
               if(isol.ne.0) then

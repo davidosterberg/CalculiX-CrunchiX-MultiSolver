@@ -34,6 +34,10 @@
      &     kode,niso,id,nplicon(0:ntmat_,*),npmat_,nelcon(2,*),nener,
      &     nmethod,ne0,nstate_,ielas,jfaces,kscale,konl(26),
      &     igauss,nopes,nopem,nopep,iout,nelem,mscalmethod
+      integer nldiagstate
+      integer nldiagcontactstatus,nldiagfrictionstatus
+      integer nldiaghasgap,nldiaghaspressure,nldiaghasslip
+      integer nldiaghastrial,nldiaghaslimit
 !     
       real*8 xl(3,*),stiff(21),t1l,al(3),vl(0:mi(2),*),stickslope,
      &     pl(3,17),xn(3),alpha,beta,fnl(3,*),tp(3),te(3),ftrial(3),
@@ -42,7 +46,7 @@
      &     plicon(0:2*npmat_,ntmat_,*),um,senergy,cstr(6),dg,venergy,
      &     dfshear,dfnl,springarea(2),overlap,pres,clearini(3,9,*),
      &     xstate(nstate_,mi(1),*),xstateini(nstate_,mi(1),*),t1(3),
-     &     dt1,dte,alnew(3),reltime,weight,xsj2m(3),xs2m(3,7),
+     &     dt1,dte,dslip,alnew(3),reltime,weight,xsj2m(3),xs2m(3,7),
      &     xsj2s(3),xs2s(3,7),shp2s(7,9),pslavsurf(3,*),pmastsurf(6,*),
      &     smscale(*),t2(3),shp2m(7,9)
 !     
@@ -161,6 +165,14 @@
       if(nmethod.eq.1) then
         clear=clear-springarea(2)*(1.d0-reltime)
       endif
+      if(ncmat_.ge.7) then
+        if(elcon(6,1,imat).gt.0.d0) then
+          if(clear.gt.0.d0) then
+            nldiagstate=0
+            call ccx_nldiag_contact_point(igauss,nldiagstate)
+          endif
+        endif
+      endif
       cstr(1)=clear
 !     
 !     
@@ -251,6 +263,27 @@
         fnl(i,nopep)=-stiff(1)*xn(i)
       enddo
       cstr(4)=stiff(1)/springarea(1)
+      if(clear.gt.0.d0) then
+        nldiagcontactstatus=1
+      else
+        nldiagcontactstatus=2
+      endif
+      if((ncmat_.ge.7).and.(elcon(6,1,imat).gt.0.d0)) then
+        nldiagfrictionstatus=0
+        if(clear.gt.0.d0) nldiagfrictionstatus=1
+      else
+        nldiagfrictionstatus=1
+      endif
+      nldiaghasgap=1
+      nldiaghaspressure=1
+      nldiaghasslip=0
+      nldiaghastrial=0
+      nldiaghaslimit=0
+      call ccx_nldiag_contact_site_update(igauss,
+     &    nldiagcontactstatus,nldiagfrictionstatus,
+     &    nldiaghasgap,clear,nldiaghaspressure,cstr(4),
+     &    nldiaghasslip,al(1),nldiaghastrial,dftrial,
+     &    nldiaghaslimit,dfshear)
 !     
 !     Coulomb friction for static calculations
 !     
@@ -339,6 +372,7 @@
             xstate(3+i,1,ne0+igauss)=alnew(i)
             xstate(6+i,1,ne0+igauss)=t(i)
           enddo
+          dslip=dsqrt(t(1)*t(1)+t(2)*t(2)+t(3)*t(3))
 !     
 !     size of normal force
 !     
@@ -373,6 +407,20 @@ c     dftrial=dsqrt(ftrial(1)**2+ftrial(2)**2+ftrial(3)**2)
 !     
           if((dftrial.lt.dfshear).or.(dftrial.le.0.d0).or.
      &         (ielas.eq.1)) then
+            if(clear.le.0.d0) then
+              nldiagstate=1
+              call ccx_nldiag_contact_point(igauss,nldiagstate)
+              nldiagcontactstatus=2
+              nldiagfrictionstatus=2
+              nldiaghasslip=1
+              nldiaghastrial=1
+              nldiaghaslimit=1
+              call ccx_nldiag_contact_site_update(igauss,
+     &            nldiagcontactstatus,nldiagfrictionstatus,
+     &            nldiaghasgap,clear,nldiaghaspressure,cstr(4),
+     &            nldiaghasslip,dslip,nldiaghastrial,dftrial,
+     &            nldiaghaslimit,dfshear)
+            endif
 !     
 !     stick
 !     
@@ -389,6 +437,20 @@ c     dftrial=dsqrt(ftrial(1)**2+ftrial(2)**2+ftrial(3)**2)
 !     
             if(nener.eq.1) senergy=senergy+dftrial*dte/2.d0
           else
+            if(clear.le.0.d0) then
+              nldiagstate=2
+              call ccx_nldiag_contact_point(igauss,nldiagstate)
+              nldiagcontactstatus=2
+              nldiagfrictionstatus=3
+              nldiaghasslip=1
+              nldiaghastrial=1
+              nldiaghaslimit=1
+              call ccx_nldiag_contact_site_update(igauss,
+     &            nldiagcontactstatus,nldiagfrictionstatus,
+     &            nldiaghasgap,clear,nldiaghaspressure,cstr(4),
+     &            nldiaghasslip,dslip,nldiaghastrial,dftrial,
+     &            nldiaghaslimit,dfshear)
+            endif
 !     
 !     slip
 !     
