@@ -626,6 +626,17 @@ c
         call elastics(inpc,textpart,elcon,nelcon,
      &       imat,ntmat_,ncmat_,irstrt,istep,istat,n,
      &       iline,ipol,inl,ipoinp,inp,ipoinpc,ier)
+!
+!     *EXPERIMENTAL: settings are read by the nonlinear solver;
+!     consume the named setting lines here so they are not treated as keywords.
+!
+      elseif(textpart(1)(1:13).eq.'*EXPERIMENTAL') then
+        do
+          call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+     &         ipoinp,inp,ipoinpc)
+          if((istat.lt.0).or.(key.eq.1)) exit
+        enddo
+        if(key.eq.1) iline=iline-1
 !     
       elseif(textpart(1)(1:23).eq.'*ELECTRICALCONDUCTIVITY') then
         call electricalconductivitys(inpc,textpart,alcon,nalcon,

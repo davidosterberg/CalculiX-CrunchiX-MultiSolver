@@ -417,6 +417,22 @@ void ccx_nldiag_cutback(char *jobname, ITG step, ITG increment,
     fputs("}\n", fp);
     fflush(fp);
 }
+
+void ccx_nldiag_pressure_recovery(char *jobname, ITG step,
+                                  ITG provisional_increment,
+                                  double pressure_ratio, double threshold) {
+    FILE *fp = ccx_nldiag_open(jobname);
+    if (fp == NULL) return;
+    fprintf(fp, "{\"schema\":\"ccx-nonlinear-diagnostics\",\"schema_version\":1,"
+            "\"event\":\"pressure_recovery\",\"step\":%d,"
+            "\"provisional_increment\":%d,\"pressure_ratio\":",
+            (int)step, (int)provisional_increment);
+    ccx_nldiag_number(fp, pressure_ratio);
+    fputs(",\"threshold\":", fp);
+    ccx_nldiag_number(fp, threshold);
+    fputs("}\n", fp);
+    fflush(fp);
+}
 #else
 void FORTRAN(ccx_nldiag_contact_point,(ITG *point, ITG *state)) {
     (void)point;

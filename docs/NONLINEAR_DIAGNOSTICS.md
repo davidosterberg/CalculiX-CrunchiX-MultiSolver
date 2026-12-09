@@ -52,7 +52,8 @@ the nonlinear JSONL diagnostics above and does not alter convergence behavior.
 ## Record format and interpretation
 
 Each line is a JSON object with `schema` and `schema_version`. `event` is
-currently `metadata`, `iteration`, `cutback`, or optional `contact_site`.
+currently `metadata`, `iteration`, `cutback`, `pressure_recovery`, or optional
+`contact_site`.
 Iteration records identify
 the step, increment, attempt, Newton iteration, time, and increment time.
 They include the Euclidean norm of the assembled equation residual and the
@@ -85,3 +86,38 @@ adapter does not invent master associations for sites without a projection.
 Cutback records include an explicit reason and old/new increment sizes. These
 are diagnostic observations only; enabling output does not change solver
 decisions.
+
+`pressure_recovery` marks the provisional increment that triggered the
+face-to-face negative-pressure recovery pass. It records the step,
+provisional increment, measured extreme-pressure ratio, and trigger threshold.
+The study ParaView converter uses this explicit event to keep matching
+structural and contact-site frames out of the normal PVD and place them in
+`*.provisional-debug.pvd` collections. When structural FRD frames cannot be
+associated one-to-one with diagnostic increments, it does not guess their
+identity from duplicate timestamps.
+
+## Experimental solver controls
+
+`*EXPERIMENTAL` is a temporary, explicitly unstable interface for evaluating
+solver-behavior changes. Its settings may be renamed, change semantics, or be
+removed at any time, without a deprecation period or backward-compatibility
+guarantee. Do not rely on these settings in production decks or assume they
+will be accepted by other CalculiX builds. Any experiment worth retaining
+should be reviewed separately and moved to a stable, documented interface.
+
+The opt-in `*EXPERIMENTAL` block accepts named settings, one per data line:
+
+```text
+*EXPERIMENTAL
+PRESSURE_CHECK_FREQUENCY=EVERY_INCREMENT
+```
+
+`PRESSURE_CHECK_FREQUENCY` accepts `END_OF_STEP` (the default) or
+`EVERY_INCREMENT`. The recovery threshold remains the solver's existing
+`-0.05`; it is not currently configurable. A ratio below that threshold
+requests a same-load recovery solve at the checked increment. Without a
+frequency setting, the established endpoint-only check is used. Unknown names
+and invalid values are input errors.
+With no block or no frequency setting, the default is `END_OF_STEP`. This is an
+experimental solver control (not merely extra logging); compare results and convergence
+carefully, and do not treat successful completion as physical validation.
