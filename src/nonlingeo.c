@@ -190,6 +190,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
   FILE *f1;
 #ifdef CCX_ENABLE_NONLINEAR_DIAGNOSTICS
   double ccx_nldiag_residual_norm;
+  ITG ccx_nldiag_open_count, ccx_nldiag_sticking_count,
+      ccx_nldiag_sliding_count;
 #endif
 
 #ifdef SGI
@@ -2460,6 +2462,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 
 	  neold=*ne;
 	  *ne=ne0;*nkon=nkon0;
+	#ifdef CCX_ENABLE_NONLINEAR_DIAGNOSTICS
+	  if(*mortar==1) ccx_nldiag_contact_reset();
+	#endif
 	  contact(&ncont,ntie,tieset,nset,set,istartset,iendset,
 		  ialset,itietri,lakon,ipkon,kon,koncont,ne,cg,
 		  straight,nkon,co,vold,ielmat,cs,elcon,istep,
@@ -3722,9 +3727,22 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	for(k=0;k<neq[1];++k){
 	  ccx_nldiag_residual_norm+=b[k]*b[k];
 	}
+	if(*mortar==1){
+	  ccx_nldiag_contact_counts(&ccx_nldiag_open_count,
+	                           &ccx_nldiag_sticking_count,
+	                           &ccx_nldiag_sliding_count);
+	}else{
+	  ccx_nldiag_open_count=-1;
+	  ccx_nldiag_sticking_count=-1;
+	  ccx_nldiag_sliding_count=-1;
+	}
 	ccx_nldiag_iteration(jobnamec,*istep,iinc,icutb+1,iit,time,dtime,
 	                      sqrt(ccx_nldiag_residual_norm),NAN,cam[0],
-	                      -1,-1,-1,NAN,-1,*ne-ne0,iflagact,flinesearch);
+	                      ccx_nldiag_open_count,
+	                      ccx_nldiag_sticking_count,
+	                      ccx_nldiag_sliding_count,NAN,-1,*ne-ne0,
+	                      iflagact,flinesearch);
+	ccx_nldiag_contact_sites_write(jobnamec,*istep,iinc,icutb+1,iit,time);
 	#endif
 
 	checkconvergence(co,nk,kon,ipkon,lakon,ne,stn,nmethod, 
