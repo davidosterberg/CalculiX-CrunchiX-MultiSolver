@@ -16,7 +16,8 @@
 !     along with this program; if not, write to the Free Software
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !
-      subroutine negativepressure(ne0,ne,mi,stx,pressureratio)
+      subroutine negativepressure(ne0,ne,mi,stx,ielmat,elcon,
+     &  ncmat_,ntmat_,legacy,pressureratio,neligible)
 !
 !     calculating the ratio of the smallest pressure to the
 !     largest pressure for face-to-face contact
@@ -25,14 +26,20 @@
 !
       implicit none
 !     
-      integer ne0,ne,mi(*),i
+      integer ne0,ne,mi(*),i,ielmat(mi(3),*),ncmat_,ntmat_,imat,
+     &  neligible,legacy
 !     
-      real*8 stx(6,mi(1),*),presmin,presmax,pressureratio
+      real*8 stx(6,mi(1),*),elcon(0:ncmat_,ntmat_,*),
+     &  presmin,presmax,pressureratio
 !     
       presmax=0.d0
       presmin=0.d0
+      neligible=0
 !     
       do i=ne0+1,ne
+        imat=ielmat(1,i)
+        if((legacy.eq.0).and.(int(elcon(3,1,imat)).eq.4)) cycle
+        neligible=neligible+1
         if(stx(4,1,i).gt.presmax) then
           presmax=stx(4,1,i)
         elseif(stx(4,1,i).lt.presmin) then
@@ -54,6 +61,7 @@
 !     
           pressureratio=-1.d30
         endif
+        return
       endif
 !      
       pressureratio=presmin/presmax

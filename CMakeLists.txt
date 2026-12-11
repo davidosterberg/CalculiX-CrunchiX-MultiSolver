@@ -41,7 +41,6 @@ option(CCX_INT64       "Use 64-bit integers (-DINTSIZE64)"           OFF)
 option(CCX_SPOOLES_MT  "Build SPOOLES multithreaded (USE_MT). Faster, but with more than one thread its results can differ from run to run" ON)
 option(CCX_NATIVE      "Tune for the build machine's CPU (-march=native / -mcpu=native). The binary may not run on other CPUs; used by install.sh/install.ps1 source builds" OFF)
 option(CCX_SOLVERS_STRICT "Fail configuration if a requested optional solver (MUMPS/PARDISO/SPOOLES) is not found; OFF disables it with a warning" ON)
-option(CCX_ENABLE_NONLINEAR_DIAGNOSTICS "Compile optional nonlinear iteration diagnostics" OFF)
 set(CCX_BLAS "AUTO" CACHE STRING "BLAS/LAPACK backend: AUTO, BLIS, OPENBLAS, MKL, NETLIB")
 set_property(CACHE CCX_BLAS PROPERTY STRINGS AUTO BLIS OPENBLAS MKL NETLIB)
 
@@ -852,9 +851,6 @@ message(STATUS "Discovered ${CCX_SOURCES_COUNT} source files from Makefile.inc")
 # Static Core Library (CalculiX_lib)
 # -----------------------------------------------------------------------------
 add_library(CalculiX_lib STATIC ${CCX_SOURCES})
-if(CCX_ENABLE_NONLINEAR_DIAGNOSTICS)
-    target_compile_definitions(CalculiX_lib PRIVATE CCX_ENABLE_NONLINEAR_DIAGNOSTICS)
-endif()
 target_include_directories(CalculiX_lib PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
 )

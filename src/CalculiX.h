@@ -3238,7 +3238,9 @@ void FORTRAN(near3d_se,(double *xo,double *yo,double *zo,double *x,
 			ITG *ir,double *r,ITG *nr,double *radius));
 
 void FORTRAN(negativepressure,(ITG *ne0,ITG *ne,ITG *mi,double *stx,
-                               double *pressureratio));
+                               ITG *ielmat,double *elcon,ITG *ncmat_,
+                               ITG *ntmat_,ITG *legacy,
+                               double *pressureratio,ITG *neligible));
 
 void FORTRAN(networkelementpernode,(ITG *iponoeln,ITG *inoeln,char *lakon,
              ITG *ipkon,ITG *kon,ITG *inoelnsize,ITG *nflow,ITG *ieg,
