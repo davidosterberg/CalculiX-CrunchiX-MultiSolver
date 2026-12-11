@@ -39,8 +39,8 @@ solve; they should not silently change its numerical behavior.
 - The study conversion wrapper emits a separate contact-site VTU/PVD series
   only when site records are present, with categorical status arrays and
   valid time-series references.
-- Builds with diagnostics enabled and disabled remain valid, and enabling
-  diagnostics does not change solver decisions.
+- Diagnostics are compiled into every build; run-time recording can be enabled
+  or disabled, and enabling it does not change solver decisions.
 
 ## Explicit non-goals for this branch
 
@@ -63,3 +63,25 @@ worth checking—for example, persistent contact-state switching, abrupt
 cutbacks, or a small region dominating convergence behavior. Any such guidance
 should distinguish measured facts from hypotheses and recommend checks rather
 than silently modify the model or solver settings.
+
+One candidate report is a recovery-pass contact-layout summary. Compare site
+counts per slave element face between successive recovery increments, and
+identify faces with the largest gains or losses. Where available, correlate
+those faces with observed contact indicators such as open sites carrying
+negative pressure or repeated state changes. Report the element/face IDs and
+the measured evidence so users can inspect the region and decide whether mesh
+refinement or contact-model review is warranted. Treat flagged faces as
+diagnostic hotspots, not proof that an element is defective or the cause of
+non-convergence. Site-count stability is a possible recovery-loop signal to
+evaluate, not an established convergence criterion; changes in overlap and
+triangulation can alter counts without demonstrating inadequate mechanical
+convergence.
+
+## Known limitation: pressure-ratio check with TIED contact
+
+Historically, the end-of-step negative-pressure check was globally bypassed
+when any face-to-face interaction used `PRESSURE-OVERCLOSURE=TIED`. The default
+now filters TIED interaction elements out of the pressure extrema while
+continuing the check for other face-to-face interactions. Decks that need the
+old global behavior can specify `*COMPATIBILITY` / `VERSION=2.24`. The
+frequency setting remains orthogonal to the eligible contact regions.

@@ -6,8 +6,9 @@ retuning.
 
 ## Branch scope
 
-- Keep nonlinear diagnostics opt-in at build and run time. Diagnostics must not
-  change convergence decisions or the solver's numerical path.
+- Compile nonlinear diagnostics in all builds, but keep JSONL recording opt-in
+  at run time. Diagnostics must not change convergence decisions or the
+  solver's numerical path.
 - Prioritize trustworthy iteration, cutback, and contact-site observations that
   help users investigate difficult solves.
 - For contact, report states at the formulation's actual contact sites. Do not
@@ -38,8 +39,8 @@ retuning.
 
 - Preserve uncommitted changes and existing test inputs/results. Do not overwrite
   user data or run large study analyses unless explicitly requested.
-- Build with `CCX_ENABLE_NONLINEAR_DIAGNOSTICS=ON` and also verify the
-  diagnostics-disabled configuration when changing shared call sites or APIs.
+- Diagnostics are compiled into all builds; when changing shared call sites or
+  APIs, verify both run-time recording enabled and disabled.
 - Run relevant tests and a small contact smoke case when changing contact-site
   instrumentation. Validate JSONL records by parsing them, checking their
   step/increment/attempt/iteration context, and confirming values against the
