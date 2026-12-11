@@ -1,6 +1,5 @@
 #include "nonlinear_diagnostics.h"
 
-#ifdef CCX_ENABLE_NONLINEAR_DIAGNOSTICS
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,16 +33,29 @@ static ITG *ccx_nldiag_contact_states = NULL;
 static size_t ccx_nldiag_contact_capacity = 0;
 static CcxNldiagContactSite *ccx_nldiag_contact_sites = NULL;
 static size_t ccx_nldiag_contact_site_capacity = 0;
-static int ccx_nldiag_contact_sites_option = -1;
+static int ccx_nldiag_contact_sites_option = 0;
+static int ccx_nldiag_runtime_enabled = 0;
+static FILE *ccx_nldiag_file = NULL;
+static char ccx_nldiag_path[1024] = "";
+
+int ccx_nldiag_enabled(void) {
+    return ccx_nldiag_runtime_enabled;
+}
+
+void ccx_nldiag_configure(char *jobname, ITG enabled) {
+    size_t n;
+    ccx_nldiag_runtime_enabled = enabled > 0;
+    ccx_nldiag_contact_sites_option = ccx_nldiag_runtime_enabled;
+    if (!ccx_nldiag_runtime_enabled) return;
+    n = 0;
+    while (n < 132 && jobname[n] != '\0' && jobname[n] != ' ') ++n;
+    while (n > 0 && jobname[n - 1] == ' ') --n;
+    if (n >= sizeof(ccx_nldiag_path) - 16) n = sizeof(ccx_nldiag_path) - 16;
+    snprintf(ccx_nldiag_path, sizeof(ccx_nldiag_path), "%.*s.nldiag.jsonl",
+             (int)n, jobname);
+}
 
 static int ccx_nldiag_contact_sites_enabled(void) {
-    const char *value;
-    if (ccx_nldiag_contact_sites_option >= 0)
-        return ccx_nldiag_contact_sites_option;
-    value = getenv("CCX_NONLINEAR_DIAGNOSTICS_CONTACT_SITES");
-    ccx_nldiag_contact_sites_option =
-        value != NULL && (strcmp(value, "1") == 0 || strcmp(value, "on") == 0 ||
-                          strcmp(value, "true") == 0 || strcmp(value, "yes") == 0);
     return ccx_nldiag_contact_sites_option;
 }
 
@@ -68,6 +80,7 @@ static int ccx_nldiag_ensure_site_capacity(size_t needed) {
 
 void ccx_nldiag_contact_reset(void) {
     size_t i;
+    if (!ccx_nldiag_runtime_enabled) return;
     for (i = 0; i < ccx_nldiag_contact_capacity; ++i)
         ccx_nldiag_contact_states[i] = CCX_NLDIAG_CONTACT_UNCLASSIFIED;
     if (ccx_nldiag_contact_sites_enabled()) {
@@ -89,7 +102,8 @@ void ccx_nldiag_contact_reset(void) {
 void FORTRAN(ccx_nldiag_contact_point,(ITG *point, ITG *state)) {
     size_t needed, capacity, i;
     ITG *states;
-    if (point == NULL || state == NULL || *point < 1) return;
+    if (!ccx_nldiag_runtime_enabled || point == NULL || state == NULL || *point < 1)
+        return;
     needed = (size_t)*point;
     /* Calls from element force evaluation may be threaded. */
 #ifdef _OPENMP
@@ -204,6 +218,10 @@ void ccx_nldiag_contact_counts(ITG *open_count, ITG *sticking_count,
                                ITG *sliding_count) {
     size_t i;
     ITG open = 0, sticking = 0, sliding = 0, classified = 0;
+    if (!ccx_nldiag_runtime_enabled) {
+        *open_count = *sticking_count = *sliding_count = -1;
+        return;
+    }
     for (i = 0; i < ccx_nldiag_contact_capacity; ++i) {
         switch (ccx_nldiag_contact_states[i]) {
         case CCX_NLDIAG_CONTACT_OPEN: ++open; ++classified; break;
@@ -220,30 +238,12 @@ void ccx_nldiag_contact_counts(ITG *open_count, ITG *sticking_count,
     }
 }
 
-static FILE *ccx_nldiag_file = NULL;
-static char ccx_nldiag_path[1024] = "";
 static void ccx_nldiag_number(FILE *fp, double value);
 
 static FILE *ccx_nldiag_open(char *jobname) {
-    const char *configured = getenv("CCX_NONLINEAR_DIAGNOSTICS");
-    char base[512];
-    size_t n;
-    if (configured == NULL || configured[0] == '\0' ||
-        strcmp(configured, "0") == 0 || strcmp(configured, "off") == 0) {
-        return NULL;
-    }
+    (void)jobname;
+    if (!ccx_nldiag_runtime_enabled) return NULL;
     if (ccx_nldiag_file != NULL) return ccx_nldiag_file;
-    if (strcmp(configured, "1") == 0 || strcmp(configured, "on") == 0) {
-        n = 0;
-        while (n < 132 && jobname[n] != '\0') ++n;
-        while (n > 0 && jobname[n - 1] == ' ') --n;
-        if (n >= sizeof(base)) n = sizeof(base) - 1;
-        memcpy(base, jobname, n);
-        base[n] = '\0';
-        snprintf(ccx_nldiag_path, sizeof(ccx_nldiag_path), "%s.nldiag.jsonl", base);
-    } else {
-        snprintf(ccx_nldiag_path, sizeof(ccx_nldiag_path), "%s", configured);
-    }
     ccx_nldiag_file = fopen(ccx_nldiag_path, "w");
     if (ccx_nldiag_file == NULL) {
         fprintf(stderr, "CCX nonlinear diagnostics: cannot open '%s'\n", ccx_nldiag_path);
@@ -370,7 +370,9 @@ void ccx_nldiag_iteration(char *jobname, ITG step, ITG increment,
                           ITG open_count, ITG sticking_count,
                           ITG sliding_count, double maximum_penetration,
                           ITG contact_state_changes, ITG contact_springs,
-                          ITG contact_state_changed, double line_search_factor) {
+                          ITG contact_state_changed, double line_search_factor,
+                          double pressure_ratio,
+                          ITG pressure_ratio_contact_elements) {
     FILE *fp = ccx_nldiag_open(jobname);
     if (fp == NULL) return;
     fprintf(fp, "{\"schema\":\"ccx-nonlinear-diagnostics\",\"schema_version\":1,"
@@ -399,6 +401,10 @@ void ccx_nldiag_iteration(char *jobname, ITG step, ITG increment,
     fputs(",\"maximum_penetration\":", fp);
     ccx_nldiag_number(fp, maximum_penetration);
     fputs("},\"line_search_factor\":", fp); ccx_nldiag_number(fp, line_search_factor);
+    fputs(",\"pressure_ratio\":", fp); ccx_nldiag_number(fp, pressure_ratio);
+    fputs(",\"pressure_ratio_contact_elements\":", fp);
+    if (pressure_ratio_contact_elements < 0) fputs("null", fp);
+    else fprintf(fp, "%d", (int)pressure_ratio_contact_elements);
     fputs("}\n", fp);
     fflush(fp);
 }
@@ -420,45 +426,17 @@ void ccx_nldiag_cutback(char *jobname, ITG step, ITG increment,
 
 void ccx_nldiag_pressure_recovery(char *jobname, ITG step,
                                   ITG provisional_increment,
+                                  ITG recovery_pass,
                                   double pressure_ratio, double threshold) {
     FILE *fp = ccx_nldiag_open(jobname);
     if (fp == NULL) return;
     fprintf(fp, "{\"schema\":\"ccx-nonlinear-diagnostics\",\"schema_version\":1,"
             "\"event\":\"pressure_recovery\",\"step\":%d,"
-            "\"provisional_increment\":%d,\"pressure_ratio\":",
-            (int)step, (int)provisional_increment);
+            "\"provisional_increment\":%d,\"recovery_pass\":%d,\"pressure_ratio\":",
+            (int)step, (int)provisional_increment, (int)recovery_pass);
     ccx_nldiag_number(fp, pressure_ratio);
     fputs(",\"threshold\":", fp);
     ccx_nldiag_number(fp, threshold);
     fputs("}\n", fp);
     fflush(fp);
 }
-#else
-void FORTRAN(ccx_nldiag_contact_point,(ITG *point, ITG *state)) {
-    (void)point;
-    (void)state;
-}
-void FORTRAN(ccx_nldiag_contact_site_register,(ITG *site_id,
-    ITG *formulation, ITG *slave_element, ITG *slave_face,
-    ITG *slave_node_count, ITG *slave_nodes, ITG *master_element,
-    ITG *master_face, ITG *master_node_count, ITG *master_nodes,
-    ITG *has_master, double *slave_position, double *master_position,
-    ITG *has_gap, double *gap)) {
-    (void)site_id; (void)formulation; (void)slave_element; (void)slave_face;
-    (void)slave_node_count; (void)slave_nodes; (void)master_element;
-    (void)master_face; (void)master_node_count; (void)master_nodes;
-    (void)has_master; (void)slave_position; (void)master_position;
-    (void)has_gap; (void)gap;
-}
-void FORTRAN(ccx_nldiag_contact_site_update,(ITG *site_id,
-    ITG *contact_status, ITG *friction_status, ITG *has_gap, double *gap,
-    ITG *has_normal_pressure, double *normal_pressure,
-    ITG *has_slip, double *slip_magnitude,
-    ITG *has_trial_shear, double *trial_shear,
-    ITG *has_friction_limit, double *friction_limit)) {
-    (void)site_id; (void)contact_status; (void)friction_status; (void)has_gap;
-    (void)gap; (void)has_normal_pressure; (void)normal_pressure; (void)has_slip;
-    (void)slip_magnitude; (void)has_trial_shear; (void)trial_shear;
-    (void)has_friction_limit; (void)friction_limit;
-}
-#endif

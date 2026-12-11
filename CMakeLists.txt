@@ -881,9 +881,6 @@ message(STATUS "Discovered ${CCX_SOURCES_COUNT} source files from Makefile.inc")
 # Static Core Library (CalculiX_lib)
 # -----------------------------------------------------------------------------
 add_library(CalculiX_lib STATIC ${CCX_SOURCES})
-if(CCX_ENABLE_NONLINEAR_DIAGNOSTICS)
-    target_compile_definitions(CalculiX_lib PRIVATE CCX_ENABLE_NONLINEAR_DIAGNOSTICS)
-endif()
 target_include_directories(CalculiX_lib PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
 )
