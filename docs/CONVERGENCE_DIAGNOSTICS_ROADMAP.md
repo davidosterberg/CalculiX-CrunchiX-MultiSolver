@@ -30,9 +30,10 @@ solve; they should not silently change its numerical behavior.
 
 ## Acceptance criteria
 
-- A diagnostic-enabled build can write the nonlinear JSONL stream; detailed
-  contact-site recording has a separate run-time switch and requires the JSONL
-  output itself to be enabled as well.
+- Nonlinear diagnostics are compiled into every build. The single run-time
+  setting `NONLINEAR_DIAGNOSTICS=ON` enables iteration/cutback records and
+  supported contact-site snapshots together; there is no separate
+  contact-site switch. With the setting off, neither kind of record is written.
 - Supported face-to-face contact runs produce site records with iteration
   context, state, and available entity associations/measures. Unsupported
   formulations do not receive fabricated states.
