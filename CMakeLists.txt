@@ -42,7 +42,6 @@ option(CCX_SPOOLES_MT  "Build SPOOLES multithreaded (USE_MT). Faster, but with m
 option(CCX_NATIVE      "Tune for the build machine's CPU (-march=native / -mcpu=native). The binary may not run on other CPUs; used by install.sh/install.ps1 source builds" OFF)
 option(CCX_SOLVERS_STRICT "Fail configuration if a requested optional solver (MUMPS/PARDISO/SPOOLES) is not found; OFF disables it with a warning" ON)
 option(CCX_STATIC_LIBS "Link solver, math, and compiler runtime libraries statically for standalone release binaries" OFF)
-option(CCX_ENABLE_NONLINEAR_DIAGNOSTICS "Compile optional nonlinear iteration diagnostics" OFF)
 set(CCX_BLAS "AUTO" CACHE STRING "BLAS/LAPACK backend: AUTO, BLIS, OPENBLAS, MKL, NETLIB")
 set_property(CACHE CCX_BLAS PROPERTY STRINGS AUTO BLIS OPENBLAS MKL NETLIB)
 
