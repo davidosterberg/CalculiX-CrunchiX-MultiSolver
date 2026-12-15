@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Run small native US3 DOF regression probes against a CalculiX executable."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+HERE = Path(__file__).resolve().parent
+DISPLACEMENT_CASES = {
+    "us3_transverse_dof": (3, 3, 2.971429e-4),
+    "us3_rotation_dof": (3, 5, 5.253999e-3),
+}
+PATCH_REACTIONS = {
+    1: (-11.53846, -3.461538, 0.0),
+    2: (11.53846, 0.0, 0.0),
+    3: (0.0, 3.461538, 0.0),
+}
+
+
+def read_node_values(dat_file: Path, node: int, count: int) -> tuple[float, ...]:
+    pattern = re.compile(
+        rf"^\s*{node}\s+" + r"\s+".join([r"([-+\d.Ee]+)"] * count) + r"\s*$", re.M
+    )
+    match = pattern.search(dat_file.read_text(errors="replace"))
+    if not match:
+        raise RuntimeError(f"node {node} result record not found in {dat_file}")
+    return tuple(float(match.group(i)) for i in range(1, count + 1))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ccx", required=True, type=Path, help="CalculiX executable")
+    args = parser.parse_args()
+    executable = args.ccx.resolve()
+    if not executable.is_file():
+        parser.error(f"CalculiX executable does not exist: {executable}")
+
+    failures = []
+    with tempfile.TemporaryDirectory(prefix="ccx-us3-") as temp:
+        work = Path(temp)
+        for case, (node, component, expected) in DISPLACEMENT_CASES.items():
+            (work / f"{case}.inp").write_bytes((HERE / f"{case}.inp").read_bytes())
+            result = subprocess.run(
+                [str(executable), case], cwd=work, capture_output=True, text=True, check=False
+            )
+            if result.returncode != 0:
+                failures.append(f"{case}: CalculiX exited {result.returncode}\n{result.stdout}\n{result.stderr}")
+                continue
+            dat_file = work / f"{case}.dat"
+            if not dat_file.is_file():
+                failures.append(f"{case}: CalculiX did not produce {dat_file.name}")
+                continue
+            value = read_node_values(dat_file, node, 6)[component - 1]
+            tolerance = max(abs(expected) * 2e-5, 1e-10)
+            if abs(value - expected) > tolerance:
+                failures.append(
+                    f"{case}: node {node} U{component}={value:.9g}; "
+                    f"expected {expected:.9g} +/- {tolerance:.2g}"
+                )
+            else:
+                print(f"PASS {case}: node {node} U{component}={value:.9g}")
+
+        for case in (
+            "us3_membrane_patch",
+            "us3_rigid_body_motion",
+            "us3_inplane_rigid_rotation",
+        ):
+            (work / f"{case}.inp").write_bytes((HERE / f"{case}.inp").read_bytes())
+            result = subprocess.run(
+                [str(executable), case], cwd=work, capture_output=True, text=True, check=False
+            )
+            if result.returncode != 0:
+                failures.append(f"{case}: CalculiX exited {result.returncode}\n{result.stdout}\n{result.stderr}")
+                continue
+            dat_file = work / f"{case}.dat"
+            if not dat_file.is_file():
+                failures.append(f"{case}: CalculiX did not produce {dat_file.name}")
+                continue
+            try:
+                if case == "us3_membrane_patch":
+                    passed = True
+                    for node, expected in PATCH_REACTIONS.items():
+                        actual = read_node_values(dat_file, node, 3)
+                        tolerance = 3e-5
+                        if any(abs(a - e) > tolerance for a, e in zip(actual, expected)):
+                            failures.append(f"{case}: node {node} RF={actual}; expected {expected}")
+                            passed = False
+                    if passed:
+                        print("PASS us3_membrane_patch: nodal reactions match constant-strain solution")
+                else:
+                    reactions = [read_node_values(dat_file, node, 3) for node in range(1, 4)]
+                    maximum = max(abs(value) for row in reactions for value in row)
+                    if maximum > 1e-8:
+                        failures.append(f"{case}: maximum rigid-motion reaction {maximum:.9g} exceeds 1e-8")
+                    else:
+                        print(f"PASS {case}: maximum reaction={maximum:.3g}")
+            except RuntimeError as error:
+                failures.append(f"{case}: {error}")
+
+    if failures:
+        for failure in failures:
+            print(f"FAIL {failure}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
