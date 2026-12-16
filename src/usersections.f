@@ -145,6 +145,12 @@ c      enddo
           enddo
         enddo
         nprop=nprop+ndprop
+        if(ndprop.eq.1) then
+!       Reserve an optional second user-section constant as zero. This keeps
+!       legacy one-constant US3 sections safe when the element reads penalty.
+          prop(nprop+1)=0.d0
+          nprop=nprop+1
+        endif
       else
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)

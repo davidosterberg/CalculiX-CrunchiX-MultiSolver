@@ -243,7 +243,7 @@
      &     x(3,3),Ds(2,2),Qs(2,2),Qin(3,3),Dm(3,3),Db(3,3),Dc(3,3),
      &     Kp(18,18),Km(18,18),tmg(18,18),Kshell(18,18),dett,dettt,
      &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),di,gpthick(3,2),
-     &     pres,fpres(18),Ae,elcon(0:ncmat_,ntmat_,*)
+     &     pres,fpres(18),Ae,elcon(0:ncmat_,ntmat_,*),penalty
 !      
       gpthick(1,1)=+1.d0
       gpthick(2,1)= 0.d0
@@ -261,7 +261,12 @@
 !     
 !     properties of the cross section
 !     
-      h    =prop(index+1)       ! user section porp.
+       h    =prop(index+1)       ! user section porp.
+       penalty=prop(index+2)     ! optional null-mode penalty factor
+       if(penalty.lt.0.d0) then
+         write(*,*) '*ERROR in e_c3d_US3: negative penalty factor'
+         call exit(201)
+       endif
       dett =h/2.d0
       dettt=h**3/8.d0
 !
@@ -358,7 +363,7 @@
 !
 !   stiffness matrix (6 dofs 3 nodes -> 18x18)  
 !
-      call us3_Kp(x,Db,Ds,Kp)   ! plate part (CS-DSG)   - in e0-frame
+       call us3_Kp(x,Db,Ds,penalty,Kp)
       call us3_Km(x,Km,Qin,h)   ! membrane part (ANDES) - in e0-frame
       Kshell=Km + Kp
 !

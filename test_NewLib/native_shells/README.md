@@ -43,7 +43,126 @@ therefore does not meet the exact-six-mode acceptance check. On a square US45,
 the complement is positive, but the rigid rotation about the shell normal has a
 relative residual of about `2.8e-5`, consistent with its artificial drilling
 stiffness; it also fails the rigid-mode check. Solver completion is not counted
-as a pass.
+as a pass. The extra US3 mode is not drilling: it has zero translations and
+zero `R3`; it consists only of rotations about the two in-plane axes (`R1,R2`). On the
+equilateral triangle its normalized pattern, up to sign, is `(0.866,0.5)` at
+node 1, `(-0.866,0.5)` at node 2, and `(0,-1)` at node 3.
+Tracing the source operators shows that both `us3_Bb` and `us3_Bs` annihilate
+this mode, including every cell contribution to the smoothed shear. Their
+rotational null intersection persists for right, scalene, and high-aspect-ratio
+triangles, so it is not an equilateral symmetry artifact. The transverse
+subsystem has nine nodal DOFs (`w,R1,R2`) but only three bending and two
+smoothed-shear strain rows. Its four-dimensional nullspace contains the three
+physical rigid modes plus the extra mechanism. This is hourglass-like broadly,
+but it is not the classical reduced-integration hourglass mechanism; the
+evidence points to underconstraint in the assumed bending/shear kinematics.
+Do not add an ad hoc penalty without checking rigid-mode preservation, patch
+consistency, and mesh-orientation/convergence behavior.
+
+## Experimental US3 null-mode penalty
+
+An experimental, dimensionless rank-one penalty can be selected as the second
+US3 user-section constant: `*USER SECTION,...,CONSTANTS=2` followed by
+`thickness,penalty_factor`. Existing one-constant US3 sections are padded with
+a zero factor and retain the unstabilized behavior. For each triangle, the
+penalty is projected onto the null vector of the combined bending/shear
+rotation operator and scaled by `trace(Db)*area/max_edge_length^2`. This is a
+diagnostic candidate, not an accepted production formulation.
+
+The focused runners accept `--penalty`:
+
+```bash
+python test_NewLib/native_shells/run_stiffness_mode_check.py \
+  --ccx build/nldiag-dev/CalculiX.exe --elements US3 --penalty 0.001
+python test_NewLib/native_shells/run_us3_tests.py \
+  --ccx build/nldiag-dev/CalculiX.exe --penalty 0.001
+python test_NewLib/native_shells/run_out_of_plane_bending.py \
+  --ccx build/nldiag-dev/CalculiX.exe --elements US3 --penalty 0.001
+python test_NewLib/native_shells/run_mesh_orientation_sweep.py \
+  --ccx build/nldiag-dev/CalculiX.exe --penalty 0.001
+python test_NewLib/native_shells/run_null_mode_frequency.py \
+  --ccx build/nldiag-dev/CalculiX.exe --penalty 0.001
+```
+
+Initial factor sweep (`0`, `1e-4`, `1e-3`, `1e-2`, `0.1`, `1`, `10`) shows the
+extra mode lifted at every positive factor while the six rigid modes remain
+near-zero. At 8x2, transverse tip error changes from 2.557% at zero penalty to
+2.572% at `1e-3`, 3.967% at `0.1`, 13.962% at `1`, and 43.845% at `10`. At
+`1e-3`, orientation spread is 0.668% at 8x2 and 0.0382% at 16x4, close to the
+unstabilized values of 0.668% and 0.0380%. These are initial screening results;
+they do not yet establish a suitable penalty or replace the full patch,
+aspect-ratio, unit-invariance, and convergence acceptance checks.
+
+`run_null_mode_frequency.py` constrains a single equilateral US3 triangle to
+the measured R1/R2 mode (plus one decoupled transverse coordinate), requests
+the lowest frequency, and checks its modal shape before identifying it as the
+penalty mode. For side length `L`, its predicted frequency is
+
+`f = sqrt(12*penalty*E*(2+(1-nu)/2)/(rho*(1-nu^2))) / (2*pi*L)`.
+
+The thickness cancels because both penalty stiffness and rotary inertia scale
+with `h^3`. With `E=210000`, `rho=7.8e-9`, `nu=0.3`, `h=0.1`, `L=1`, and
+penalty `1e-3`, CalculiX gives 145373.9 cycles/time, matching the projected
+frequency within `2.5e-7` relative error. Tests confirm the expected scaling:
+frequency varies as `sqrt(penalty)`, `sqrt(E)`, `1/sqrt(rho)`, and `1/L`, and is
+unchanged when thickness doubles. At penalty `0.1`, the first mode switches to
+a transverse-translation mode (1.322e6 cycles/time); the runner detects that
+its shape is not the penalty mode, whose projected frequency is 1.454e6. Thus
+the full eigenspectrum and mode shapes—not just the first reported frequency—
+must be checked when setting a modal penalty.
+
+`run_patch_modal_penalty.py` compares the first 12 modes of a clamped 2x2
+transverse US3 patch (600x600 overall, 300 mm square cells) at zero and
+nonzero penalty, including modal assurance (MAC) against the zero-penalty
+shapes. With penalty `1e-3`, the largest frequency change among the first 12
+modes is about 0.0065%, with same-index MACs essentially 1. At `0.1`, the
+first-mode shift is 0.52%; at `1`, it is 5.03%. There is no extra near-zero
+patch mode in this constrained assembled model: shared-node compatibility
+already removes the isolated-element mechanism, so the single-element 485 Hz
+estimate does not appear as a distinct patch eigenfrequency here. This is an
+initial patch result, not a general guarantee for other connectivities,
+boundary conditions, or larger meshes.
+
+`run_free_patch_modal.py` checks the same US3 mesh with **all six DOFs free**.
+For both zero penalty and `1e-3`, a nine-mode extraction completes and reports
+six near-zero rigid-body modes followed by elastic modes at 95.34394, 160.18,
+and 218.65 cycles/time (the latter two vary slightly with penalty). No seventh
+near-zero mechanism appears. This is the first fully free six-DOF result; it
+shows that the model can solve when the request is limited to the first nine
+modes.
+
+There is still a solver limitation to investigate: requests for 10–15 modes
+have intermittently exited with Windows process errors even though the
+frequency table was partly or fully written. The same 15-mode free-patch test
+completes with standard S4, and the US3 case completes when all R3 DOFs are
+constrained. This points to a US3/free-eigensystem interaction, but does not
+yet identify the cause. The zero-mass/zero-stiffness drilling DOF is a
+candidate; the evidence so far does not prove it. Use the nine-mode runner to
+reproduce the currently reliable free-shell result:
+
+```bash
+python test_NewLib/native_shells/run_free_patch_modal.py \
+  --ccx build/nldiag-dev/CalculiX.exe
+```
+
+```bash
+python test_NewLib/native_shells/run_patch_modal_penalty.py \
+  --ccx build/nldiag-dev/CalculiX.exe
+```
+
+`run_mesh_orientation_sweep.py` measures this effect in the relevant transverse
+`w/R1/R2` response. It keeps the out-of-plane cantilever, clamp, and end moment
+fixed, and compares uniform `bl-tr`, uniform `br-tl`, and checkerboard triangle
+diagonal patterns. At 8x2, the spread in centreline tip deflection is 0.668% of
+the beam reference; at 16x4 it falls to 0.0380%. This is the unstabilized
+orientation-sensitivity baseline for later penalty-stiffness comparisons.
+
+```bash
+python test_NewLib/native_shells/run_mesh_orientation_sweep.py \
+  --ccx build/nldiag-dev/CalculiX.exe
+python test_NewLib/native_shells/run_mesh_orientation_sweep.py \
+  --ccx build/nldiag-dev/CalculiX.exe --nx 16 --ny 4
+```
 
 ## Finite-angle and nonlinear tangent status
 

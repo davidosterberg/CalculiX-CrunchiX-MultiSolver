@@ -176,7 +176,7 @@ The eigenvalue and in-plane-rotation checks intentionally constrain drilling sta
 
 The initial US3 tests in `test_NewLib/native_shells/` remain baseline probes and do not yet meet this full acceptance suite. The shared-node constant-strain patch is implemented for US3 (four triangles), US45 (two quadrilaterals), and S4 (two quadrilaterals), with all six nodal reactions checked against an analytical reference. US3 and S4 pass; US45 fails with a maximum nodal reaction component error of about 282.6. An aspect-ratio sweep at 1, 2, and 4 likewise passes for US3/S4 but fails for US45 (maximum reaction error about 457.1). A unit-invariance probe compares converted translations and forces between mm/MPa and m/Pa systems: US3/S4 pass, while US45 fails (maximum response mismatch about 29,116.2). That unit check does not yet compare stresses or rotational outputs. A piecewise-linear pure in-plane bending reaction test now passes for US3; US45 fails with maximum nodal-force error about 42.38, and S4 is just outside its current tight tolerance (error about 0.0332 against expected components of order 1), requiring reference/element follow-up. A free-element `*FREQUENCY` probe was investigated as a possible mode-count route but is not accepted: US3 reports an ARPACK `info=-9999` error and only four near-zero eigenvalues in the printed table, while US45 reports six near-zero values despite failing the independent in-plane rigid-rotation reaction check.
 
-A direct tangent extraction was subsequently run by prescribing one DOF at a time and collecting all six nodal reactions with a high-precision FRD diagnostic executable. On an equilateral US3 triangle, the tangent is symmetric and all six analytical rigid-body vectors have residual below `1e-16` relative to the tangent norm. However, the orthogonal complement contains one additional zero-energy mode (11 remaining modes are positive), so US3 fails the exact-six-mode requirement. On a square US45, the complement is positive, but the rigid rotation about the shell normal has a residual of about `2.8e-5`; this is consistent with the element's artificial drilling stiffness, so US45 also fails. The stock FRD writer rounds the six-component reaction output too coarsely for this near-zero classification; the direct extraction must use the high-precision diagnostic output path.
+A direct tangent extraction was subsequently run by prescribing one DOF at a time and collecting all six nodal reactions with a high-precision FRD diagnostic executable. On an equilateral US3 triangle, the tangent is symmetric and all six analytical rigid-body vectors have residual below `1e-16` relative to the tangent norm. However, the orthogonal complement contains one additional zero-energy mode (11 remaining modes are positive), so US3 fails the exact-six-mode requirement. The extra mode has zero translations and zero rotation about the shell normal; it consists of rotations about the two in-plane axes (`R1`,`R2`), not a drilling mode. Tracing the mode through `us3_Bb` and `us3_Bs` shows that both operators annihilate it, including each of the three cell contributions to the smoothed shear. The same null intersection appears when the operator blocks are evaluated on right, scalene, and high-aspect-ratio triangles, so it is not an equilateral-mesh symmetry artifact. In the nine-DOF transverse subsystem (`w`, `R1`, `R2` at each node), US3 supplies three bending-strain rows and two smoothed-shear rows; these five constraints leave four zero modes, while only three correspond to physical rigid motions. This rank count explains the extra mechanism. It is hourglass-like in the broad sense of a spurious zero-energy mode, but it is not a classical reduced-integration hourglass mode: the apparent defect is underconstraint of the assumed bending/shear kinematics. A stabilization would need to add the missing independent constraint while preserving the three rigid modes; blindly penalizing the measured mode risks mesh-orientation and consistency errors, so no stiffness correction is proposed without a patch/convergence study. On a square US45, the complement is positive, but the rigid rotation about the shell normal has a residual of about `2.8e-5`; this is consistent with its artificial drilling stiffness, so US45 also fails. The stock FRD writer rounds the six-component reaction output too coarsely for this near-zero classification; the direct extraction must use the high-precision diagnostic output path.
 
 Finite-angle tests are now distinguished from the infinitesimal motion checks. A 30-degree rigid-rotation trial under `NLGEOM=YES` is rejected by both US3 and US45 with `no second order calculation for this type of element`. Finite-angle objectivity and nonlinear tangent accuracy are therefore not yet assessable through the current user-element nonlinear route. These results establish repeatable US45 mechanics/scaling discrepancies beyond solver completion; US45's other probes also still lack analytical assertions.
 
@@ -189,27 +189,33 @@ Finite-angle tests are now distinguished from the infinitesimal motion checks. A
 
 ### M1 - Native Linear Shell Elements
 
-- Establish common infrastructure; implement US4; evaluate integrating or refactoring US3; implement section forces/moments; establish fundamental verification tests.
+- Establish common infrastructure; implement US4; evaluate integrating or refactoring US3; implement section forces/moments; establish fundamental verification tests. In free-free modal checks, require the physical rigid-body modes and no spurious modes in the frequency band of interest; if stabilization is used, demonstrate that its spurious modes remain above that band without materially shifting physical modes.
 
-### M2 - Geometric Nonlinearity
+### M2 - Modal and Linear Buckling Analysis
+
+- Make shell modal and linear eigenvalue-buckling analysis an early capability, not a late extension. Implement the required mass and geometric-stiffness paths and verify frequencies and buckling loads/modes against analytical and established benchmarks.
+- Treat spurious zero/near-zero modes as an acceptance failure: they can clutter modal results and make stability eigenproblems singular or misleading. Keep physical rigid-body modes distinct from element mechanisms in both tests and result interpretation.
+
+### M3 - Geometric Nonlinearity and Post-Buckling
 
 - Implement finite rotations, nonlinear internal forces, and consistent tangent stiffness; verify large-displacement and large-rotation behaviour.
+- Extend linear buckling benchmarks to imperfection-sensitive nonlinear collapse and post-buckling once the nonlinear shell path is validated.
 
-### M3 - Selective Solid Expansion
+### M4 - Selective Solid Expansion
 
 - Implement selective expansion and shell-to-solid transition constraints; verify mixed shell/solid structures.
 
-### M4 - Contact Integration
+### M5 - Contact Integration
 
 - Integrate existing contact formulations; verify friction and large sliding; demonstrate representative industrial assemblies.
 
-### M5 - Higher-Order Shell Elements
+### M6 - Higher-Order Shell Elements
 
 - Implement US8 and US6; extend verification to quadratic elements and selective expansion.
 
-### M6 - Extended Capabilities
+### M7 - Extended Capabilities
 
-- Add material nonlinearity, composites, buckling/stability, modal/dynamic analysis, and extended postprocessing.
+- Add material nonlinearity, composites, dynamic analysis, and extended postprocessing.
 
 ## Development Philosophy
 

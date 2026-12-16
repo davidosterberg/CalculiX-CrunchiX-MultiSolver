@@ -665,14 +665,17 @@
       RETURN
       END     
       !
-      SUBROUTINE us3_Kp(X,Db,Ds,Kp)
+      SUBROUTINE us3_Kp(X,Db,Ds,penalty,Kp)
       IMPLICIT NONE                      
       REAL*8, INTENT(IN)  :: X(3,3)         
       REAL*8, INTENT(IN)  :: Db(3,3)         
       REAL*8, INTENT(IN)  :: Ds(2,2)         
+      REAL*8, INTENT(IN)  :: penalty
       REAL*8, INTENT(OUT) :: Kp(18,18)   
       !
-      REAL*8 :: Bs(2,18),Bb(3,18),Ae
+      REAL*8 :: Bs(2,18),Bb(3,18),Ae,Kstab
+      REAL*8 :: qnull(6),L2
+      INTEGER :: i,j,rot(6)
       !
        Ae  = 0.5d0*((X(2,1)-X(1,1))*(X(3,2)-X(1,2))
      & -(X(3,1)-X(1,1))*(-(X(1,2)-X(2,2)))) ! area
@@ -680,8 +683,112 @@
       call us3_Bs(X,Bs)
       call us3_Bb(X(:,1),X(:,2),Bb)
       !
-      Kp = (matmul(matmul(transpose(Bs),Ds),Bs) +
+       Kp = (matmul(matmul(transpose(Bs),Ds),Bs) +
      & matmul(matmul(transpose(Bb),Db),Bb))*Ae
+       if(penalty.gt.0.d0) then
+         call us3_nullrot(Bs,Bb,qnull)
+         if(sum(qnull**2).lt.0.5d0) then
+           write(*,*) '*ERROR in us3_Kp: could not form null mode'
+           call exit(201)
+         endif
+         L2=max((X(2,1)-X(1,1))**2+(X(2,2)-X(1,2))**2,
+     &          (X(3,1)-X(2,1))**2+(X(3,2)-X(2,2))**2,
+     &          (X(1,1)-X(3,1))**2+(X(1,2)-X(3,2))**2)
+         Kstab=penalty*(Db(1,1)+Db(2,2)+Db(3,3))*Ae/L2
+         rot=(/4,5,10,11,16,17/)
+         do i=1,6
+           do j=1,6
+             Kp(rot(i),rot(j))=Kp(rot(i),rot(j))+
+     &          Kstab*qnull(i)*qnull(j)
+           enddo
+         enddo
+       endif
+      !
+      RETURN
+      END
+      !
+      SUBROUTINE us3_nullrot(Bs,Bb,qnull)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Bs(2,18),Bb(3,18)
+      REAL*8, INTENT(OUT) :: qnull(6)
+      REAL*8 :: A(5,6),scale,pivot,tmp
+      INTEGER :: rot(6),perm(6),i,j,k,ip,jp
+      !
+      rot=(/4,5,10,11,16,17/)
+      do i=1,2
+        do j=1,6
+          A(i,j)=Bs(i,rot(j))
+        enddo
+      enddo
+      do i=1,3
+        do j=1,6
+          A(i+2,j)=Bb(i,rot(j))
+        enddo
+      enddo
+      ! Row scaling preserves the nullspace while balancing shear/curvature.
+      do i=1,5
+        scale=sqrt(sum(A(i,1:6)**2))
+        if(scale.gt.0.d0) A(i,1:6)=A(i,1:6)/scale
+      enddo
+      do j=1,6
+        perm(j)=j
+      enddo
+      ! Complete-pivot Gaussian elimination; the sixth coordinate is free.
+      do k=1,5
+        pivot=0.d0
+        ip=k
+        jp=k
+        do i=k,5
+          do j=k,6
+            if(abs(A(i,j)).gt.pivot) then
+              pivot=abs(A(i,j))
+              ip=i
+              jp=j
+            endif
+          enddo
+        enddo
+        if(pivot.lt.1.d-12) then
+          qnull=0.d0
+          return
+        endif
+        if(ip.ne.k) then
+          do j=1,6
+            tmp=A(k,j)
+            A(k,j)=A(ip,j)
+            A(ip,j)=tmp
+          enddo
+        endif
+        if(jp.ne.k) then
+          do i=1,5
+            tmp=A(i,k)
+            A(i,k)=A(i,jp)
+            A(i,jp)=tmp
+          enddo
+          j=perm(k)
+          perm(k)=perm(jp)
+          perm(jp)=j
+        endif
+        do i=k+1,5
+          tmp=A(i,k)/A(k,k)
+          A(i,k)=0.d0
+          do j=k+1,6
+            A(i,j)=A(i,j)-tmp*A(k,j)
+          enddo
+        enddo
+      enddo
+      qnull=0.d0
+      qnull(6)=1.d0
+      do i=5,1,-1
+        qnull(i)=-sum(A(i,i+1:6)*qnull(i+1:6))/A(i,i)
+      enddo
+      ! Undo the column pivoting and normalize the mode to unit Euclidean norm.
+      A(1,1:6)=qnull(1:6)
+      qnull=0.d0
+      do i=1,6
+        qnull(perm(i))=A(1,i)
+      enddo
+      scale=sqrt(sum(qnull**2))
+      if(scale.gt.0.d0) qnull=qnull/scale
       !
       RETURN
       END

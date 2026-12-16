@@ -2670,6 +2670,7 @@ c            nmpc_=nmpc_+3
               exit
             endif
             nprop_=nprop_+nconstants
+            if(nconstants.eq.1) nprop_=nprop_+1
             exit
           endif
         enddo

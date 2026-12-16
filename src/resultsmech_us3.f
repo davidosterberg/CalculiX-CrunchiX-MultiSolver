@@ -241,7 +241,7 @@
      &     alp(3),temp_grad,thick_gp(2),ftherm(18),beta(6),
      &     d3,Ae,tmt(3,3),Ys(2),Emf(3),gpthick(3,2),
      &     Ethm(3),Ethf(3),Em(3),Ef(3),alph6(6),t0g(2,*),t1g(2,*),
-     &     Dsi(2,2),Dmi(3,3),Dbi(3,3),di,dett,dettt
+     &     Dsi(2,2),Dmi(3,3),Dbi(3,3),di,dett,dettt,penalty
 !
       nope=3 
 !
@@ -263,8 +263,9 @@
 !
 ! properties of the shell section
 !
-      index=ielprop(i)
-      h=prop(index+1)
+       index=ielprop(i)
+       h=prop(index+1)
+       penalty=prop(index+2)
       dett=h/2.d0
       dettt=h**3/8.d0
 !
@@ -492,7 +493,7 @@
 !
 !   stiffness matirx (6 dofs 3 nodes -> 18x18)  
 !
-        call us3_Kp(x,Db,Ds,Kp) ! plate part (CS-DSG) - in e0-frame
+         call us3_Kp(x,Db,Ds,penalty,Kp)
         call us3_Km(x,Km,Dm/h,h) ! membrane part (ANDES) - in e0-frame
 !
         Kshell=matmul(matmul(transpose(tmg),(Km+Kp)),tmg)      

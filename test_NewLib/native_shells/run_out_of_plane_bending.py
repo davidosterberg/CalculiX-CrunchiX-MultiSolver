@@ -20,7 +20,9 @@ END_MOMENT = 0.01
 ROW = re.compile(r"^\s*(\d+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)")
 
 
-def make_deck(element: str, nx: int, ny: int) -> str:
+def make_deck(
+    element: str, nx: int, ny: int, diagonal: str = "bl-tr", penalty: float = 0.0
+) -> str:
     row_width = nx + 1
     coords = [
         (LENGTH * i / nx, WIDTH * j / ny)
@@ -39,15 +41,27 @@ def make_deck(element: str, nx: int, ny: int) -> str:
 
     if element == "US3":
         triangles = []
-        for bl, br, tr, tl in quads:
-            triangles.extend(((bl, br, tr), (bl, tr, tl)))
+        for cell, (bl, br, tr, tl) in enumerate(quads):
+            if diagonal == "bl-tr":
+                triangles.extend(((bl, br, tr), (bl, tr, tl)))
+            elif diagonal == "br-tl":
+                triangles.extend(((bl, br, tl), (br, tr, tl)))
+            elif diagonal == "checkerboard":
+                cell_i = cell % nx
+                cell_j = cell // nx
+                if (cell_i + cell_j) % 2 == 0:
+                    triangles.extend(((bl, br, tr), (bl, tr, tl)))
+                else:
+                    triangles.extend(((bl, br, tl), (br, tr, tl)))
+            else:
+                raise ValueError(f"unknown triangle diagonal: {diagonal}")
         connectivity = "*ELEMENT,TYPE=US3,ELSET=SHELL\n" + "".join(
             f"{index},{a + 1},{b + 1},{c + 1}\n"
             for index, (a, b, c) in enumerate(triangles, 1)
         )
         section = (
             "*USER ELEMENT,TYPE=US3,NODES=3,INTEGRATION POINTS=3,MAXDOF=6\n"
-            "*USER SECTION,ELSET=SHELL,MATERIAL=MAT,CONSTANTS=1\n"
+            "*USER SECTION,ELSET=SHELL,MATERIAL=MAT,CONSTANTS=2\n"
         )
     elif element == "US45":
         connectivity = "*ELEMENT,TYPE=US45,ELSET=SHELL\n" + "".join(
@@ -65,6 +79,8 @@ def make_deck(element: str, nx: int, ny: int) -> str:
         )
         section = "*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT\n"
 
+    section_values = f"{THICKNESS:g},{penalty:.12g}\n" if element == "US3" else f"{THICKNESS:g}\n"
+
     clamp = "*BOUNDARY\n" + "".join(
         f"{j * row_width + 1},1,6,0.\n" for j in range(ny + 1)
     )
@@ -75,7 +91,7 @@ def make_deck(element: str, nx: int, ny: int) -> str:
     return (
         f"*HEADING\n{element} out-of-plane cantilever bending, {nx}x{ny}\n"
         "*NODE,NSET=ALLNODES\n" + node_text + connectivity + section
-        + f"{THICKNESS:g}\n*MATERIAL,NAME=MAT\n*ELASTIC\n{YOUNGS_MODULUS:g},0.3\n"
+        + section_values + f"*MATERIAL,NAME=MAT\n*ELASTIC\n{YOUNGS_MODULUS:g},0.3\n"
         + "*STEP\n*STATIC\n1.,1.,1.e-8,1.\n" + clamp + loads
         + "*NODE PRINT,NSET=ALLNODES\nU\n*END STEP\n"
     )
@@ -102,10 +118,17 @@ def main() -> int:
     parser.add_argument("--nx", type=int, default=8, help="elements along cantilever")
     parser.add_argument("--ny", type=int, default=2, help="elements across width; must be even")
     parser.add_argument("--elements", nargs="+", choices=ELEMENTS, default=ELEMENTS)
+    parser.add_argument(
+        "--diagonal", choices=("bl-tr", "br-tl", "checkerboard"), default="bl-tr"
+    )
     parser.add_argument("--relative-tolerance", type=float, default=0.05)
+    parser.add_argument("--penalty", type=float, default=0.0,
+                        help="US3 dimensionless null-mode penalty factor")
     args = parser.parse_args()
     if args.nx < 1 or args.ny < 1 or args.ny % 2:
         parser.error("--nx must be positive and --ny must be a positive even number")
+    if args.penalty < 0.0:
+        parser.error("--penalty must be nonnegative")
     executable = args.ccx.resolve()
     if not executable.is_file():
         parser.error(f"CalculiX executable does not exist: {executable}")
@@ -118,7 +141,12 @@ def main() -> int:
         work = Path(temp)
         for element in args.elements:
             case = f"{element.lower()}_oop_bend"
-            (work / f"{case}.inp").write_text(make_deck(element, args.nx, args.ny))
+            (work / f"{case}.inp").write_text(
+                make_deck(
+                    element, args.nx, args.ny, args.diagonal,
+                    args.penalty if element == "US3" else 0.0,
+                )
+            )
             run = subprocess.run(
                 [str(executable), case], cwd=work, capture_output=True, text=True, check=False
             )

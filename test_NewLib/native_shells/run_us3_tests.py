@@ -32,10 +32,26 @@ def read_node_values(dat_file: Path, node: int, count: int) -> tuple[float, ...]
     return tuple(float(match.group(i)) for i in range(1, count + 1))
 
 
+def set_penalty(deck: Path, penalty: float) -> None:
+    lines = deck.read_text().splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("*USER SECTION"):
+            lines[index] = line.replace("CONSTANTS=1", "CONSTANTS=2")
+            lines[index + 1] = f"0.1,{penalty:.12g}"
+            break
+    else:
+        raise RuntimeError(f"missing *USER SECTION in {deck.name}")
+    deck.write_text("\n".join(lines) + "\n")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ccx", required=True, type=Path, help="CalculiX executable")
+    parser.add_argument("--penalty", type=float, default=None,
+                        help="optional US3 dimensionless null-mode penalty factor")
     args = parser.parse_args()
+    if args.penalty is not None and args.penalty < 0.0:
+        parser.error("--penalty must be nonnegative")
     executable = args.ccx.resolve()
     if not executable.is_file():
         parser.error(f"CalculiX executable does not exist: {executable}")
@@ -70,7 +86,10 @@ def main() -> int:
             "us3_rigid_body_motion",
             "us3_inplane_rigid_rotation",
         ):
-            (work / f"{case}.inp").write_bytes((HERE / f"{case}.inp").read_bytes())
+            deck = work / f"{case}.inp"
+            deck.write_bytes((HERE / f"{case}.inp").read_bytes())
+            if args.penalty is not None:
+                set_penalty(deck, args.penalty)
             result = subprocess.run(
                 [str(executable), case], cwd=work, capture_output=True, text=True, check=False
             )
