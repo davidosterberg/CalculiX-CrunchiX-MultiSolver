@@ -898,8 +898,22 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     
     if(info!=0){
       printf(" *ERROR in d[n,s]aupd: info=%" ITGFORMAT "\n",info);
-      printf("       # of converged eigenvalues=%" ITGFORMAT "\n\n",iparam[4]);
-    }         
+      if(info==-9999){
+        printf("       size of partial factorization=%" ITGFORMAT "\n\n",
+               iparam[4]);
+      }else{
+        printf("       # of converged eigenvalues=%" ITGFORMAT "\n\n",
+               iparam[4]);
+      }
+    }
+
+    if((info<0)||(iparam[4]<0)||(iparam[4]>nev)){
+      printf(" *ERROR in arpack: refusing eigenvalue extraction "
+             "(info=%" ITGFORMAT ", values=%" ITGFORMAT
+             ", requested=%" ITGFORMAT ")\n\n",
+             info,iparam[4],nev);
+      FORTRAN(stop,());
+    }
     
     NNEW(select,ITG,ncv);
     
