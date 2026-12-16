@@ -25,7 +25,7 @@ THICKNESS = 0.1
 NUMBER = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[Ee][-+]?\d+)?")
 
 
-def model(element: str) -> tuple[np.ndarray, list[str]]:
+def model(element: str, penalty: float = 0.0) -> tuple[np.ndarray, list[str]]:
     if element == "US3":
         coords = np.array(
             [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, math.sqrt(3.0) / 2.0, 0.0]]
@@ -34,8 +34,8 @@ def model(element: str) -> tuple[np.ndarray, list[str]]:
             "*ELEMENT,TYPE=US3,ELSET=SHELL",
             "1,1,2,3",
             "*USER ELEMENT,TYPE=US3,NODES=3,INTEGRATION POINTS=3,MAXDOF=6",
-            "*USER SECTION,ELSET=SHELL,MATERIAL=MAT,CONSTANTS=1",
-            f"{THICKNESS:g}",
+            "*USER SECTION,ELSET=SHELL,MATERIAL=MAT,CONSTANTS=2",
+            f"{THICKNESS:g},{penalty:.12g}",
         ]
     else:
         coords = np.array(
@@ -51,13 +51,15 @@ def model(element: str) -> tuple[np.ndarray, list[str]]:
     return coords, lines
 
 
-def tangent_column_deck(element: str, coords: np.ndarray, column: int) -> str:
+def tangent_column_deck(
+    element: str, coords: np.ndarray, column: int, penalty: float
+) -> str:
     lines = ["*HEADING", f"{element} stiffness column {column}", "*NODE,NSET=ALLNODES"]
     lines.extend(
         f"{node},{x:.16g},{y:.16g},{z:.16g}"
         for node, (x, y, z) in enumerate(coords, 1)
     )
-    _, element_lines = model(element)
+    _, element_lines = model(element, penalty)
     lines.extend(element_lines)
     lines.extend(
         [
@@ -119,6 +121,7 @@ def check_element(
     element: str,
     work_dir: Path,
     tolerance: float,
+    penalty: float,
 ) -> bool:
     coords, _ = model(element)
     node_count = len(coords)
@@ -136,7 +139,7 @@ def check_element(
         for column in range(ndof):
             job = f"col_{column:02d}"
             (run_dir / f"{job}.inp").write_text(
-                tangent_column_deck(element, coords, column)
+                tangent_column_deck(element, coords, column, penalty)
             )
             run = subprocess.run(
                 [str(executable), job],
@@ -168,7 +171,8 @@ def check_element(
 
     complete, _ = np.linalg.qr(rigid, mode="complete")
     complement = complete[:, 6:].T @ symmetric @ complete[:, 6:]
-    complement_eigenvalues = np.linalg.eigvalsh(complement) / norm
+    complement_values, complement_vectors = np.linalg.eigh(complement)
+    complement_eigenvalues = complement_values / norm
     zero_complement_modes = int(np.count_nonzero(np.abs(complement_eigenvalues) <= tolerance))
     positive = bool(np.all(complement_eigenvalues > tolerance))
     rigid_ok = bool(np.all(rigid_residuals <= tolerance))
@@ -176,12 +180,19 @@ def check_element(
     passed = symmetric_ok and rigid_ok and positive and zero_complement_modes == 0
 
     print(
-        f"{'PASS' if passed else 'FAIL'} {element}: asymmetry/max|K|={asymmetry:.3e}; "
+        f"{'PASS' if passed else 'FAIL'} {element} penalty={penalty:g}: "
+        f"asymmetry/max|K|={asymmetry:.3e}; "
         f"max rigid residual={np.max(rigid_residuals):.3e}; "
         f"zero modes in rigid complement={zero_complement_modes}; "
         f"minimum complementary eigenvalue/max|K|={complement_eigenvalues[0]:.3e}"
     )
     print("  six rigid-mode residuals:", " ".join(f"{x:.2e}" for x in rigid_residuals))
+    if zero_complement_modes:
+        mode = dof_scale * (complete[:, 6:] @ complement_vectors[:, 0])
+        mode /= np.max(np.abs(mode))
+        print("  extra zero-mode nodal DOFs (U1 U2 U3 R1 R2 R3):")
+        for node, values in enumerate(mode.reshape(node_count, 6), 1):
+            print(f"    {node}: " + " ".join(f"{value:+.6f}" for value in values))
     return passed
 
 
@@ -191,8 +202,12 @@ def main() -> int:
     parser.add_argument("--elements", nargs="+", choices=ELEMENTS, default=ELEMENTS)
     parser.add_argument("--work-dir", type=Path)
     parser.add_argument("--tolerance", type=float, default=1.0e-10)
+    parser.add_argument("--penalty", type=float, default=0.0,
+                        help="US3 dimensionless null-mode penalty factor")
     args = parser.parse_args()
     executable = args.ccx.resolve()
+    if args.penalty < 0.0:
+        parser.error("--penalty must be nonnegative")
     if not executable.is_file():
         parser.error(f"CalculiX executable does not exist: {executable}")
     approved_temp = Path.home() / "AppData" / "Local" / "Temp" / "opencode"
@@ -203,7 +218,10 @@ def main() -> int:
         parser.error(f"work directory does not exist: {work_dir}")
     failures = 0
     for element in args.elements:
-        failures += not check_element(executable, element, work_dir, args.tolerance)
+        failures += not check_element(
+            executable, element, work_dir, args.tolerance,
+            args.penalty if element == "US3" else 0.0,
+        )
     return int(failures != 0)
 
 
