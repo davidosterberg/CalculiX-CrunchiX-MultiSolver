@@ -244,7 +244,9 @@
      &     Kp(18,18),Km(18,18),tmg(18,18),Kshell(18,18),dett,dettt,
      &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),di,gpthick(3,2),
      &     Kgeo(18,18),
-     &     pres,fpres(18),Ae,elcon(0:ncmat_,ntmat_,*),penalty
+     &     pres,fpres(18),Ae,elcon(0:ncmat_,ntmat_,*),penalty,
+     &     xcor(3,3),tmcor(3,3),tmgcor(18,18),vlcor(6,3),
+     &     qcor(18),qglob(18)
 !      
       gpthick(1,1)=+1.d0
       gpthick(2,1)= 0.d0
@@ -281,20 +283,35 @@
         enddo
       enddo  
 !
-      call us3_csys(xg,tm,tmg)  ! e0-frame
-!call us3_csys_cr(xg,tm,tmg) !e0-frame
+      if(iperturb(2).eq.1) then
+        do i=1,nope
+          do j=1,3
+            vlcor(j,i)=vold(j,konl(i))
+            vlcor(j+3,i)=vold(j+3,konl(i))
+          enddo
+        enddo
+        call us3_corot_dofs(xg,vlcor,xcor,tmcor,tmgcor,qcor,qglob)
+        tm=tmcor
+        tmg=tmgcor
+      else
+        call us3_csys(xg,tm,tmg)  ! e0-frame
+      endif
 !
 ! nodal coordinates in e0-frame
 !
-      x(:,:)=0.d0
-      x(1,:)=matmul(tm,xg(1,:))
-      x(2,:)=matmul(tm,xg(2,:))
-      x(3,:)=matmul(tm,xg(3,:))
+      if(iperturb(2).eq.1) then
+        x=xcor
+      else
+        x(:,:)=0.d0
+        x(1,:)=matmul(tm,xg(1,:))
+        x(2,:)=matmul(tm,xg(2,:))
+        x(3,:)=matmul(tm,xg(3,:))
+      endif
 !
 !     displacements for 2nd order static and modal theory
 !
-      if(((iperturb(1).eq.1).or.(iperturb(2).eq.1)).and.
-     &     (stiffness.eq.1).and.(buckling.eq.0)) then
+      if((iperturb(1).eq.1).and.(stiffness.eq.1).and.
+     &     (buckling.eq.0)) then
         write(*,*) '*ERROR in e_c3d_US3: no second order'
         write(*,*) '       calculation for this type of element'
         call exit(201)
@@ -378,7 +395,7 @@
 !
        call us3_Kp(x,Db,Ds,penalty,Kp)
       call us3_Km(x,Km,Qin,h)   ! membrane part (ANDES) - in e0-frame
-      Kshell=Km + Kp
+       Kshell=Km + Kp
 !
       call us3_M(x,h,rho,Mshell)
 !

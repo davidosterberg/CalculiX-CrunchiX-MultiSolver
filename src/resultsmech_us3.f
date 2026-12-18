@@ -313,8 +313,12 @@
       endif
 !
 ! e0-frame base tm (3x3) -> tmg (18x18)
-      call us3_csys(xg,tm,tmg)  ! | call us3_csys_cr(xg,tm,tmg)
-      call us3_xu(x,ushell,ueg,xg,tm,vl(1:6,1:3)) ! coords,displ in e0-frame & global displ
+      if(iperturb(2).eq.1) then
+        call us3_corot_dofs(xg,vl(1:6,1:3),x,tm,tmg,ushell,ueg)
+      else
+        call us3_csys(xg,tm,tmg)
+        call us3_xu(x,ushell,ueg,xg,tm,vl(1:6,1:3))
+      endif
 !
 !  stress and strains
 !

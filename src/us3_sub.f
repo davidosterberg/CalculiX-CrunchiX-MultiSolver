@@ -1634,6 +1634,48 @@
       RETURN
       END
       !
+      ! Corotational coordinates and degrees of freedom for NLGEOM.
+      ! The local linear shell operators are evaluated in the reference
+      ! element frame; rigid translation and rotation are removed from the
+      ! nodal state before those operators are applied.
+      SUBROUTINE us3_corot_dofs(xg,vl,x,tm,tmg,uecorot,ueglobal)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: xg(3,3),vl(6,3)
+      REAL*8, INTENT(OUT) :: x(3,3),tm(3,3),tmg(18,18),
+     &     uecorot(18),ueglobal(18)
+      REAL*8 :: xcur(3,3),tm0(3,3),tmg0(18,18),rnode(3,3),
+     &     rrel(3,3),rv(3),xref(3),xnow(3),shift(3)
+      INTEGER :: i,j,k,id
+      !
+      CALL us3_csys_cr(xg,tm0,tmg0)
+      DO i=1,3
+        xcur(i,:)=xg(i,:)+vl(1:3,i)
+      ENDDO
+      CALL us3_csys_cr(xcur,tm,tmg)
+      !
+      DO i=1,3
+        x(i,:)=MATMUL(tm0,xg(i,:))
+      ENDDO
+      ! Remove the rigid translation using node 1 as the origin.
+      xref=MATMUL(tm0,xg(1,:))
+      xnow=MATMUL(tm,xcur(1,:))
+      shift=xnow-xref
+      uecorot(:)=0.D0
+      DO i=1,3
+        id=6*(i-1)
+        xref=MATMUL(tm0,xg(i,:))
+        xnow=MATMUL(tm,xcur(i,:))
+        uecorot(id+1:id+3)=xnow-xref-shift
+        CALL rotationvectorinv(rnode,vl(4:6,i))
+        rrel=MATMUL(MATMUL(tm,rnode),TRANSPOSE(tm0))
+        CALL rotationvector(rrel,rv)
+        uecorot(id+4:id+6)=rv
+      ENDDO
+      ! Map the corotational generalized displacement back to global axes.
+      ueglobal=MATMUL(TRANSPOSE(tmg),uecorot)
+      RETURN
+      END
+      !
       SUBROUTINE us3_linel_Qi(e,un,Qin,Qs) 
       IMPLICIT NONE  
       REAL*8, INTENT(IN)  :: e,un
