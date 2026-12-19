@@ -29,8 +29,9 @@
 !     fields such as U, S or SNEG are stored for these nodes in the
 !     frd-file. 
 !   
-!     In this routine no extrapolation is done. For 'true' shell elements
-!     the extrapolation is done in extrapolateshell_us3.f
+!     Generic element output uses the middle-surface value (integration
+!     point 2) at each shell node. Surface-specific output is handled by
+!     extrapolateshell_us3.f.
 !
 !     INPUT:
 !
@@ -40,6 +41,7 @@
 !                        from all elements treated previously
 !     ipkon(i)           points to the location in field kon preceding
 !                        the topology of element i
+!     yn(nfield,*)       accumulated middle-surface field at each node
 !     inum(i)            < 0: node i is a network node
 !                        > 0: node i is a structural node; its value is
 !                             number of extrapolations performed to this
@@ -110,6 +112,9 @@
       indexe=ipkon(i)
       do j=1,3
         node=kon(indexe+j)
+        do k=1,nfield
+          yn(k,node)=yn(k,node)+yi(k,2,i)
+        enddo
         inum(node)=inum(node)+1
       enddo
 !
