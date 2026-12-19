@@ -243,8 +243,9 @@
      &     x(3,3),Ds(2,2),Qs(2,2),Qin(3,3),Dm(3,3),Db(3,3),Dc(3,3),
      &     Kp(18,18),Km(18,18),tmg(18,18),Kshell(18,18),dett,dettt,
      &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),di,gpthick(3,2),
-     &     Kgeo(18,18),
-     &     pres,fpres(18),Ae,elcon(0:ncmat_,ntmat_,*),penalty,
+     &     Kgeo(18,18),Kpres(18,18),
+     &     pres,Ae,fpres(18),xcur(3,3),
+     &     elcon(0:ncmat_,ntmat_,*),penalty,
      &     xcor(3,3),tmcor(3,3),tmgcor(18,18),vlcor(6,3),
      &     qcor(18),qglob(18)
 !      
@@ -417,24 +418,32 @@
         endif
       endif
 !     
-      if(nload.gt.0) then       ! idlist=1 distributed loads defined
-!
+      if(nload.gt.0) then
         call nident2(nelemload,nelem,nload,id)
-! 
-! *SURFACE arg (sideload 1 NEG, 2 POS):
-!
-c     ff(:)=0.d0
-        if(sideload(id)(1:2).eq.'P2') then
-          pres=-xload(1,id)
-        elseif(sideload(id)(1:2).eq.'P1') then
-          pres=+xload(1,id) 
+        if((id.gt.0).and.(nelemload(1,id).eq.nelem)) then
+          pres=0.d0
+          if(sideload(id)(1:2).eq.'P2') then
+            pres=-xload(1,id)
+          elseif((sideload(id)(1:2).eq.'P1').or.
+     &           (sideload(id)(1:2).eq.'P ')) then
+            pres=xload(1,id)
+          endif
+          if(pres.ne.0.d0) then
+            do i=1,3
+              do j=1,3
+                xcur(i,j)=co(j,konl(i))+vold(j,konl(i))
+              enddo
+            enddo
+            call us3_follower_pressure(xcur,pres,fpres,Kpres)
+            if(rhsi.eq.1) then
+              ff(1:18)=ff(1:18)+fpres
+            endif
+            if(stiffness.eq.1) then
+              Kpres=0.5d0*(Kpres+transpose(Kpres))
+              s(1:18,1:18)=s(1:18,1:18)-Kpres
+            endif
+          endif
         endif
-!
-        call us3_ae(x,Ae)       ! element area
-        ff(3)=di*Ae*pres
-        ff(9)=di*Ae*pres
-        ff(15)=di*Ae*pres
-!
       endif
 !
       return

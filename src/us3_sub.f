@@ -514,7 +514,51 @@
       enddo
       !
       RETURN
-      END  
+      END
+      !
+      SUBROUTINE us3_follower_pressure(X,P,F,K)
+      IMPLICIT NONE
+      REAL*8 X(3,3),P,F(18),K(18,18),E1(3),E2(3),AV(3)
+      REAL*8 C1(3,3),C2(3,3),JAC(3,3,3)
+      INTEGER I,J,L,M,ROW,COL
+      F(:)=0.D0
+      K(:,:)=0.D0
+      E1(:)=X(2,:)-X(1,:)
+      E2(:)=X(3,:)-X(1,:)
+      AV(1)=0.5D0*(E1(2)*E2(3)-E1(3)*E2(2))
+      AV(2)=0.5D0*(E1(3)*E2(1)-E1(1)*E2(3))
+      AV(3)=0.5D0*(E1(1)*E2(2)-E1(2)*E2(1))
+      C1(:,:)=0.D0
+      C2(:,:)=0.D0
+      C1(1,2)=-E1(3)
+      C1(1,3)= E1(2)
+      C1(2,1)= E1(3)
+      C1(2,3)=-E1(1)
+      C1(3,1)=-E1(2)
+      C1(3,2)= E1(1)
+      C2(1,2)=-E2(3)
+      C2(1,3)= E2(2)
+      C2(2,1)= E2(3)
+      C2(2,3)=-E2(1)
+      C2(3,1)=-E2(2)
+      C2(3,2)= E2(1)
+      JAC(:,:,1)=C2-C1
+      JAC(:,:,2)=-C2
+      JAC(:,:,3)=C1
+      DO I=1,3
+        ROW=6*(I-1)
+        F(ROW+1:ROW+3)=P*AV(:)/3.D0
+        DO J=1,3
+          COL=6*(J-1)
+          DO L=1,3
+            DO M=1,3
+              K(ROW+L,COL+M)=P*JAC(L,M,J)/6.D0
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
       !
       SUBROUTINE us3_csys(xg,tm,tmg) 
       IMPLICIT NONE                      
