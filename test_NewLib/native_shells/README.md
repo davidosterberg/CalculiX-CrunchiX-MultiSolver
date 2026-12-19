@@ -189,6 +189,44 @@ cutbacks at increment 32. The load-routing change builds, but pressure response
 and convergence are not yet validated; this result must not be presented as a
 passing pressure benchmark.
 
+## Local nonlinear large-displacement probes
+
+Additional exploratory generators and results currently live under the ignored
+`work/scripts/` and `work/cases/` directories; they are not checked-in regression
+tests. Their status is:
+
+- **Imperfect column post-buckling** (`run_column_buckling.py`): the US3 run at
+  relaxation 1.0 reached the end of the shortening step in 105 increments. A
+  non-finite convergence measure caused one guarded cutback at increment 76.
+  The run completed with no NaNs in its final `.dat` or `.frd`; this is one
+  model/control combination, not a general validation. Although the deck
+  requested nonlinear diagnostics, this branch build produced no JSONL, so
+  this is a solver-completion result only.
+- **Imperfect square-plate post-buckling** (`run_us3_postbuckling.py`): the S3
+  comparison reached the target shortening. US3 with `1e-3` stabilization
+  exhausted cutbacks before its first equilibrium increment, including with a
+  smaller initial increment. This is a useful negative US3 convergence case,
+  not a passing US3 post-buckling result.
+- **Large-deflection cantilever elastica** (`run_us3_elastica_cantilever.py`):
+  this uses a fixed-direction dead load, not follower pressure. Historical
+  mesh-refinement results reduced US3 tip errors against the inextensible
+  elastica to about 1.38% vertically and 2.67% horizontally at 96-by-16. The
+  local generator does not currently request nonlinear diagnostics, so these
+  historical runs need a diagnostics-enabled rerun before being treated as
+  diagnostic study results.
+- **True-pressure circular membrane** (`run_true_pressure_membrane.py`):
+  earlier prototype runs with the follower-pressure and tangent helpers now
+  retained in the US3 experiment stash reported US3 center deflections of
+  3.264 mm (12-by-48) and 3.265 mm (24-by-96), against a 3.266 mm reference.
+  Those results do not validate the current branch, which has only the DLOAD
+  routing change; the current small smoke case cut back at increment 32. The
+  earlier result files have no nonlinear-diagnostics JSONL, so they also need a
+  controlled rerun before being treated as validated benchmark results.
+
+These local probes are useful for later tangent/convergence experiments, but
+their results must remain distinct from checked-in regression coverage and
+from validated physical predictions.
+
 ## Standard S4 comparison probes
 
 `run_s4_tests.py` runs matching single-element S4 probes on the same unit
