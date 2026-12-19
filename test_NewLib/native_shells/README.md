@@ -167,11 +167,27 @@ python test_NewLib/native_shells/run_mesh_orientation_sweep.py \
 ## Finite-angle and nonlinear tangent status
 
 The infinitesimal rigid-motion probes above do not establish finite-angle
-objectivity. A 30-degree rigid-rotation attempt with `NLGEOM=YES` is rejected by
-both US3 and US45 during the nonlinear solve with `no second order calculation
-for this type of element`. Consequently, finite-angle objectivity and nonlinear
-tangent accuracy cannot currently be assessed through these elements' native
-nonlinear route.
+objectivity. The US3 prescribed-motion regression
+`run_us3_finite_rigid_rotation.py` now passes a 60-degree arbitrary-axis rigid
+rotation with `NLGEOM=YES`; the maximum reaction in the current run was
+`7.08e-13`. This verifies that rigid-rotation case only, not the general
+nonlinear tangent or loaded nonlinear shell behavior. US45's previous
+`no second order calculation for this type of element` failure remains
+unchanged.
+
+An exploratory imperfect-column post-buckling run using US3, relaxation factor
+1.0, and `IR=12, IC=30, IL=20` reached the end of the step (105 increments).
+One non-finite convergence measure triggered a cutback at increment 76; the
+remainder completed and the final `.dat` and `.frd` contained no NaNs. The input
+and outputs are local artifacts under `work/cases/`, not a checked-in regression
+case. This is evidence of solver completion for that model, not general
+post-buckling validation.
+
+US3 has also been added to the `*DLOAD` shell load-label routing in `dloads.f`.
+A small local pressure-membrane smoke case reached increment 31 but exhausted
+cutbacks at increment 32. The load-routing change builds, but pressure response
+and convergence are not yet validated; this result must not be presented as a
+passing pressure benchmark.
 
 ## Standard S4 comparison probes
 
