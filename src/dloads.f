@@ -373,6 +373,7 @@ c     BernhardiEnd
      &             (lakon(l)(7:7).eq.'B')) then
               if(label(1:2).eq.'P2') label(1:2)='P5'
             elseif((lakon(l)(1:1).eq.'S').or.
+     &             (lakon(l)(1:3).eq.'US3').or.
      &             (lakon(l)(7:7).eq.'L')) then
 c     BernhardiStart
               if(label(1:6).eq.'EDNOR1') then
@@ -492,6 +493,7 @@ c     BernhardiEnd
      &             (lakon(l)(7:7).eq.'B')) then
               if(label(1:2).eq.'P2') label(1:2)='P5'
             elseif((lakon(l)(1:1).eq.'S').or.
+     &             (lakon(l)(1:3).eq.'US3').or.
      &             (lakon(l)(7:7).eq.'L')) then
 c     BernhardiStart
               if(label(1:6).eq.'EDNOR1') then
