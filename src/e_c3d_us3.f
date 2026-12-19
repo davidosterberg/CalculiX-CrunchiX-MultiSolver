@@ -401,6 +401,15 @@
       call us3_M(x,h,rho,Mshell)
 !
       Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
+      if(iperturb(2).eq.1) then
+c       Add the initial-stress contribution to the NLGEOM tangent.
+c       us3_Kg returns the negative geometric stiffness used by the
+c       linear buckling eigenproblem; subtracting it here adds the
+c       internal-force geometric tangent.
+        call us3_Kg(x,stx(1,1,nelem),h,Kgeo)
+        Kgeo=matmul(matmul(transpose(tmg),Kgeo),tmg)
+        Kshell=Kshell-Kgeo
+      endif
       Mshell=matmul(matmul(transpose(tmg),Mshell),tmg)
 !
       do i=1,18
