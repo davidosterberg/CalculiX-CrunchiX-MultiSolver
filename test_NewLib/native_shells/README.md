@@ -195,33 +195,41 @@ Additional exploratory generators and results currently live under the ignored
 `work/scripts/` and `work/cases/` directories; they are not checked-in regression
 tests. Their status is:
 
-- **Imperfect column post-buckling** (`run_column_buckling.py`): the US3 run at
-  relaxation 1.0 reached the end of the shortening step in 105 increments. A
-  non-finite convergence measure caused one guarded cutback at increment 76.
-  The run completed with no NaNs in its final `.dat` or `.frd`; this is one
-  model/control combination, not a general validation. Although the deck
-  requested nonlinear diagnostics, this branch build produced no JSONL, so
-  this is a solver-completion result only.
-- **Imperfect square-plate post-buckling** (`run_us3_postbuckling.py`): the S3
-  comparison reached the target shortening. US3 with `1e-3` stabilization
-  exhausted cutbacks before its first equilibrium increment, including with a
-  smaller initial increment. This is a useful negative US3 convergence case,
-  not a passing US3 post-buckling result.
+- **Imperfect column post-buckling** (`run_column_buckling.py`): the US3
+  q-initialization-fix baseline completed 102 increments in 102 attempts and
+  299 Newton iterations. Center U3 was 2.792887 mm; the first buckling factor
+  was 8.216174. These match the prior iteration/response baseline for this case.
+- **Imperfect square-plate post-buckling** (`run_us3_postbuckling.py`): the
+  q-initialization-fix US3 run with `1e-3` stabilization completed 102
+  increments in 225 Newton iterations; center U3 was 7.800187 mm. This is four
+  fewer iterations than the prior baseline with the same final center response.
 - **Large-deflection cantilever elastica** (`run_us3_elastica_cantilever.py`):
-  this uses a fixed-direction dead load, not follower pressure. Historical
-  mesh-refinement results reduced US3 tip errors against the inextensible
-  elastica to about 1.38% vertically and 2.67% horizontally at 96-by-16. The
-  local generator does not currently request nonlinear diagnostics, so these
-  historical runs need a diagnostics-enabled rerun before being treated as
-  diagnostic study results.
-- **True-pressure circular membrane** (`run_true_pressure_membrane.py`):
-  earlier prototype runs with the follower-pressure and tangent helpers now
-  retained in the US3 experiment stash reported US3 center deflections of
-  3.264 mm (12-by-48) and 3.265 mm (24-by-96), against a 3.266 mm reference.
-  Those results do not validate the current branch, which has only the DLOAD
-  routing change; the current small smoke case cut back at increment 32. The
-  earlier result files have no nonlinear-diagnostics JSONL, so they also need a
-  controlled rerun before being treated as validated benchmark results.
+  this uses a fixed-direction dead load, not follower pressure. At 24-by-4, the
+  q-initialization-fix US3 run completed 20 increments in 116 Newton iterations
+  (tip U1=-3.07749 mm, U3=-9.658617 mm); matching S6 previously completed in 76
+  iterations (U1=-3.094055 mm, U3=-9.671852 mm). The US3 response is close to
+  the prior run, but its corrected convergence metric yields a different
+  iteration count. Detailed timing and artifacts are in
+  `work/cases/us3_qfix_nonlinear_performance_baseline.md`.
+- **True-pressure circular membrane** (`run_true_pressure_membrane.py`): the
+  q-initialization-fix US3 12-by-48 run (`q=1e-3`) still did not converge: it
+  reached 7 increments, 17 attempts, and 200 Newton iterations before exhausting
+  cutbacks. Its last partial center U3 was 0.2443345 mm, not an equilibrium
+  response. This is essentially unchanged from the earlier 198-iteration
+  failure. A separate experimental, pressure-gated corotational tangent then
+  completed this case in 54 increments and 125 iterations, with center U3
+  3.263772 mm, in three identical repeats. Applying the same tangent to all
+  NLGEOM elements instead caused the elastica to fail; the pressure gate is a
+  diagnostic candidate only, not an accepted general formulation. Details and
+  elastica controls are in `work/cases/us3_corot_tangent_experiment_summary.md`.
+
+For these branch-specific runs, nonlinear JSONL diagnostics were requested
+where applicable but this branch-specific solver build reported the cards as
+unrecognized and produced no JSONL. The counts above are `.cvg` iteration
+baselines only, not diagnostic records. Historical results remain under
+`work/cases/us3_head_968b826_*`; refreshed runs and single-run timing records
+are under `work/cases/us3_qfix_baseline_*` and summarized in
+`work/cases/us3_qfix_nonlinear_performance_baseline.md`.
 
 These local probes are useful for later tangent/convergence experiments, but
 their results must remain distinct from checked-in regression coverage and
