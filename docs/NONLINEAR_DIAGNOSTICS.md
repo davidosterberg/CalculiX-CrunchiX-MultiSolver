@@ -57,14 +57,18 @@ the nonlinear JSONL diagnostics above and does not alter convergence behavior.
 ## Record format and interpretation
 
 Each line is a JSON object with `schema` and `schema_version`. `event` is
-currently `metadata`, `iteration`, `cutback`, `pressure_recovery`, or optional
-`contact_site`.
+currently `metadata`, `iteration`, `cutback`, `pressure_recovery`,
+`newton_correction`, or optional `contact_site`.
 Iteration records identify
 the step, increment, attempt, Newton iteration, time, and increment time.
 They include the Euclidean norm of the assembled equation residual and the
 maximum displacement correction used by the existing convergence checks.
 `line_search_factor` is the factor used by face-to-face penalty contact (1.0
 when no line search was applied).
+The optional `newton_correction` event records the configured relaxation factor
+and the L2 norms of the unrelaxed Newton correction split into translation and
+rotation components. It uses the same step, increment, attempt, and
+Newton-iteration context as the corresponding iteration record.
 For `mortar=1`, `pressure_ratio` is the minimum signed normal pressure divided
 by the maximum signed normal pressure over eligible generated face-to-face
 contact elements:
@@ -200,3 +204,11 @@ and invalid values are input errors.
 With no block or no frequency setting, the default is `END_OF_STEP`. This is an
 experimental solver control (not merely extra logging); compare results and convergence
 carefully, and do not treat successful completion as physical validation.
+
+`NEWTON_RELAXATION_FACTOR` accepts a number in `(0,1]` and defaults to `1.0`.
+It multiplies each solved mechanical Newton correction before applying it;
+`1.0` is the unmodified Newton update, while smaller values under-relax it.
+Thermal corrections are not scaled. This changes the solver's numerical path
+and may affect convergence or cutbacks. When diagnostics are enabled, a
+`newton_correction` JSONL event records the factor and the unrelaxed translation
+and rotation correction norms for each iteration.

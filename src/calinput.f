@@ -636,7 +636,6 @@ c
      &         ipoinp,inp,ipoinpc)
           if((istat.lt.0).or.(key.eq.1)) exit
         enddo
-        if(key.eq.1) iline=iline-1
 !
 !     *COMPATIBILITY: named target-version settings are read by the
 !     nonlinear solver; consume their data lines here.
@@ -647,7 +646,6 @@ c
      &         ipoinp,inp,ipoinpc)
           if((istat.lt.0).or.(key.eq.1)) exit
         enddo
-        if(key.eq.1) iline=iline-1
 !     
       elseif(textpart(1)(1:23).eq.'*ELECTRICALCONDUCTIVITY') then
         call electricalconductivitys(inpc,textpart,alcon,nalcon,

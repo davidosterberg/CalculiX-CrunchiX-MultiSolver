@@ -362,6 +362,23 @@ static void ccx_nldiag_number(FILE *fp, double value) {
     else fputs("null", fp);
 }
 
+void ccx_nldiag_newton_correction(char *jobname, ITG step, ITG increment,
+    ITG attempt, ITG iteration, double time, double factor,
+    double translation_norm, double rotation_norm) {
+    FILE *fp = ccx_nldiag_open(jobname);
+    if (fp == NULL) return;
+    fprintf(fp, "{\"schema\":\"ccx-nonlinear-diagnostics\",\"schema_version\":1,"
+            "\"event\":\"newton_correction\",\"step\":%d,\"increment\":%d,"
+            "\"attempt\":%d,\"newton_iteration\":%d,\"time\":",
+            (int)step, (int)increment, (int)attempt, (int)iteration);
+    ccx_nldiag_number(fp, time);
+    fputs(",\"relaxation_factor\":", fp); ccx_nldiag_number(fp, factor);
+    fputs(",\"translation_correction_norm\":", fp); ccx_nldiag_number(fp, translation_norm);
+    fputs(",\"rotation_correction_norm\":", fp); ccx_nldiag_number(fp, rotation_norm);
+    fputs("}\n", fp);
+    fflush(fp);
+}
+
 void ccx_nldiag_iteration(char *jobname, ITG step, ITG increment,
                           ITG attempt, ITG iteration, double time,
                           double increment_time, double global_residual_norm,

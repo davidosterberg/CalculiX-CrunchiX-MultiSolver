@@ -4,6 +4,9 @@
 #include "CalculiX.h"
 
 int ccx_nldiag_enabled(void);
+void ccx_nldiag_newton_correction(char *jobname, ITG step, ITG increment,
+    ITG attempt, ITG iteration, double time, double factor,
+    double translation_norm, double rotation_norm);
 void ccx_nldiag_contact_reset(void);
 void ccx_nldiag_configure(char *jobname, ITG enabled);
 void ccx_nldiag_contact_counts(ITG *open_count, ITG *sticking_count,

@@ -27,7 +27,8 @@
 static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
                                   ITG *legacy_pressure_check,
                                   ITG *nonlinear_diagnostics,
-                                  ITG *max_pressure_recoveries) {
+                                  ITG *max_pressure_recoveries,
+                                  double *relaxation_factor) {
   char path[512],line[1024];
   size_t n=0;
   ITG in_experimental=0,in_compatibility=0,version_seen=0,
@@ -37,6 +38,7 @@ static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
   *legacy_pressure_check=0;
   *nonlinear_diagnostics=0;
   *max_pressure_recoveries=1;
+  *relaxation_factor=1.;
   while(n<132 && jobname[n]!='\0' && jobname[n]!=' ') ++n;
   if(n==0 || n>=sizeof(path)-5) return 0;
   memcpy(path,jobname,n);
@@ -111,6 +113,15 @@ static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
         fclose(input); return -1;
       }
       *max_pressure_recoveries=(ITG)value;
+    } else if(strcmp(p,"NEWTON_RELAXATION_FACTOR")==0) {
+      char *number_end;
+      double value=strtod(equals,&number_end);
+      if(*equals=='\0' || *number_end!='\0' || !isfinite(value) ||
+         value<=0. || value>1.) {
+        fprintf(stderr,"*ERROR: invalid NEWTON_RELAXATION_FACTOR=%s (expected (0,1])\n",equals);
+        fclose(input); return -1;
+      }
+      *relaxation_factor=value;
     } else {
       fprintf(stderr,"*ERROR: unknown *EXPERIMENTAL setting '%s'\n",p);
       fclose(input); return -1;
@@ -251,6 +262,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
      materialchange=0,pressurecheckeveryinc=0,experimentalsettingsvalid=1,
      legacypressurecheck=0,pressurecheckeligible=0,
       nonlinear_diagnostics=0,maxpressurerecoveries=1,pressurerecoveries=0;
+  double newton_relaxation_factor=1.,correction_translation_norm,
+      correction_rotation_norm;
 
   double *stn=NULL,*v=NULL,*een=NULL,cam[5],*epn=NULL,*cg=NULL,
     *cdn=NULL,*pslavsurfold=NULL,*fextload=NULL,
@@ -294,7 +307,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
   FILE *f1;
   experimentalsettingsvalid=ccx_read_input_settings(
       jobnamec,&pressurecheckeveryinc,&legacypressurecheck,
-      &nonlinear_diagnostics,&maxpressurerecoveries);
+      &nonlinear_diagnostics,&maxpressurerecoveries,
+      &newton_relaxation_factor);
   if(experimentalsettingsvalid<0) exit(1);
   ccx_nldiag_configure(jobnamec,nonlinear_diagnostics);
   double ccx_nldiag_residual_norm;
@@ -3526,6 +3540,24 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       
       MNEW(v,double,mt**nk);
       isiz=mt**nk;cpypardou(v,vold,&isiz,&num_cpus);
+
+      /* Apply fixed Newton under-relaxation to mechanical corrections only. */
+      correction_translation_norm=0.;
+      correction_rotation_norm=0.;
+      if(*iexpl<=1){
+        for(k=0;k<neq[0];++k){
+          ITG dof=(nactdofinv[k]-1)%mt+1;
+          if(dof>=4 && dof<=6) correction_rotation_norm+=b[k]*b[k];
+          else correction_translation_norm+=b[k]*b[k];
+          b[k]*=newton_relaxation_factor;
+        }
+      }
+      correction_translation_norm=sqrt(correction_translation_norm);
+      correction_rotation_norm=sqrt(correction_rotation_norm);
+      if(ccx_nldiag_enabled())
+        ccx_nldiag_newton_correction(jobnamec,*istep,iinc,icutb+1,iit,
+              time,newton_relaxation_factor,correction_translation_norm,
+              correction_rotation_norm);
       
       NNEW(stx,double,6*mi[0]**ne);
       MNEW(fn,double,mt**nk);
