@@ -319,6 +319,16 @@
         call us3_csys(xg,tm,tmg)
         call us3_xu(x,ushell,ueg,xg,tm,vl(1:6,1:3))
       endif
+!     q contains the nodal forces per element; initialization of q
+!
+      if((iperturb(1).ge.2).or.((iperturb(1).le.0).and.(iout.lt.1)))
+     &     then
+        do m1=1,nope
+          do m2=0,mi(2)
+            q(m2,m1)=fn(m2,konl(m1))
+          enddo
+        enddo
+      endif
 !
 !  stress and strains
 !
