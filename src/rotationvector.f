@@ -23,6 +23,8 @@
       implicit none
 !
       real*8 a(3,3),q(4),v(3),theta,length,pi
+      logical reported
+      data reported /.false./
 !
 !
 !
@@ -56,8 +58,19 @@
             q(3)=(a(2,3)+a(3,2))/(4.d0*q(4))            
       endif
 !
+!     Roundoff in a nominal rotation matrix can put q(1) just outside
+!     the domain of acos. Log the first excursion; atan2 below remains
+!     defined and is better conditioned for rotations near zero.
+      if ((q(1).gt.1.d0).or.(q(1).lt.-1.d0)) then
+            if (.not.reported) then
+                  write(*,*) '*WARNING: quaternion scalar out of range'
+                  write(*,*) q(1)
+                  reported=.true.
+            endif
+      endif
+!
       length=dsqrt(q(2)*q(2)+q(3)*q(3)+q(4)*q(4))
-      theta=2.d0*acos(q(1))
+      theta=2.d0*datan2(length,q(1))
 !
 !     if pi<theta<2*pi: reverse direction of rotation vector
 !     and map angle in the range (0,pi)
