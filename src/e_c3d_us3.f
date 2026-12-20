@@ -229,7 +229,7 @@
      &     ncmat_,intscheme,istep,iinc,ipompc(*),nodempc(3,*),
      &     nmpc,ikmpc(*),ilmpc(*),ne0,ndof,istartset(*),iendset(*),
      &     ialset(*),ntie,integerglob(*),nasym,nplicon(0:ntmat_,*),
-     &     nplkcon(0:ntmat_,*),npmat_,jjj,id,ig
+     &     nplkcon(0:ntmat_,*),npmat_,jjj,id,ig,ngp,iquad
 !     
       real*8 co(3,*),xl(3,20),veold(0:mi(2),*),rho,s(60,60),bodyfx(3),
      &     ff(60),elconloc(ncmat_),coords(3),p1(3),
@@ -242,20 +242,22 @@
      &     xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,xg(3,3),
      &     x(3,3),Ds(2,2),Qs(2,2),Qin(3,3),Dm(3,3),Db(3,3),Dc(3,3),
      &     Kp(18,18),Km(18,18),tmg(18,18),Kshell(18,18),dett,dettt,
-     &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),Dmb(3,3),
-     &     di,gpthick(3,2),
+     &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),
+     &     ctangp(3,3,mi(1)),dsgp(3,mi(1)),fcor(18),kcor(18,18),
+     &     di,gpthick(mi(1),2),
      &     Kgeo(18,18),Kpres(18,18),
      &     pres,Ae,fpres(18),xcur(3,3),
      &     elcon(0:ncmat_,ntmat_,*),penalty,
      &     xcor(3,3),tmcor(3,3),tmgcor(18,18),vlcor(6,3),
      &     qcor(18),qglob(18),Bm(3,18),Bb(3,18),area
 !      
-      gpthick(1,1)=-1.d0
-      gpthick(2,1)= 0.d0
-      gpthick(3,1)=+1.d0
-      gpthick(1,2)=2.d0/6.d0
-      gpthick(2,2)=8.d0/6.d0
-      gpthick(3,2)=2.d0/6.d0 
+       ngp=ichar(lakonl(6:6))
+       call us3_thickness_quadrature(ngp,gpthick(1:ngp,:),iquad)
+       if(iquad.ne.0) then
+         write(*,*) '*ERROR in e_c3d_us3: US3 integration points must'
+         write(*,*) '       be between 3 and 20; received ',ngp
+         call exit(201)
+       endif
 !
       di=1.d0/3.d0
 !
@@ -382,8 +384,7 @@
       Dm(:,:)=0.d0
       Db(:,:)=0.d0
       Ds(:,:)=0.d0
-      Dmb(:,:)=0.d0
-      do jjj=1,3                ! workaround for thermals
+       do jjj=1,ngp              ! material data at each thickness point
         if(kode.eq.-51) then
           istiff=0
         else
@@ -420,6 +421,7 @@
           Dmi(2,3)=xstiff(5,jjj,nelem)
           Dmi(3,2)=Dmi(2,3)
           Dmi(3,3)=xstiff(6,jjj,nelem)
+          ctangp(:,:,jjj)=Dmi(:,:)
         else
           e=stiff(1)
           un=stiff(2)
@@ -428,8 +430,6 @@
         endif
         Dm=Dm+Dmi*gpthick(jjj,2)*dett
         Db=Db+Dmi*((gpthick(jjj,1))**2)*gpthick(jjj,2)*dettt
-        Dmb=Dmb+Dmi*gpthick(jjj,1)*gpthick(jjj,2)*
-     &       (h**2/4.d0)
         Ds=Ds+Qs*gpthick(jjj,2)*dett
       enddo   
 !
@@ -442,13 +442,11 @@
           call us3_ae(x,area)
 !         Match the elastic stabilization used by the internal force.
           call us3_Kp(x,Qin*h**3/12.d0,Ds,penalty,Kp)
-          Kp=Kp+matmul(matmul(transpose(Bb),
-     &         Db-Qin*h**3/12.d0),Bb)*area
           call us3_Km(x,Km,Qin,h)
-          Dmi=Dm-Qin*h
-          Km=Km+matmul(matmul(transpose(Bm),Dmi),Bm)*area
-          Km=Km+(matmul(matmul(transpose(Bm),Dmb),Bb)+
-     &         matmul(matmul(transpose(Bb),transpose(Dmb)),Bm))*area
+          dsgp(:,:)=0.d0
+          call us3_j2_shell_terms(Bm,Bb,Qin,ctangp,dsgp,h,area,
+     &         fcor,kcor,ngp,gpthick(1:ngp,:))
+          Km=Km+kcor
        else
          call us3_Km(x,Km,Qin,h)
        endif

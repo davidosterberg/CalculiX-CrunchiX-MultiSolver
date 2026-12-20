@@ -218,7 +218,7 @@
      &     nal,icmd,ihyper,nmethod,kode,imat,iorien,ielas,
      &     istiff,ncmat_,nstate_,ikin,ielprop(*),
      &     nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,calcul_fn,
-     &     calcul_cauchy,calcul_qa,index,node,jjj,j1,j2
+     &     calcul_cauchy,calcul_qa,index,node,jjj,j1,j2,ngp,iquad
      !     
       real*8 co(3,*),v(0:mi(2),*),stiini(6,mi(1),*),
      &     stx(6,mi(1),*),xl(3,20),vl(0:mi(2),20),stre(6),prop(*),
@@ -239,11 +239,12 @@
      &     Ds(2,2),Qs(2,2),Qin(3,3),Dm(3,3),Db(3,3),temp_grad0,
      &     Kp(18,18),Km(18,18),tmg(18,18),Kshell(18,18),
      &     alp(3),temp_grad,thick_gp(2),ftherm(18),beta(6),
-     &     d3,Ae,tmt(3,3),Ys(2),Emf(3),gpthick(3,2),
+     &     d3,Ae,tmt(3,3),Ys(2),Emf(3),gpthick(mi(1),2),
      &     Ethm(3),Ethf(3),Em(3),Ef(3),alph6(6),t0g(2,*),t1g(2,*),
      &     Dsi(2,2),Dmi(3,3),Dbi(3,3),di,dett,dettt,penalty
       real*8 ctan(3,3),epfold(4),epfnew(4),epold,epnew,
-     &     fintlocal(18),stress2d(3),dsig(3,3),dbelastic(3,3)
+     &     fintlocal(18),stress2d(3),dsig(3,mi(1)),dbelastic(3,3),
+     &     ctangp(3,3,mi(1)),fcor(18),kcor(18,18)
       integer iplast,ierrj2,istate
 !
       nope=3 
@@ -253,12 +254,13 @@
       Bm(:,:)=0.d0
       beta(:)=0.d0
 !
-      gpthick(1,1)=-1.d0
-      gpthick(2,1)= 0.d0
-      gpthick(3,1)=+1.d0
-      gpthick(1,2)=2.d0/6.d0
-      gpthick(2,2)=8.d0/6.d0
-      gpthick(3,2)=2.d0/6.d0   
+       ngp=ichar(lakon(i)(6:6))
+       call us3_thickness_quadrature(ngp,gpthick(1:ngp,:),iquad)
+       if(iquad.ne.0) then
+         write(*,*) '*ERROR in resultsmech_us3: US3 integration points'
+         write(*,*) '       must be between 3 and 20; received ',ngp
+         call exit(201)
+       endif
 !
       di=1.d0/3.d0
 !
@@ -361,7 +363,7 @@
       Ds(:,:)=0.d0
       dsig(:,:)=0.d0
 !
-      do jjj=1,3              ! ----  start loop gauss points ----
+       do jjj=1,ngp            ! ----  start thickness points ----
 !
 ! natural coordinates z-dirc. -1,0,1
 !
@@ -491,6 +493,7 @@
         tau=matmul(Qs,Ys)
         if(iplast.eq.1) then
           Dmi(:,:)=ctan(:,:)
+          ctangp(:,:,jjj)=ctan(:,:)
         else
           Dmi(:,:)=Qin(:,:)
         endif
@@ -521,7 +524,7 @@
         call us3_ae(x,Ae)       ! element area
         ftherm(:)=0.d0
 !
-        do k=1,3
+         do k=1,ngp
 !
           t0l=((t0(1)+t0(2)+t0(3))/3.d0) !+temp_grad0*0.5*h*gpthick(k,1)
           t1l=((t1(1)+t1(2)+t1(3))/3.d0) !+temp_grad*0.5*h*gpthick(k,1)
@@ -570,14 +573,9 @@
           call us3_Km(x,Km,Qin,h)
           Kshell=matmul(matmul(transpose(tmg),(Km+Kp)),tmg)
           fintg=matmul(Kshell,ueg)
-          fintlocal(:)=0.d0
-          do jjj=1,3
-            aa=0.5d0*h*gpthick(jjj,1)
-            fintlocal=fintlocal+dett*gpthick(jjj,2)*
-     &          (matmul(transpose(Bm),dsig(:,jjj))+aa*
-     &           matmul(transpose(Bb),dsig(:,jjj)))
-          enddo
-          fintlocal=Ae*fintlocal
+          call us3_j2_shell_terms(Bm,Bb,Qin,ctangp,dsig,h,Ae,
+     &         fcor,kcor,ngp,gpthick(1:ngp,:))
+          fintlocal=fcor
           fintg=fintg+matmul(transpose(tmg),fintlocal)
         else
           call us3_Kp(x,Db,Ds,penalty,Kp)

@@ -164,6 +164,55 @@ python test_NewLib/native_shells/run_mesh_orientation_sweep.py \
   --ccx build/nldiag-dev/CalculiX.exe --nx 16 --ny 4
 ```
 
+## US3 isotropic J2 thickness tangent
+
+`run_us3_j2_point_counts.py --ccx <solver>` runs the full homogeneous J2
+uniaxial patch at 3, 4, 5, 7, 9, and 20 thickness points. It checks full-load
+completion, the final integration-point indices, and every point's PEEQ
+against `(E*strain - yield_stress)/(E + hardening_slope)`. This covers the
+production stress-correction array, which previously remained sized for
+three points and overran when the count increased. The helper-only tangent
+test does not exercise that array. This patch requests FRD stress output,
+but does not establish accuracy of surface extrapolation in plastic bending.
+
+`run_us3_j2_tangent_check.py` compiles the production J2 return-map routines
+and `us3_j2_shell_terms` helper into a small standalone finite-difference
+driver. It checks the shell material force correction against its tangent for
+elastic, uniformly plastic, and asymmetric through-thickness plastic states.
+The asymmetric case is important: it catches thickness-coordinate/sign and
+membrane–bending coupling errors that a uniaxial membrane patch cannot expose.
+The driver checks all 18 local DOF columns, tangent symmetry, and several
+thickness-point states; it uses synthetic Bm/Bb operators to isolate the
+production integration helper from global element/corotational effects.
+It also checks an ideal-plastic pure-bending section at `kappa=2*kappa_y`,
+where the continuum rectangular section has half its depth plastic. For a
+unit-width section, the continuum moment is `11/48*sigma_y*h^2 = 1.375*M_y`.
+With US3's three thickness points, the two outer points are yielded and the
+middle point is at zero strain; Simpson integration gives `M_y`. The test
+checks the three-point result against this discrete expectation and reports
+the continuum value so the quadrature limitation is visible rather than
+mistaken for a constitutive/tangent failure.
+
+Run with a Fortran compiler:
+
+```bash
+python test_NewLib/native_shells/run_us3_j2_tangent_check.py --fc gfortran
+```
+
+This is a local material/assembly check, not validation of the full
+corotational US3 tangent, global pressure loading, or committed state across
+rejected Newton iterations. Pair it with `run_us3_tests.py` for the elastic
+shell probes when validating solver changes. The J2 uniaxial patch used during
+development is not yet a checked-in deck; promoting it is a separate follow-up.
+
+An exploratory full US3 cantilever strip with a tip-edge load corresponding to
+`1.375*P_y` (the continuum half-depth-plastic section state) is kept under
+`work/cases/us3_j2_ideal_plastic_cantilever_half_section/`. It reached accepted
+load fraction 0.879177 (about `1.209*P_y`) and then cut back without converging
+to the requested load. This is not a CI test and does not isolate the cause:
+the result combines three-point thickness integration, the triangular shell
+mesh, geometric response, and global Newton equilibrium.
+
 ## Finite-angle and nonlinear tangent status
 
 The infinitesimal rigid-motion probes above do not establish finite-angle

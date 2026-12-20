@@ -40,6 +40,12 @@ jobs:
         run: |
           cmake --build build_accelerate -j$(sysctl -n hw.ncpu)
 
+      - name: Check US3 J2 thickness tangent
+        run: |
+          FC=$(command -v gfortran || command -v gfortran-15)
+          python3 test_NewLib/native_shells/run_us3_j2_tangent_check.py --fc "$FC"
+          python3 test_NewLib/native_shells/run_us3_j2_point_counts.py --ccx build_accelerate/CalculiX
+
       - name: Run Verification Test Suite
         run: |
           # Every deck is checked against Dhondt's .dat.ref/.frd.ref files.
@@ -142,6 +148,11 @@ jobs:
         run: |
           cmake --build build_${{ matrix.solver }} -j$(nproc)
 
+      - name: Check US3 J2 thickness tangent
+        run: |
+          python3 test_NewLib/native_shells/run_us3_j2_tangent_check.py --fc gfortran
+          python3 test_NewLib/native_shells/run_us3_j2_point_counts.py --ccx build_${{ matrix.solver }}/CalculiX
+
       - name: Run Verification Test Suite
         run: |
           # See the macOS job: checked against Dhondt's reference files and
@@ -224,6 +235,12 @@ jobs:
             -DCCX_USE_ARPACK=ON \
             -DCCX_USE_ACCELERATE=OFF
           cmake --build build_${{ matrix.solver }} -j
+
+      - name: Check US3 J2 thickness tangent in MSYS2
+        shell: msys2 {0}
+        run: |
+          python3 test_NewLib/native_shells/run_us3_j2_tangent_check.py --fc gfortran
+          python3 test_NewLib/native_shells/run_us3_j2_point_counts.py --ccx build_${{ matrix.solver }}/CalculiX.exe
 
       - name: Run Verification Test in MSYS2
         shell: msys2 {0}

@@ -102,10 +102,10 @@
 !
       integer ipkon(*),inum(*),kon(*),mi(*),ne,nfield,nk,i,ndim,
      &  iorienloc,ielorien(mi(3),*),ielmat(mi(3),*),ielprop(*),iflag,
-     &  jj
+     &  jj,ngp,iquad
 !
-      real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),prop(*),
-     &  thicke(mi(3),*)
+       real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),prop(*),
+     &  thicke(mi(3),*),gpthick(mi(1),2),values(mi(1)),value,target
 !
 !     START OF THIS SUBROUTINE
 !
@@ -121,29 +121,31 @@
          call exit(201)
       endif
       !
-      if(nfield.eq.6) then
-         indexe=ipkon(i)
-         do j=1,3 ! number of nodes
+       if(nfield.eq.6) then
+          indexe=ipkon(i)
+          ngp=ichar(lakon(i)(6:6))
+          call us3_thickness_quadrature(ngp,gpthick(1:ngp,:),iquad)
+          if(iquad.ne.0) then
+            write(*,*) '*ERROR: invalid US3 point count'
+            call exit(201)
+          endif
+          do j=1,3 ! number of nodes
             node = kon(indexe+j)
             do k=1,nfield
             !
             ! BOT
             !
-              if(iflag.eq.-1) then  ! gauss point 1
-                yn(k,node) = yn(k,node) + yi(k,1,i)
-              endif
+              values(1:ngp)=yi(k,1:ngp,i)
             !
             ! MID
             !
-              if(iflag.eq.0) then  ! gauss point 2
-                yn(k,node) = yn(k,node) + yi(k,2,i)
-              endif
             !
             ! TOP
             !
-              if(iflag.eq.1) then  ! gauss point 3
-                yn(k,node) = yn(k,node) + yi(k,3,i)
-              endif              
+              target=dble(iflag)
+              call us3_thickness_value(ngp,gpthick(1:ngp,:),
+     &             values(1:ngp),target,value)
+              yn(k,node)=yn(k,node)+value
             enddo
             inum(node)=inum(node)+1  ! add divider
          enddo

@@ -107,13 +107,23 @@
       real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),prop(*),
      &  vold(0:mi(2),*),thicke(mi(3),*)
 !
-      integer indexe,j,k,node
+       integer indexe,j,k,node,ngp,iquad
+       real*8 gpthick(mi(1),2),values(mi(1)),midvalue
 !     
       indexe=ipkon(i)
+      ngp=ichar(lakon(i)(6:6))
+      call us3_thickness_quadrature(ngp,gpthick(1:ngp,:),iquad)
+      if(iquad.ne.0) then
+        write(*,*) '*ERROR in extrapolate_us3: invalid US3 point count'
+        call exit(201)
+      endif
       do j=1,3
         node=kon(indexe+j)
         do k=1,nfield
-          yn(k,node)=yn(k,node)+yi(k,2,i)
+          values(1:ngp)=yi(k,1:ngp,i)
+          call us3_thickness_value(ngp,gpthick(1:ngp,:),values(1:ngp),
+     &         0.d0,midvalue)
+          yn(k,node)=yn(k,node)+midvalue
         enddo
         inum(node)=inum(node)+1
       enddo

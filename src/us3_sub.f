@@ -1971,4 +1971,97 @@
       x(:)=w(:,5)
       RETURN
       END
+
+      SUBROUTINE us3_thickness_value(ngp,gpthick,values,target,value)
+      IMPLICIT NONE
+      INTEGER ngp,i,j
+      REAL*8 gpthick(ngp,2),values(ngp),target,value,weight,denom
+      value=0.d0
+      do i=1,ngp
+        weight=1.d0
+        do j=1,ngp
+          if(j.ne.i) then
+            denom=gpthick(i,1)-gpthick(j,1)
+            if(abs(denom).gt.1.d-14) then
+              weight=weight*(target-gpthick(j,1))/denom
+            endif
+          endif
+        enddo
+        value=value+weight*values(i)
+      enddo
+      RETURN
+      END
+
+      SUBROUTINE us3_j2_shell_terms(Bm,Bb,Q,Cgp,Dsgp,h,area,
+     &     Fcor,Kcor,ngp,gpthick)
+      IMPLICIT NONE
+      REAL*8 Bm(3,18),Bb(3,18),Q(3,3),Cgp(3,3,*),Dsgp(3,*),
+     &     h,area,Fcor(18),Kcor(18,18),B(3,18),z,w,gpthick(ngp,2)
+      INTEGER i,j,k,l,m,ngp
+      Fcor(:)=0.d0
+      Kcor(:,:)=0.d0
+      do k=1,ngp
+        z=0.5d0*h*gpthick(k,1)
+        w=0.5d0*h*gpthick(k,2)
+        B=Bm+z*Bb
+        do i=1,18
+          do j=1,3
+            Fcor(i)=Fcor(i)+area*w*B(j,i)*Dsgp(j,k)
+          enddo
+          do l=1,18
+            do j=1,3
+              do m=1,3
+                Kcor(i,l)=Kcor(i,l)+area*w*B(j,i)*
+     &              (Cgp(j,m,k)-Q(j,m))*B(m,l)
+              enddo
+            enddo
+          enddo
+        enddo
+      enddo
+      RETURN
+      END
+
+      SUBROUTINE us3_thickness_quadrature(ngp,gpthick,ierr)
+      IMPLICIT NONE
+      INTEGER ngp,ierr,i,j,maxiter
+      REAL*8 gpthick(ngp,2),z,zold,p1,p2,p3,pp,pi,weight
+      ierr=0
+      if((ngp.lt.3).or.(ngp.gt.20)) then
+        ierr=1
+        return
+      endif
+      if(ngp.eq.3) then
+        gpthick(1,1)=-1.d0
+        gpthick(2,1)=0.d0
+        gpthick(3,1)=1.d0
+        gpthick(1,2)=1.d0/3.d0
+        gpthick(2,2)=4.d0/3.d0
+        gpthick(3,2)=1.d0/3.d0
+        return
+      endif
+      pi=4.d0*atan(1.d0)
+      do i=1,(ngp+1)/2
+        z=cos(pi*(dble(i)-0.25d0)/(dble(ngp)+0.5d0))
+        do maxiter=1,100
+          p1=1.d0
+          p2=0.d0
+          do j=1,ngp
+            p3=p2
+            p2=p1
+            p1=((2.d0*dble(j)-1.d0)*z*p2-
+     &          (dble(j)-1.d0)*p3)/dble(j)
+          enddo
+          pp=dble(ngp)*(z*p1-p2)/(z*z-1.d0)
+          zold=z
+          z=zold-p1/pp
+          if(abs(z-zold).lt.1.d-14) exit
+        enddo
+        weight=2.d0/((1.d0-z*z)*pp*pp)
+        gpthick(i,1)=-z
+        gpthick(ngp+1-i,1)=z
+        gpthick(i,2)=weight
+        gpthick(ngp+1-i,2)=weight
+      enddo
+      RETURN
+      END
       !      
