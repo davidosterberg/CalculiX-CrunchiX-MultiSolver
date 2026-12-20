@@ -459,8 +459,10 @@
 c       Add the initial-stress contribution to the NLGEOM tangent.
 c       us3_Kg returns the negative geometric stiffness used by the
 c       linear buckling eigenproblem; subtracting it here adds the
-c       internal-force geometric tangent.
-        call us3_Kg(x,stx(1,1,nelem),h,Kgeo)
+c       internal-force geometric tangent. Use sti, the persistent
+c       stress field; stx is already freed by nonlingeo before the
+c       tangent assembly.
+        call us3_Kg(x,sti(1,1,nelem),h,Kgeo)
         Kgeo=matmul(matmul(transpose(tmg),Kgeo),tmg)
         Kshell=Kshell-Kgeo
       endif
