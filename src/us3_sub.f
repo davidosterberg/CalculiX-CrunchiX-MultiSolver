@@ -1744,4 +1744,231 @@
       Qs(2,2)  = q1*kap  
       RETURN
       END
+
+      SUBROUTINE us3_j2_plane_stress(e,un,plconloc,estrain,
+     &     epold,epfold,elastic,stress,ctan,epnew,epfnew,ierror)
+      IMPLICIT NONE
+      REAL*8 e,un,plconloc(802),estrain(3),epold,epfold(4),
+     &     stress(3),ctan(3,3),epnew,epfnew(4)
+      REAL*8 d(3,3),sigtr(3),sig(3),g(3),hess(3,3),hard,
+     &     sy,epbar,lam,r(4),jac(4,4),rhs(4),delta(4),
+     &     a(3),q,denom,alpha,flow(3),dlam,work(4,7),tmp,
+     &     y0,y1,x0,x1,sigc(3),rc(4),ac(3),gc(3),qc,syc,
+     &     hardc,normr,normc
+      INTEGER i,j,k,it,npts,ierror,ilo,elastic,iline
+      ierror=0
+      epnew=epold
+      epfnew(:)=epfold(:)
+      d(:,:)=0.d0
+      d(1,1)=e/(1.d0-un*un)
+      d(1,2)=un*d(1,1)
+      d(2,1)=d(1,2)
+      d(2,2)=d(1,1)
+      d(3,3)=e/(2.d0*(1.d0+un))
+      sigtr(1)=d(1,1)*(estrain(1)-epfold(1))+
+     &     d(1,2)*(estrain(2)-epfold(2))
+      sigtr(2)=d(2,1)*(estrain(1)-epfold(1))+
+     &     d(2,2)*(estrain(2)-epfold(2))
+      sigtr(3)=d(3,3)*(estrain(3)-2.d0*epfold(4))
+      sig(:)=sigtr(:)
+      npts=int(plconloc(801))
+      if(npts.lt.1) then
+        ierror=1
+        return
+      endif
+      epbar=epold
+      call us3_j2_hardening(plconloc,npts,epbar,sy,hard)
+      q=dsqrt(max(0.d0,sig(1)**2-sig(1)*sig(2)+
+     &     sig(2)**2+3.d0*sig(3)**2))
+      if(q.le.sy*(1.d0+1.d-12).or.elastic.eq.1) then
+        ctan(:,:)=d(:,:)
+        stress(:)=sig(:)
+        return
+      endif
+      lam=0.d0
+      do it=1,30
+        q=dsqrt(max(1.d-60,sig(1)**2-sig(1)*sig(2)+
+     &       sig(2)**2+3.d0*sig(3)**2))
+        a(1)=sig(1)-0.5d0*sig(2)
+        a(2)=sig(2)-0.5d0*sig(1)
+        a(3)=3.d0*sig(3)
+        g(:)=a(:)/q
+        hess(1,1)=1.d0/q-g(1)*g(1)/q
+        hess(1,2)=-0.5d0/q-g(1)*g(2)/q
+        hess(1,3)=-g(1)*g(3)/q
+        hess(2,1)=hess(1,2)
+        hess(2,2)=1.d0/q-g(2)*g(2)/q
+        hess(2,3)=-g(2)*g(3)/q
+        hess(3,1)=hess(1,3)
+        hess(3,2)=hess(2,3)
+        hess(3,3)=3.d0/q-g(3)*g(3)/q
+        epbar=epold+lam
+        call us3_j2_hardening(plconloc,npts,epbar,sy,hard)
+        do i=1,3
+          r(i)=sig(i)-sigtr(i)
+          do j=1,3
+            r(i)=r(i)+lam*d(i,j)*g(j)
+          enddo
+        enddo
+        r(4)=q-sy
+        if(maxval(dabs(r(1:3))).le.1.d-10*max(1.d0,
+     &       maxval(dabs(sigtr))).and.dabs(r(4)).le.1.d-10*
+     &       max(1.d0,sy)) exit
+        jac(:,:)=0.d0
+        do i=1,3
+          do j=1,3
+            jac(i,j)=lam*sum(d(i,1:3)*hess(1:3,j))
+          enddo
+          jac(i,i)=jac(i,i)+1.d0
+          jac(i,4)=sum(d(i,1:3)*g(1:3))
+          jac(4,i)=g(i)
+        enddo
+        jac(4,4)=-hard
+        rhs(:)=-r(:)
+        call us3_solve4(jac,rhs,delta,ierror)
+        if(ierror.ne.0) return
+        normr=maxval(dabs(r(:)))
+        alpha=1.d0
+        do iline=1,20
+          sigc(:)=sig(:)+alpha*delta(1:3)
+          tmp=lam+alpha*delta(4)
+          if(tmp.ge.0.d0) then
+            qc=dsqrt(max(1.d-60,sigc(1)**2-sigc(1)*sigc(2)+
+     &           sigc(2)**2+3.d0*sigc(3)**2))
+            ac(1)=sigc(1)-0.5d0*sigc(2)
+            ac(2)=sigc(2)-0.5d0*sigc(1)
+            ac(3)=3.d0*sigc(3)
+            gc(:)=ac(:)/qc
+            epbar=epold+tmp
+            call us3_j2_hardening(plconloc,npts,epbar,syc,hardc)
+            do i=1,3
+              rc(i)=sigc(i)-sigtr(i)+tmp*
+     &             sum(d(i,1:3)*gc(1:3))
+            enddo
+            rc(4)=qc-syc
+            normc=maxval(dabs(rc(:)))
+            if(normc.lt.normr) exit
+          endif
+          alpha=0.5d0*alpha
+        enddo
+        if(iline.gt.20) then
+          ierror=2
+          return
+        endif
+        sig(:)=sigc(:)
+        lam=tmp
+      enddo
+      if(it.gt.30) then
+        ierror=3
+        return
+      endif
+      q=dsqrt(max(1.d-60,sig(1)**2-sig(1)*sig(2)+
+     &     sig(2)**2+3.d0*sig(3)**2))
+      a(1)=sig(1)-0.5d0*sig(2)
+      a(2)=sig(2)-0.5d0*sig(1)
+      a(3)=3.d0*sig(3)
+      g(:)=a(:)/q
+      do i=1,3
+        do j=1,3
+          hess(i,j)=0.d0
+        enddo
+      enddo
+      hess(1,1)=1.d0/q-g(1)*g(1)/q
+      hess(1,2)=-0.5d0/q-g(1)*g(2)/q
+      hess(1,3)=-g(1)*g(3)/q
+      hess(2,1)=hess(1,2)
+      hess(2,2)=1.d0/q-g(2)*g(2)/q
+      hess(2,3)=-g(2)*g(3)/q
+      hess(3,1)=hess(1,3)
+      hess(3,2)=hess(2,3)
+      hess(3,3)=3.d0/q-g(3)*g(3)/q
+      epbar=epold+lam
+      call us3_j2_hardening(plconloc,npts,epbar,sy,hard)
+      do i=1,3
+        do j=1,3
+          jac(i,j)=lam*sum(d(i,1:3)*hess(1:3,j))
+        enddo
+        jac(i,i)=jac(i,i)+1.d0
+        jac(i,4)=sum(d(i,1:3)*g(1:3))
+        jac(4,i)=g(i)
+      enddo
+      jac(4,4)=-hard
+      do k=1,3
+        rhs(:)=0.d0
+        rhs(1:3)=d(1:3,k)
+        call us3_solve4(jac,rhs,delta,ierror)
+        if(ierror.ne.0) return
+        ctan(1:3,k)=delta(1:3)
+      enddo
+      epnew=epold+lam
+      epfnew(1)=epfold(1)+lam*g(1)
+      epfnew(2)=epfold(2)+lam*g(2)
+      epfnew(3)=epfold(3)-lam*(g(1)+g(2))
+      epfnew(4)=epfold(4)+0.5d0*lam*g(3)
+      stress(:)=sig(:)
+      RETURN
+      END
+
+      SUBROUTINE us3_j2_hardening(plconloc,npts,epbar,sy,hard)
+      IMPLICIT NONE
+      REAL*8 plconloc(802),epbar,sy,hard,x0,x1,y0,y1
+      INTEGER npts,i
+      sy=plconloc(2)
+      hard=0.d0
+      if(npts.le.1) return
+      if(epbar.le.plconloc(1)) return
+      do i=1,npts-1
+        x0=plconloc(2*i-1)
+        x1=plconloc(2*i+1)
+        y0=plconloc(2*i)
+        y1=plconloc(2*i+2)
+        if(epbar.le.x1) then
+          hard=(y1-y0)/(x1-x0)
+          sy=y0+hard*(epbar-x0)
+          return
+        endif
+      enddo
+      sy=plconloc(2*npts)
+      RETURN
+      END
+
+      SUBROUTINE us3_solve4(a,b,x,ierror)
+      IMPLICIT NONE
+      REAL*8 a(4,4),b(4),x(4),w(4,5),pivot,factor,tmp
+      INTEGER i,j,k,ip,ierror
+      ierror=0
+      w(:,1:4)=a(:,:)
+      w(:,5)=b(:)
+      do k=1,4
+        ip=k
+        do i=k+1,4
+          if(dabs(w(i,k)).gt.dabs(w(ip,k))) ip=i
+        enddo
+        if(dabs(w(ip,k)).le.1.d-30) then
+          ierror=1
+          return
+        endif
+        if(ip.ne.k) then
+          do j=k,5
+            tmp=w(k,j)
+            w(k,j)=w(ip,j)
+            w(ip,j)=tmp
+          enddo
+        endif
+        pivot=w(k,k)
+        do j=k,5
+          w(k,j)=w(k,j)/pivot
+        enddo
+        do i=1,4
+          if(i.ne.k) then
+            factor=w(i,k)
+            do j=k,5
+              w(i,j)=w(i,j)-factor*w(k,j)
+            enddo
+          endif
+        enddo
+      enddo
+      x(:)=w(:,5)
+      RETURN
+      END
       !      

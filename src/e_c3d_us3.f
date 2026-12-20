@@ -242,16 +242,17 @@
      &     xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,xg(3,3),
      &     x(3,3),Ds(2,2),Qs(2,2),Qin(3,3),Dm(3,3),Db(3,3),Dc(3,3),
      &     Kp(18,18),Km(18,18),tmg(18,18),Kshell(18,18),dett,dettt,
-     &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),di,gpthick(3,2),
+     &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),Dmb(3,3),
+     &     di,gpthick(3,2),
      &     Kgeo(18,18),Kpres(18,18),
      &     pres,Ae,fpres(18),xcur(3,3),
      &     elcon(0:ncmat_,ntmat_,*),penalty,
      &     xcor(3,3),tmcor(3,3),tmgcor(18,18),vlcor(6,3),
-     &     qcor(18),qglob(18)
+     &     qcor(18),qglob(18),Bm(3,18),Bb(3,18),area
 !      
-      gpthick(1,1)=+1.d0
+      gpthick(1,1)=-1.d0
       gpthick(2,1)= 0.d0
-      gpthick(3,1)=-1.d0
+      gpthick(3,1)=+1.d0
       gpthick(1,2)=2.d0/6.d0
       gpthick(2,2)=8.d0/6.d0
       gpthick(3,2)=2.d0/6.d0 
@@ -354,17 +355,40 @@
 !
       kode=nelcon(1,imat)
 !
-      if(kode.eq.2) then
+      if((kode.eq.2).or.(kode.eq.-51)) then
         mattyp=1
       else
         mattyp=0
+      endif
+      if((kode.eq.-50).or.(kode.eq.-52)) then
+        write(*,*) '*ERROR in e_c3d_us3: unsupported material law'
+        write(*,*) '       US3 supports elastic or rate-independent J2'
+        write(*,*) '       isotropic plasticity only (not -50/-52)'
+        call exit(201)
+      endif
+      if(kode.eq.-51) then
+        if(nplkcon(1,imat).gt.0) then
+          write(*,*) '*ERROR in e_c3d_us3: US3 J2 does not support'
+          write(*,*) '       kinematic hardening'
+          call exit(201)
+        endif
+        if(ithermal(1).ne.0) then
+          write(*,*) '*ERROR in e_c3d_us3: thermal J2 is not'
+          write(*,*) '       supported for US3'
+          call exit(201)
+        endif
       endif
 !
       Dm(:,:)=0.d0
       Db(:,:)=0.d0
       Ds(:,:)=0.d0
+      Dmb(:,:)=0.d0
       do jjj=1,3                ! workaround for thermals
-        istiff=1
+        if(kode.eq.-51) then
+          istiff=0
+        else
+          istiff=1
+        endif
 !     
 !     in materialdata_me the following data are calculated:
 !     - the tangent stiffness, taken from resultsmech.f
@@ -383,19 +407,51 @@
      &       plconloc,mi(1),dtime,jjj,
      &       xstiff,ncmat_,iperturb)
 !
-        e=stiff(1)
-        un=stiff(2)
-!
-        call us3_linel_Qi(e,un,Qin,Qs) 
-        Dm=Dm+Qin*gpthick(jjj,2)*dett
-        Db=Db+Qin*((gpthick(jjj,1))**2)*gpthick(jjj,2)*dettt 
-        Ds=Ds+Qs*gpthick(jjj,2)*dett 
+        if(kode.eq.-51) then
+          e=elconloc(1)
+          un=elconloc(2)
+          call us3_linel_Qi(e,un,Qin,Qs)
+          Dmi(1,1)=xstiff(1,jjj,nelem)
+          Dmi(1,2)=xstiff(2,jjj,nelem)
+          Dmi(2,1)=Dmi(1,2)
+          Dmi(2,2)=xstiff(3,jjj,nelem)
+          Dmi(1,3)=xstiff(4,jjj,nelem)
+          Dmi(3,1)=Dmi(1,3)
+          Dmi(2,3)=xstiff(5,jjj,nelem)
+          Dmi(3,2)=Dmi(2,3)
+          Dmi(3,3)=xstiff(6,jjj,nelem)
+        else
+          e=stiff(1)
+          un=stiff(2)
+          call us3_linel_Qi(e,un,Qin,Qs)
+          Dmi(:,:)=Qin(:,:)
+        endif
+        Dm=Dm+Dmi*gpthick(jjj,2)*dett
+        Db=Db+Dmi*((gpthick(jjj,1))**2)*gpthick(jjj,2)*dettt
+        Dmb=Dmb+Dmi*gpthick(jjj,1)*gpthick(jjj,2)*
+     &       (h**2/4.d0)
+        Ds=Ds+Qs*gpthick(jjj,2)*dett
       enddo   
 !
 !   stiffness matrix (6 dofs 3 nodes -> 18x18)  
 !
        call us3_Kp(x,Db,Ds,penalty,Kp)
-      call us3_Km(x,Km,Qin,h)   ! membrane part (ANDES) - in e0-frame
+        if(kode.eq.-51) then
+          call bm_ANDES(x,Bm,Qin,h,di,di)
+          call us3_Bb(x(:,1),x(:,2),Bb)
+          call us3_ae(x,area)
+!         Match the elastic stabilization used by the internal force.
+          call us3_Kp(x,Qin*h**3/12.d0,Ds,penalty,Kp)
+          Kp=Kp+matmul(matmul(transpose(Bb),
+     &         Db-Qin*h**3/12.d0),Bb)*area
+          call us3_Km(x,Km,Qin,h)
+          Dmi=Dm-Qin*h
+          Km=Km+matmul(matmul(transpose(Bm),Dmi),Bm)*area
+          Km=Km+(matmul(matmul(transpose(Bm),Dmb),Bb)+
+     &         matmul(matmul(transpose(Bb),transpose(Dmb)),Bm))*area
+       else
+         call us3_Km(x,Km,Qin,h)
+       endif
        Kshell=Km + Kp
 !
       call us3_M(x,h,rho,Mshell)
