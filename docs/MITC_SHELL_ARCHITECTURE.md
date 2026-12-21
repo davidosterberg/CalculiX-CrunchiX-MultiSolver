@@ -208,10 +208,49 @@ remain references only; source reuse requires a separate license review.
   five natural DOFs; a six-DOF solver interface must handle the drilling
   rotation without silently adding a formulation-changing stiffness.
 
-The audit has not yet transcribed all tying-point coordinates/weight
-expressions into implementation-ready tables or fully checked the 2017
-MITC4+ nonlinear equations. Those are required before their respective
-kernels are coded.
+The paper-coordinate tying tables and initial analysis-regime decision are
+recorded below. Remaining formulation checks are the MITC6 quadrature/source
+cross-check against Lee–Bathe (2004), final symbol/node-order cross-checks, and
+the solver-side drilling and integration contracts; these remain prerequisites
+to coding the affected kernels.
+
+### Tying-point and quadrature tables (paper-coordinate convention)
+
+The following tables use the papers' natural coordinates. They are not yet a
+solver node-order specification: the adapter must explicitly map CalculiX
+connectivity to each paper's local node order and test orientation invariance.
+
+| Formulation/component | Tying coordinates and interpolation | Mid-surface integration |
+| --- | --- | --- |
+| MITC4+ membrane, 2016 | Four triangular-domain covariant membrane strains transported to the parent basis. Tie at A `(0,+1)`, B `(0,-1)`, C `(+1,0)`, D `(-1,0)`. For each in-plane component, interpolate `a + b*r + c*s`, with `a=(A+B+C+D)/4`, `b=(-D+C)/2`, `c=(-B+A)/2`; the `r*s` coefficient is zero. | `2 x 2` Gauss on the parent surface, with two Gauss points through thickness in the paper's `2 x 2 x 2` rule. |
+| MITC4+ transverse shear | Classical MITC4 edge ties: `gamma_rz` at `(0,+1)` and `(0,-1)`, linear in `s`; `gamma_sz` at `(+1,0)` and `(-1,0)`, linear in `r`. | Same rule as above. |
+| Improved MITC6 in-layer | Let `p1=1/2-1/(2*sqrt(3))`, `p2=1/2+1/(2*sqrt(3))`. `e_rr` ties on `s=0` at `r=p1,p2`; `e_ss` ties on `r=0` at `s=p1,p2`; `e_qq=1/2(e_rr+e_ss)-e_rs` uses the common point `(1/3,1/3)`. Interpolation spaces are `e_rr=a+b*r+c*s`, `e_ss=a+b*r+c*s`, and `e_qq=a+b*r+c*(1-r-s)`. Evaluate tied covariant components in the element-constant centroid basis `(g_r,g_s,g_t)(1/3,1/3,t)` as specified by Eqs. (12)-(13), not the varying basis. | The 2009 article specifies its inherited MITC6 interpolation but does not state a quadrature rule in the formulation section; confirm the original 2004 implementation's quadrature before fixing this table. |
+| Improved MITC6 transverse shear | `e_rt`: two edge ties on `s=0` at `r=p1,p2` plus the common tying point `(1/3,1/3)`; `e_st`: two edge ties on `r=0` at `s=p1,p2` plus the same common point. Spaces are `e_rt=a+b*r+c*s+s*(d*r+e*s)` and `e_st=a+b*r+c*s-r*(d*r+e*s)`. | As above; do not infer from the paper's benchmark mesh. |
+| MITC8 in-layer | For `a=1/sqrt(3)`, use the eight serendipity interpolation locations scaled by `a`: corners `(±a,±a)` and midsides `(0,±a),(±a,0)`. The three in-layer tensor components are independently interpolated with the eight-node serendipity functions evaluated at `(r/a,s/a)` and tied to displacement-derived covariant strains at those locations. | `3 x 3` Gauss on the mid-surface. The cited article reports a two-point thickness integration in its examples; section/material integration remains a separate contract. |
+| MITC8 transverse shear `e_rt` | Edge ties at `(±a,+1)` and `(±a,-1)`; an interior center tie at `(0,0)` supplies the mean correction from the pair `RA/RB=(+a,0),(-a,0)`. The explicit interpolation functions are Eqs. (19)-(20) of Bathe–Dvorkin (1986). | Same rule as above. |
+| MITC8 transverse shear `e_st` | Edge ties at `(+1,±a)` and `(-1,±a)`; an interior center tie at `(0,0)` supplies the mean correction from `SA/SB=(0,+a),(0,-a)`. The explicit interpolation functions are Eqs. (21)-(22) of Bathe–Dvorkin (1986). | Same rule as above. |
+
+The MITC6 figure/table coordinates need one final symbol-level check against
+Lee–Bathe (2004), which is the source for the inherited interpolation and its
+quadrature; the 2009 improvement changes the evaluation basis, not those
+interpolation definitions. For MITC8, the source explicitly uses five natural
+DOFs and warns that a sixth drilling DOF requires either a solver-supported
+five-DOF treatment or an artificial rotational spring. No drilling stiffness
+is approved by this audit.
+
+### Initial analysis regime decision
+
+The initial implementation and acceptance scope for **all three** new
+elements is small-displacement linear elastic analysis. This is a staged
+software/integration decision, not a claim that the source formulations are
+limited to linear use: the 2017 MITC4+ paper derives total-Lagrangian nonlinear
+assumed strains and tests large rotations; Bathe–Dvorkin (1986) reports a
+total-Lagrangian MITC8 implementation under small-strain assumptions; Kim–Lee–
+Bathe (2009) presents linear MITC6 tests and says nonlinear extension is
+possible, but does not demonstrate it. Nonlinear support remains out of scope
+until each element has a solver-consistent rotation/state contract, a
+consistent tangent, and separate nonlinear verification. The six-DOF/drilling
+mapping is an additional open gate, especially for MITC8.
 
 ### Initial CalculiX integration map
 
