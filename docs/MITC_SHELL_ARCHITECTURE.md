@@ -2,15 +2,16 @@
 
 ## Purpose and status
 
-This note records the proposed architecture for a family of native CalculiX
-shell elements based on the Mixed Interpolation of Tensorial Components
-(MITC) approach. The intended family is:
+This note records the proposed architecture for selectable shell formulations
+based on the Mixed Interpolation of Tensorial Components (MITC) in CalculiX's
+existing shell topologies:
 
-| Target | Topology | Initial formulation target |
+| Existing topology | Formulation option | Initial formulation target |
 | --- | --- | --- |
-| US4 | 4-node quadrilateral | MITC4+ |
-| US6 | 6-node triangle | Improved MITC6 (Kim–Lee–Bathe, 2009) |
-| US8 | 8-node serendipity quadrilateral | MITC8 |
+| S4 (4-node quadrilateral) | `FORMULATION=MITC4+` | MITC4+ |
+| S6 (6-node triangle) | `FORMULATION=MITC6` | Improved MITC6 (Kim–Lee–Bathe, 2009) |
+| S8 (8-node serendipity quadrilateral) | `FORMULATION=MITC8` | MITC8 |
+| S3 (3-node triangle) | unchanged initially | Existing CalculiX formulation |
 
 The exact published variants, interpolation rules, and conventions must be
 identified and documented before their implementation is treated as settled.
@@ -18,10 +19,13 @@ In particular, “MITC4+” must name a specific formulation, not just a generic
 enhancement of MITC4. This document proposes software boundaries; it is not a
 derivation or a claim that the three elements share identical kinematics.
 
-The target shell interface is six degrees of freedom per node, with the
-drilling-rotation treatment made explicit for each formulation. US3 remains a
-separate existing element and is not to be silently converted into the MITC
-family.
+The formulation is selected per shell section and must be compatible with the
+section's element topology. If the option is omitted, the current CalculiX
+formulation and behavior must remain unchanged. The target shell interface is
+six degrees of freedom per node, with the drilling-rotation treatment made
+explicit for each formulation. Existing user elements such as US3/US45 remain
+available; this work should not add new user-element labels for the MITC
+formulations.
 
 ## Design principles
 
@@ -33,11 +37,11 @@ family.
    MITC8 have different interpolation spaces, tying points, and potentially
    different stabilization. Each must have an explicit kernel rather than
    being forced through one opaque generic strain routine.
-3. **Separate element mathematics from CalculiX integration.** A thin adapter
-   should translate CalculiX's existing element-call context into the common
-   shell contract and return forces, matrices, and state. Element dispatch,
-   DOF activation, loads, output, and procedure support remain explicit
-   integration responsibilities.
+3. **Separate element mathematics from CalculiX integration.** A thin topology
+   adapter should translate CalculiX's element-call context plus the selected
+   section formulation into the common shell contract and return forces,
+   matrices, and state. Formulation parsing/dispatch, DOF activation, loads,
+   output, and procedure support remain explicit integration responsibilities.
 4. **Build and verify in stages.** Establish the small-displacement linear
    formulation and tests before adding finite-rotation mechanics. A linear
    MITC tangent is not automatically a consistent geometrically nonlinear
@@ -48,19 +52,23 @@ family.
 
 ## Proposed software layers
 
-### 1. CalculiX element adapters
+### 1. CalculiX formulation selection and topology adapters
 
-Adapters will retain the solver-facing signatures and integrate with the
-existing user-element dispatch. They are responsible for mapping element
-labels, connectivity, material/section data, solution state, loads, and
-analysis options to the shell API. They must reject unsupported combinations
-clearly rather than silently falling back to another formulation.
+The input parser will associate an explicit formulation identifier with each
+shell section (exact keyword placement and spelling remain subject to the
+CalculiX input/API audit). Existing element labels such as S4, S6, and S8
+remain the topology selectors; they must not be overloaded to imply a new
+formulation. Dispatch combines topology and section formulation, preserves the
+current path when the option is absent, and rejects incompatible or unsupported
+combinations rather than silently falling back. Topology-specific adapters map
+connectivity, section/material data, solution state, loads, and analysis
+options to the common shell API.
 
-The current dispatch in `src/e_c3d_u.f` and the existing US3/US45 routines are
-useful integration references, not proof that all solver consumers already
-support a new topology. Equation numbering, active DOFs, assembly, MPCs/ties,
-loads, mass/dynamics, buckling, contact, and result recovery require a separate
-coverage audit.
+The current dispatch in the element routines and existing US3/US45 paths are
+useful integration references, not proof that a formulation switch can be
+carried through all solver consumers. Equation numbering, active DOFs, section
+parsing/storage, assembly, MPCs/ties, loads, mass/dynamics, buckling, contact,
+and result recovery require a separate coverage audit.
 
 ### 2. Shared shell support
 
@@ -109,7 +117,7 @@ and material data; integration/analysis options; and state variables.
 requested; updated integration-point state; recoverable output quantities; and
 an explicit status/error code.
 
-An initial external-subroutine API could be named `mitc_shell_eval`, with
+An internal evaluation API could be named `mitc_shell_eval`, with
 explicit helper contracts for geometry, formulation kinematics/assumed strains,
 section response, and recovery. The final argument list should be chosen only
 after tracing the CalculiX material and state interfaces and deciding the
@@ -132,7 +140,7 @@ deliberately changed.
   The first implementation should name which linear and nonlinear variants it
   follows; the nonlinear reference does not make nonlinear support automatic
   in our solver.
-- **MITC6:** The selected US6 candidate is the improved six-node triangular
+- **MITC6:** The selected S6 formulation is the improved six-node triangular
   shell formulation of D.-N. Kim and K.-J. Bathe, “A triangular six-node shell
   element,” *Computers & Structures* 87 (2009), 1451–1460,
   [doi:10.1016/j.compstruc.2009.05.002](https://doi.org/10.1016/j.compstruc.2009.05.002).
@@ -254,15 +262,20 @@ mapping is an additional open gate, especially for MITC8.
 
 ### Initial CalculiX integration map
 
-The initial source scan identifies several explicit legacy integration points:
+The initial source scan identifies several explicit legacy integration points.
+The implementation must route existing S4/S6/S8 topologies by the section's
+formulation option and retain their current route when it is omitted; it must
+not register new US4/US6/US8 element labels.
 
-- `src/e_c3d_u.f` dispatches existing user-element routines, including US3
-  and US45. A new adapter/dispatch path will be needed for each MITC topology.
-- `src/Makefile.inc` lists `e_c3d_us3.f` and `e_c3d_us45.f` explicitly, so
-  any new source files must be added to the build list.
+- The element dispatch and section/property parsing/storage paths need to be
+  traced to identify where topology and formulation can be combined without
+  changing legacy S3/S4 behavior.
+- `src/Makefile.inc` lists existing US3 and US45 sources explicitly. New MITC
+  formulation kernels may require build-list entries, but no new user-element
+  dispatch labels are intended.
 - `src/dloads.f` has explicit US3 tests in distributed-load handling.
-- `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; the new
-  elements need topology-appropriate integration-point storage and recovery.
+- `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; new
+  formulations need topology-appropriate integration-point storage and recovery.
 - `src/mafillsmcs.f` explicitly excludes US3/US45 from cyclic-symmetry matrix
   assembly. Support or explicit rejection for each new element must be
   documented rather than inferred from the element kernel.
@@ -278,6 +291,8 @@ each solver boundary.
 
 ### Phase 0 — formulation and integration contract
 
+- Specify the section-level formulation keyword, supported topology/formulation
+  combinations, legacy default behavior, and error handling.
 - Transcribe and cross-check implementation-ready tying-point and quadrature
   tables for the selected MITC4+, improved MITC6, and MITC8 formulations.
 - Audit the 2017 MITC4+ nonlinear extension and decide the initial supported
@@ -291,15 +306,17 @@ each solver boundary.
 ### Phase 1 — shared API and MITC4+ vertical slice
 
 - Implement only the shared helpers justified by the first target.
-- Add one MITC4+ linear-elastic adapter and its formulation kernel as a
-  vertical slice through dispatch, assembly, and output.
+- Add one S4/MITC4+ linear-elastic topology adapter and formulation kernel as a
+  vertical slice through section parsing, dispatch, assembly, and output, with
+  the legacy S4 route unchanged when `FORMULATION` is omitted.
 - Keep the legacy US45 route separate until a deliberate compatibility or
   replacement decision is made.
 
 ### Phase 2 — MITC6 and MITC8
 
-- Add each topology through its own kernel and adapter while reusing only
-  validated shared services.
+- Add the S6/MITC6 and S8/MITC8 combinations through their own kernels and
+  topology adapters while reusing only validated shared services; do not add
+  new user-element labels.
 - Confirm mesh/node ordering, result recovery, integration-point storage, and
   supported analysis procedures for each element independently.
 
