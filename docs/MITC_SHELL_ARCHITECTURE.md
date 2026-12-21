@@ -55,16 +55,18 @@ formulations.
 ### 1. CalculiX formulation selection and topology adapters
 
 The input parser will associate a formulation identifier with each shell
-section (exact keyword placement and spelling remain subject to the CalculiX
-input/API audit). Existing element labels such as S4, S6, and S8 remain the
-topology selectors; they must not be overloaded to imply a new formulation.
-Omission selects the legacy formulation and its existing expansion behavior.
-Any explicit formulation selects a direct pure-shell route by default;
-dispatch combines topology and formulation and rejects incompatible or
-unsupported combinations rather than silently falling back. A future hybrid
-policy may override direct routing only through explicit, audited conditions.
-Topology-specific adapters map connectivity, section/material data, solution
-state, loads, and analysis options to the common shell API.
+section using a common `FORMULATION` parameter. The proposed value `EXPANDED`
+names the existing default shell behavior and its continuum-expansion route;
+omitting the parameter is an exact backward-compatible alias for
+`FORMULATION=EXPANDED`. Existing element labels such as S4, S6, and S8 remain
+the topology selectors; they must not be overloaded to imply a new formulation.
+`EXPANDED` retains current behavior. An explicitly selected non-default
+formulation selects a direct pure-shell route by default; dispatch combines
+topology and formulation and rejects incompatible or unsupported combinations
+rather than silently falling back. A future hybrid policy may override direct
+routing only through explicit, audited conditions. Topology-specific adapters
+map connectivity, section/material data, solution state, loads, and analysis
+options to the common shell API.
 
 The current dispatch in the element routines and existing US3/US45 paths are
 useful integration references, not proof that a formulation switch can be
@@ -314,13 +316,14 @@ test before the mapping is treated as complete.
 
 ### Legacy expansion, pure shells, and later hybrid routing
 
-Preserve the current expansion path when the formulation is omitted; omission
-selects the legacy formulation. Every explicitly selected formulation must
-use a **pure shell route with no continuum expansion** unless/until a later
-hybrid policy explicitly classifies it otherwise. Evaluate from the original
-shell midsurface connectivity and section data, assemble shell DOFs directly,
-and keep the existing element labels. Do not make the pure-shell vertical
-slice depend on hybrid/contact classification.
+Preserve the current expansion path when the formulation is omitted or when
+`FORMULATION=EXPANDED` is specified; these select the same default behavior.
+Every explicitly selected non-default formulation must use a **pure shell
+route with no continuum expansion** unless/until a later hybrid policy
+explicitly classifies it otherwise. Evaluate from the original shell
+midsurface connectivity and section data, assemble shell DOFs directly, and
+keep the existing element labels. Do not make the pure-shell vertical slice
+depend on hybrid/contact classification.
 
 Selective expansion belongs to a later hybrid-shell stage. That stage may
 classify individual elements for expansion based on contact participation or
@@ -373,14 +376,14 @@ not register new US4/US6/US8 element labels.
   adapter would not provide the intended shell topology contract. `e_c3d_u`
   remains the user-element dispatcher for US3/US45, not the native shell
   route; no new user-element labels are intended. Implementation sequence:
-  keep expansion for the implicit/default legacy formulation; route every
-  explicit formulation to a direct pure-shell path before expansion; defer
+  keep expansion for omitted/`EXPANDED` formulation; route every explicit
+  non-default formulation to a direct pure-shell path before expansion; defer
   elementwise hybrid expansion policy until the pure-shell path and its solver
   contracts are validated.
   The concrete top-level gate is the `gen3delem` call in `calinput.f`: explicit
   pure-shell elements must be excluded from this rewrite
-  while implicit/default legacy elements continue through it. Since this call
-  handles the whole model, a mixed legacy/explicit-formulation model requires
+  while omitted/`EXPANDED` elements continue through it. Since this call handles
+  the whole model, a mixed expanded/non-default model requires
   per-element filtering (or separate preserved topology data), not simply
   skipping `gen3delem` globally. Formulation and
   section compatibility therefore must be resolved before this call, and the
@@ -411,8 +414,9 @@ behind adapters and validated at each solver boundary.
 
 ### Phase 0 — formulation and integration contract
 
-- Specify the section-level formulation keyword, supported topology/formulation
-  combinations, legacy default behavior, and error handling.
+- Specify the section-level `FORMULATION` keyword and values (including
+  `EXPANDED`), supported topology/formulation combinations, omission alias,
+  routing behavior, and error handling.
 - Transcribe and cross-check implementation-ready tying-point and quadrature
   tables for the selected MITC4+, improved MITC6, and MITC8 formulations.
 - Audit the 2017 MITC4+ nonlinear extension and decide the initial supported
@@ -429,7 +433,7 @@ behind adapters and validated at each solver boundary.
 - Add one S4/MITC4+ linear-elastic topology adapter and formulation kernel as a
   vertical slice through section parsing, dispatch, assembly, and output, with
   a direct pure-shell route that bypasses `gen3delem` expansion; keep the
-  legacy S4 route unchanged when `FORMULATION` is omitted. Do not add hybrid
+  default S4 route unchanged when `FORMULATION` is omitted. Do not add hybrid
   selective-expansion policy in this phase.
 - Keep the legacy US45 route separate until a deliberate compatibility or
   replacement decision is made.

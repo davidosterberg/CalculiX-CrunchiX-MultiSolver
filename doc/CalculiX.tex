@@ -3233,7 +3233,7 @@ This is a general purpose linear triangular shell element. For the node numberin
 direction of the normal to the surface the reader is referred to the quadratic
 six-node shell element (S6) in Figure \ref{c2d6} (just drop the middle nodes).
 
-In CalculiX, three-node shell elements are expanded into three-dimensional
+With the default shell formulation, three-node shell elements are expanded into three-dimensional
 C3D6 wedge
 elements. The way this is done can be derived from the analogous treatment of
 the S6-element in Figure
@@ -3246,7 +3246,7 @@ This is a general purpose linear 4-sided shell element. For the node numbering a
 direction of the normal to the surface the reader is referred to the quadratic
 eight-node shell element (S8) in Figure \ref{c2d8} (just drop the middle nodes).
 
-In CalculiX, S4 and S4R four-node shell elements are expanded into three-dimensional
+With the default shell formulation, S4 and S4R four-node shell elements are expanded into three-dimensional
 C3D8I and C3D8R
 elements, respectively. The way this is done can be derived from the analogous treatment of
 the S8-element in Figure
@@ -3263,7 +3263,7 @@ direction of the normal to the surface is shown in Figure \ref{c2d6}.
 \caption{\label{c2d6}6-node triangular element}
 \end{figure}
 
-In CalculiX, six-node shell elements are expanded into three-dimensional wedge
+With the default shell formulation, six-node shell elements are expanded into three-dimensional wedge
 elements. The way in which this is done is illustrated in Figure
 \ref{2dexpansiontri}. For more information on shell elements the reader is
 referred to the eight-node shell element in the next section.
@@ -3285,7 +3285,7 @@ Figure \ref{c2d8}.
 \caption{\label{c2d8}8-node quadratic element}
 \end{figure}
 
-In CalculiX, quadratic shell elements are automatically expanded into 20-node
+With the default shell formulation, quadratic shell elements are expanded into 20-node
 brick elements. The way this is done is illustrated in Figure
 \ref{2dexpansion}. For each shell node three new nodes are generated
 according to the scheme on the right of Figure \ref{2dexpansion}. With
