@@ -26,7 +26,7 @@
      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
-     &     ielorien,jobnamec,ne2boun,veold)
+     &     ielorien,ielform,jobnamec,ne2boun,veold)
 !     
 !     generates three-dimensional elements:
 !     for plane stress
@@ -55,6 +55,7 @@
      &     ielprop(*),mi(*),nope,ilen,
      &     ielmat(mi(3),*),iponor(2,*),knor(*),ixfree,ikfree,icomposite,
      &     idefforc(*),idim,iamt1(*),norien,norien_,ielorien(mi(3),*),
+     &     ielform(*),
      &     ne2boun(2,*)
 !     
       real*8 coefmpc(*),thicke(mi(3),*),xnor(*),thickn(2,*),tinc,

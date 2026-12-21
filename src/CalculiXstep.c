@@ -42,7 +42,8 @@ struct timespec totalCalculixTimeStart,totalCalculixTimeEnd;
 
 void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 		  ITG *nload,char **sideloadp,double *timepar,ITG *ne,
-                  ITG **ipkonp,ITG **konp,char **lakonp,ITG *nk,double **cop,
+                  ITG **ipkonp,ITG **konp,char **lakonp,ITG *ielform,
+                  ITG *nk,double **cop,
                   double **voldp,double **veoldp,double **accoldp,
                   ITG *nboun,ITG **ikbounp,ITG **ilbounp,double **xbounp,
                   ITG *nmethod,char *externalfaces,double *delexternalwork,
@@ -797,7 +798,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 			ndirforc,xforc,&nforc,&nforc_,nelemload,sideload,xload,
 			nload,&nload_,&nprint,prlab,prset,&mpcfree,&nboun_,mei,
 			set,istartset,iendset,ialset,&nset,&nalset,elcon,nelcon,
-			rhcon,nrhcon,alcon,nalcon,alzero,t0,t1,matname,ielmat,
+			rhcon,nrhcon,alcon,nalcon,alzero,t0,t1,matname,ielmat,ielform,
 			orname,orab,ielorien,amname,amta,namta,&nam,nmethod,
 			iamforc,iamload,iamt1,ithermal,iperturb,&istat,&istep,
 			&nmat,&ntmat_,&norien,prestr,&iprestr,&isolver,fei,
@@ -1353,7 +1354,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
       
       if(((icascade==0)&&((*nmethod<8)||(*nmethod>10)))||(*nmethod==12)){
 	if((*nmethod==11)||(*nmethod==13)){nmethodl=2;}else{nmethodl=*nmethod;}
-	mastruct(nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,nboun,ipompc,
+	mastruct(nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,nboun,ipompc,
 		 nodempc,&nmpc,nactdof,icol,jq,&mast1,&irow,&isolver,neq,
 		 ikmpc,ilmpc,ipointer,nzs,&nmethodl,ithermal,
 		 ikboun,ilboun,iperturb,mi,&mortar,typeboun,labmpc,

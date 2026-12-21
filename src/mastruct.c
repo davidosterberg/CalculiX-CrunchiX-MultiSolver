@@ -27,7 +27,8 @@
 
 static ITG *neq1,*irow1,*mast11,*jq1,kflag1,num_cpus;
 
-void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
+void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+              ITG *ielform, ITG *ne,
 	      ITG *nodeboun, ITG *ndirboun, ITG *nboun, ITG *ipompc,
 	      ITG *nodempc, ITG *nmpc, ITG *nactdof, ITG *icol,
 	      ITG *jq, ITG **mast1p, ITG **irowp, ITG *isolver, ITG *neq,
@@ -125,7 +126,9 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
 	if(ipkon[i]<0) continue;
 	if(strcmp1(&lakon[8*i],"F")==0)continue;
 	indexe=ipkon[i];
-	if(strcmp1(&lakon[8*i],"U")==0){
+	if((ielform!=NULL)&&(ielform[i]==1)&&
+	   (strcmp1(&lakon[8*i],"S4")==0)){nope=4;ndof=6;}
+	else if(strcmp1(&lakon[8*i],"U")==0){
 	  if((strcmp1(&lakon[8*i+1],"1")==0)||
 	     (strcmp1(&lakon[8*i+1],"S45")==0)||
 	     (strcmp1(&lakon[8*i+1],"S3")==0)){
@@ -356,7 +359,9 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
       if(ipkon[i]<0) continue;
       if(strcmp1(&lakon[8*i],"F")==0)continue;
       indexe=ipkon[i];
-      if(strcmp1(&lakon[8*i],"U")==0){
+      if((ielform!=NULL)&&(ielform[i]==1)&&
+	 (strcmp1(&lakon[8*i],"S4")==0)){nope=4;ndof=6;}
+      else if(strcmp1(&lakon[8*i],"U")==0){
 	if((strcmp1(&lakon[8*i+1],"1")==0)||
 	   (strcmp1(&lakon[8*i+1],"S45")==0)||
 	   (strcmp1(&lakon[8*i+1],"S3")==0)){

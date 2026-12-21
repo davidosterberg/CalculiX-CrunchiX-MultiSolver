@@ -70,7 +70,7 @@ void remastructar(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
 	NNEW(ipointer,ITG,mt**nk);
     
-	mastruct(nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,nboun,ipompc,
+	mastruct(nk,kon,ipkon,lakon,NULL,ne,nodeboun,ndirboun,nboun,ipompc,
 		 nodempc,nmpc,nactdof,icol,jq,&mast1,&irow,isolver,neq,
 		 ikmpc,ilmpc,ipointer,nzs,nmethod,ithermal,
 		 ikboun,ilboun,iperturb,mi,mortar,typeboun,labmpc,

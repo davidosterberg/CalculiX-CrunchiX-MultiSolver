@@ -70,7 +70,7 @@ int main(int argc,char *argv[])
     *iamt1=NULL,*namta=NULL,*ipkon=NULL,*iamboun=NULL,*ndmcon=NULL,
     *nplicon=NULL,*nplkcon=NULL,*inotr=NULL,*iponor=NULL,*knor=NULL,
     *ikforc=NULL,*ilforc=NULL,*iponoel2d=NULL,*inoel2d=NULL,*nshcon=NULL,
-    *ncocon=NULL,*ibody=NULL,*ielprop=NULL,*islavsurf=NULL,
+    *ncocon=NULL,*ibody=NULL,*ielprop=NULL,*ielform=NULL,*islavsurf=NULL,
     *ipoinpc=NULL,mt,nxstate,nload0,iload,*iuel=NULL,*ne2boun=NULL,
     *irandomtype=NULL,irobustdesign[3],*iparentel=NULL,ifreebody,
     *ipobody=NULL,inewton=0,*iprfn=NULL,*konrfn=NULL,*imastload=NULL;
@@ -286,6 +286,8 @@ int main(int argc,char *argv[])
       NNEW(kon,ITG,nkon_);
       NNEW(ipkon,ITG,ne_);
       NNEW(lakon,char,8*ne_);
+      NNEW(ielform,ITG,ne_);
+      for(i=0;i<ne_;i++) ielform[i]=0;
 
       /* property cards */
 
@@ -676,7 +678,7 @@ int main(int argc,char *argv[])
 		      ndirforc,xforc,&nforc,&nforc_,nelemload,sideload,xload,
 		      &nload,&nload_,&nprint,prlab,prset,&mpcfree,&nboun_,mei,
 		      set,istartset,iendset,ialset,&nset,&nalset,elcon,nelcon,
-		      rhcon,nrhcon,alcon,nalcon,alzero,t0,t1,matname,ielmat,
+		      rhcon,nrhcon,alcon,nalcon,alzero,t0,t1,matname,ielmat,ielform,
 		      orname,orab,ielorien,amname,amta,namta,&nam,&nmethod,
 		      iamforc,iamload,iamt1,ithermal,iperturb,&istat,&istep,
 		      &nmat,&ntmat_,&norien,prestr,&iprestr,&isolver,fei,veold,
@@ -1254,7 +1256,7 @@ int main(int argc,char *argv[])
       
       if(((icascade==0)&&((nmethod<8)||(nmethod>10)))||(nmethod==12)){
 	if((nmethod==11)||(nmethod==13)){nmethodl=2;}else{nmethodl=nmethod;}
-	mastruct(&nk,kon,ipkon,lakon,&ne,nodeboun,ndirboun,&nboun,ipompc,
+	mastruct(&nk,kon,ipkon,lakon,ielform,&ne,nodeboun,ndirboun,&nboun,ipompc,
 		 nodempc,&nmpc,nactdof,icol,jq,&mast1,&irow,&isolver,neq,
 		 ikmpc,ilmpc,ipointer,nzs,&nmethodl,ithermal,
 		 ikboun,ilboun,iperturb,mi,&mortar,typeboun,labmpc,

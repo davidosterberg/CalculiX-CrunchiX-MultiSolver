@@ -97,7 +97,7 @@ void remastruct(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
     //   printf(" Maximal possible contact elements = %d\n\n",netot-*ne0);
     
-    mastruct(nk,kontot,ipkontot,lakontot,&netot,nodeboun,ndirboun,nboun,
+    mastruct(nk,kontot,ipkontot,lakontot,NULL,&netot,nodeboun,ndirboun,nboun,
 	     ipompc,nodempc,nmpc,nactdof,icol,jq,&mast1,&irow,isolver,neq,
 	     ikmpc,ilmpc,ipointer,nzs,nmethod,ithermal,
 	     ikboun,ilboun,iperturb,mi,mortar,typeboun,labmpc,
@@ -109,7 +109,7 @@ void remastruct(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
     /* take actual contact elements into account */
       
-    mastruct(nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,nboun,ipompc,
+    mastruct(nk,kon,ipkon,lakon,NULL,ne,nodeboun,ndirboun,nboun,ipompc,
 	     nodempc,nmpc,nactdof,icol,jq,&mast1,&irow,isolver,neq,
 	     ikmpc,ilmpc,ipointer,nzs,nmethod,ithermal,
 	     ikboun,ilboun,iperturb,mi,mortar,typeboun,labmpc,

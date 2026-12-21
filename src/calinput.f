@@ -25,7 +25,8 @@
      &     mei,set,istartset,iendset,ialset,nset,nalset,elcon,nelcon,
      &     rhcon,
      &     nrhcon,alcon,nalcon,alzero,t0,t1,
-     &     matname,ielmat,orname,orab,ielorien,amname,amta,namta,nam,
+     &     matname,ielmat,ielform,orname,orab,ielorien,amname,amta,
+     &     namta,nam,
      &     nmethod,iamforc,iamload,iamt1,
      &     ithermal,iperturb,istat,istep,nmat,ntmat_,norien,
      &     prestr,iprestr,isolver,fei,veold,timepar,
@@ -100,7 +101,8 @@
       integer kon(*),nodeboun(*),ndirboun(*),ipompc(*),nodempc(3,*),
      &     nodeforc(2,*),ndirforc(*),nelemload(2,*),iaxial,j,mi(*),
      &     istartset(*),iendset(*),ialset(*),ipkon(*),ics(*),nodedep,
-     &     nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),nodeind,
+     &     nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),
+     &     ielform(*),nodeind,
      &     ielorien(mi(3),*),icomposite,nsubmodel,mortar,ndmcon(2,*),
      &     namta(3,*),iamforc(*),iamload(2,*),iamt1(*),ipoinpc(0:*),
      &     iamboun(*),inotr(2,*),ikboun(*),ilboun(*),ikmpc(*),ilmpc(*),
@@ -1062,7 +1064,7 @@ c
 !     
       elseif(textpart(1)(1:13).eq.'*SHELLSECTION') then
         call shellsections(inpc,textpart,set,istartset,iendset,
-     &       ialset,nset,ielmat,matname,nmat,ielorien,orname,
+     &       ialset,nset,ielmat,ielform,matname,nmat,ielorien,orname,
      &       norien,thicke,kon,ipkon,offset,irstrt,istep,istat,n,
      &       iline,ipol,inl,ipoinp,inp,lakon,iaxial,ipoinpc,mi,
      &       icomposite,nelcon,ier)
@@ -1335,7 +1337,7 @@ c
      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
-     &     ielorien,jobnamec,ne2boun,veold)
+     &     ielorien,ielform,jobnamec,ne2boun,veold)
 !     
 !     New multistage Routine Call
 !     

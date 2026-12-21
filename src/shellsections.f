@@ -17,7 +17,8 @@
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !     
       subroutine shellsections(inpc,textpart,set,istartset,iendset,
-     &     ialset,nset,ielmat,matname,nmat,ielorien,orname,norien,
+     &     ialset,nset,ielmat,ielform,matname,nmat,ielorien,orname,
+     &     norien,
      &     thicke,kon,ipkon,offset,irstrt,istep,istat,n,iline,ipol,
      &     inl,ipoinp,inp,lakon,iaxial,ipoinpc,mi,icomposite,nelcon,ier)
 !     
@@ -29,12 +30,13 @@
 !     
       character*1 inpc(*)
       character*8 lakon(*)
-      character*80 matname(*),orname(*),material,orientation
+      character*80 matname(*),orname(*),material,orientation,formulation
       character*81 set(*),elset
       character*132 textpart(16)
 !     
       integer mi(*),istartset(*),iendset(*),ialset(*),ielmat(mi(3),*),
-     &     ielorien(mi(3),*),kon(*),ipkon(*),indexe,irstrt(*),nset,nmat,
+     &     ielorien(mi(3),*),kon(*),ipkon(*),ielform(*),indexe,
+     &     irstrt(*),nset,nmat,
      &     norien,nlayer,iset,icomposite,nelcon(2,*),ier,numnod,id,
      &     istep,istat,n,key,i,j,k,l,imaterial,iorientation,ipos,
      &     iline,ipol,inl,ipoinp(2,*),inp(3,*),iaxial,ipoinpc(0:*)
@@ -51,6 +53,7 @@
 !     
       nodalthickness=.false.
       composite=.false.
+      formulation='EXPANDED'
       offset1=0.d0
       material(1:1)=' '
       orientation(1:1)=' '
@@ -76,6 +79,16 @@
           endif
         elseif(textpart(i)(1:9).eq.'COMPOSITE') then
           composite=.true.
+        elseif(textpart(i)(1:12).eq.'FORMULATION=') then
+          formulation=textpart(i)(13:92)
+          if((formulation.ne.'EXPANDED').and.
+     &       (formulation.ne.'MITC4+')) then
+            write(*,*) '*ERROR reading *SHELL SECTION: unsupported'
+            write(*,*) '       FORMULATION=',formulation
+            call inputerror(inpc,ipoinpc,iline,
+     &           "*SHELL SECTION%",ier)
+            return
+          endif
         else
           write(*,*) 
      &     '*WARNING reading *SHELL SECTION: parameter not recognized:'
@@ -155,6 +168,26 @@ c      enddo
         return
       endif
       iset=i
+      if(formulation.eq.'MITC4+') then
+        if(composite) then
+          write(*,*) '*ERROR reading *SHELL SECTION: MITC4+ does'
+          write(*,*) '       not support COMPOSITE sections yet.'
+          ier=1
+          return
+        endif
+        do j=istartset(iset),iendset(iset)
+          if(ialset(j).gt.0) then
+            k=ialset(j)
+            if((lakon(k)(1:2).ne.'S4').or.
+     &         (lakon(k)(1:3).eq.'S4R')) then
+              write(*,*) '*ERROR reading *SHELL SECTION: MITC4+'
+              write(*,*) '       requires ordinary S4; element ',k
+              ier=1
+              return
+            endif
+          endif
+        enddo
+      endif
 !     
 c     if(.not.nodalthickness) then
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
@@ -214,6 +247,19 @@ c     endif
 c            do l=1,numnod
 c              thicke(1,indexe+l)=thickness
 c            enddo
+            if(formulation.eq.'MITC4+') then
+              if((lakon(ialset(j))(1:2).ne.'S4').or.
+     &           (lakon(ialset(j))(1:3).eq.'S4R')) then
+                write(*,*) '*ERROR reading *SHELL SECTION: MITC4+'
+                write(*,*) '       requires ordinary S4; element ',
+     &               ialset(j)
+                ier=1
+                return
+              endif
+              ielform(ialset(j))=1
+            else
+              ielform(ialset(j))=0
+            endif
             ielmat(1,ialset(j))=imaterial
             ielorien(1,ialset(j))=iorientation
 c            offset(1,ialset(j))=offset1
@@ -246,6 +292,18 @@ c            offset(1,ialset(j))=offset1
 c              do l=1,numnod
 c                thicke(1,indexe+l)=thickness
 c              enddo
+              if(formulation.eq.'MITC4+') then
+                if((lakon(k)(1:2).ne.'S4').or.
+     &             (lakon(k)(1:3).eq.'S4R')) then
+                  write(*,*) '*ERROR reading *SHELL SECTION: MITC4+'
+                  write(*,*) '       requires ordinary S4; element ',k
+                  ier=1
+                  return
+                endif
+                ielform(k)=1
+              else
+                ielform(k)=0
+              endif
               ielmat(1,k)=imaterial
               ielorien(1,k)=iorientation
 c              offset(1,k)=offset1
