@@ -233,9 +233,10 @@ remain references only; source reuse requires a separate license review.
   MITC4+ 2-by-2 in-plane rule. For isotropic plane stress this coefficient is
   the membrane shear rigidity `G*t`. This is a formulation choice to test,
   not an assertion that it is universally optimal. A local-frame prototype is
-  present in `mitc4p_sub.f`; its coefficient is still caller-supplied and it
-  is not an enabled element formulation. Before integration, verify the
-  tangent extraction, local/global transformation, six rigid-body modes,
+  present in `mitc4p_sub.f`; the kernel wrapper derives the coefficient from
+  its supplied membrane tangent, but it is not an enabled element formulation.
+  Solver-level section tangent extraction and local/global transformation
+  remain open. Before integration, verify six rigid-body modes,
   absence of additional zero-energy modes, orientation invariance, and
   targeted stiffening behavior below.
 - **Improved MITC6 (2009):** use the six-node triangular geometry and

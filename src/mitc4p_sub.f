@@ -173,19 +173,85 @@
       tri_area3=0.5d0*SQRT(DOT_PRODUCT(cr,cr))
       RETURN
       END
-      SUBROUTINE mitc4p_k6(X,Dm,Db,Ds,gamma,K)
-C     Prototype local-frame six-DOF realization. The coefficient gamma
-C     and global-to-local rotational transformation are caller-owned.
+      SUBROUTINE mitc4p_k6(X,Dm,Db,Ds,K)
+C     Prototype local-frame six-DOF realization. The global-to-local
+C     transformation and section-tangent extraction remain caller-owned.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: X(4,3),Dm(3,3),Db(3,3),Ds(2,2)
-      REAL*8, INTENT(IN) :: gamma
       REAL*8, INTENT(OUT) :: K(24,24)
       REAL*8 :: Km(24,24),Kb(24,24),Ks(24,24),Kd(24,24)
+      REAL*8 :: gamma
+      CALL mitc4p_drillcoef(Dm,gamma)
       CALL mitc4p_kmem(X,Dm,Km)
       CALL mitc4p_kbend(X,Db,Kb)
       CALL mitc4p_kshear(X,Ds,Ks)
       CALL mitc4p_kdrill(X,gamma,Kd)
       K=Km+Kb+Ks+Kd
+      RETURN
+      END
+      SUBROUTINE mitc4p_drillcoef(Dm,gamma)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Dm(3,3)
+      REAL*8, INTENT(OUT) :: gamma
+      REAL*8 :: A(3,3),scale,off,tau,t,c,s,app,aqq,apq,akp,akq
+      INTEGER :: i,j,k,p,q,iter
+      A=Dm
+      scale=MAXVAL(ABS(A))
+      IF(scale.LE.0.d0) THEN
+        WRITE(*,*) '*ERROR in mitc4p_drillcoef: zero membrane tangent'
+        CALL EXIT(201)
+      ENDIF
+      IF(MAXVAL(ABS(A-TRANSPOSE(A))).GT.1.d-10*scale) THEN
+        WRITE(*,*) '*ERROR in mitc4p_drillcoef: nonsymmetric tangent'
+        CALL EXIT(201)
+      ENDIF
+      DO iter=1,50
+        p=1
+        q=2
+        off=ABS(A(1,2))
+        IF(ABS(A(1,3)).GT.off) THEN
+          p=1
+          q=3
+          off=ABS(A(1,3))
+        ENDIF
+        IF(ABS(A(2,3)).GT.off) THEN
+          p=2
+          q=3
+          off=ABS(A(2,3))
+        ENDIF
+        IF(off.LE.1.d-14*scale) EXIT
+        app=A(p,p)
+        aqq=A(q,q)
+        apq=A(p,q)
+        tau=(aqq-app)/(2.d0*apq)
+        t=SIGN(1.d0,tau)/(ABS(tau)+SQRT(1.d0+tau*tau))
+        c=1.d0/SQRT(1.d0+t*t)
+        s=t*c
+        A(p,p)=app-t*apq
+        A(q,q)=aqq+t*apq
+        A(p,q)=0.d0
+        A(q,p)=0.d0
+        DO k=1,3
+          IF((k.NE.p).AND.(k.NE.q)) THEN
+            akp=A(k,p)
+            akq=A(k,q)
+            A(k,p)=c*akp-s*akq
+            A(p,k)=A(k,p)
+            A(k,q)=s*akp+c*akq
+            A(q,k)=A(k,q)
+          ENDIF
+        ENDDO
+      ENDDO
+      off=MAX(ABS(A(1,2)),ABS(A(1,3)),ABS(A(2,3)))
+      IF(off.GT.1.d-12*scale) THEN
+        WRITE(*,*) '*ERROR in mitc4p_drillcoef: eigen solve failed'
+        CALL EXIT(201)
+      ENDIF
+      gamma=MIN(A(1,1),A(2,2),A(3,3))
+      IF(gamma.LE.0.d0) THEN
+        WRITE(*,*) '*ERROR in mitc4p_drillcoef: tangent not positive'
+        CALL EXIT(201)
+      ENDIF
       RETURN
       END
       SUBROUTINE mitc4p_kdrill(X,gamma,Kd)

@@ -3,6 +3,7 @@
       real*8 x(4,3),dm(3,3),db(3,3),ds(2,2)
       real*8 km(24,24),kb(24,24),ks(24,24),kt(24,24)
       real*8 k6(24,24),kd(24,24),energy,expected,shgam,area
+      real*8 dtest(3,3),gamma
       real*8 k5(20,20),u(24),r(24),u5(20),r5(20),error,scale
       integer i,j,icase
       dm=0.d0
@@ -15,6 +16,14 @@
       ds=0.d0
       ds(1,1)=500.d0
       ds(2,2)=500.d0
+      dtest=0.d0
+      dtest(1,1)=4.d0
+      dtest(2,2)=4.d0
+      dtest(3,3)=8.d0
+      dtest(1,2)=2.d0
+      dtest(2,1)=2.d0
+      call mitc4p_drillcoef(dtest,gamma)
+      if(abs(gamma-2.d0).gt.1.d-12) stop 16
       do icase=1,2
         x(1,:)=(/0.d0,0.d0,0.d0/)
         x(2,:)=(/2.d0,0.d0,0.d0/)
@@ -28,7 +37,7 @@
         call mitc4p_kbend(x,db,kb)
         call mitc4p_kshear(x,ds,ks)
         call mitc4p_k5(x,dm,db,ds,k5)
-        call mitc4p_k6(x,dm,db,ds,dm(3,3),k6)
+        call mitc4p_k6(x,dm,db,ds,k6)
         kt=km+kb+ks
         error=0.d0
         scale=0.d0
