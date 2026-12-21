@@ -72,6 +72,23 @@ def read_first_dynamic_displacement(dat_file: Path, node: int, dof: int) -> floa
     raise RuntimeError(f"node {node} displacement not found in {dat_file}")
 
 
+def read_complex_angular_frequencies(dat_file: Path, step_number: int) -> list[float]:
+    text = dat_file.read_text(errors="replace")
+    step_heading = f"S T E P       {step_number}"
+    step = text.find(step_heading)
+    if step < 0:
+        raise RuntimeError(f"complex-frequency step not found in {dat_file}")
+    rows = re.findall(
+        r"^\s*\d+\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s*$",
+        text[step:], re.M
+    )
+    values = [float(row[0]) for row in rows[:2]]
+    if len(values) != 2 or any(not math.isfinite(value) or value <= 0.0
+                               for value in values):
+        raise RuntimeError(f"two positive complex frequencies not found in {dat_file}")
+    return values
+
+
 def set_penalty(deck: Path, penalty: float) -> None:
     lines = deck.read_text().splitlines()
     for index, line in enumerate(lines):
@@ -244,6 +261,41 @@ def main() -> int:
                         )
                 except RuntimeError as error:
                     failures.append(f"{base_case}: {error}")
+
+        case = "us3_coriolis_whirl_split"
+        deck = work / f"{case}.inp"
+        deck.write_bytes((HERE / f"{case}.inp").read_bytes())
+        result = subprocess.run(
+            [str(executable), case], cwd=work,
+            capture_output=True, text=True, check=False
+        )
+        if result.returncode != 0:
+            failures.append(
+                f"{case}: CalculiX exited {result.returncode}\n{result.stdout}\n{result.stderr}"
+            )
+        else:
+            try:
+                actual = read_complex_angular_frequencies(work / f"{case}.dat", 3)
+                area, density, thickness = 0.5, 1.0, 1.0
+                nodal_mass = density * thickness * area / 6.0
+                spring_stiffness, spin_speed = 1000.0, 20.0
+                zero_spin_frequency = math.sqrt(spring_stiffness / nodal_mass)
+                centre = math.sqrt(zero_spin_frequency ** 2 + spin_speed ** 2)
+                expected = [centre - spin_speed, centre + spin_speed]
+                errors = [abs(a - e) / e for a, e in zip(actual, expected)]
+                if max(errors) > 2e-4:
+                    failures.append(
+                        "US3 whirl split: calculated angular frequencies "
+                        f"{actual} rad/time; expected {expected}"
+                    )
+                else:
+                    print(
+                        "PASS US3 analytical whirl split: "
+                        f"{actual[0]:.7g}, {actual[1]:.7g} rad/time; "
+                        f"expected {expected[0]:.7g}, {expected[1]:.7g}"
+                    )
+            except RuntimeError as error:
+                failures.append(f"{case}: {error}")
 
         case = "us3_coriolis_steady_state"
         deck = work / f"{case}.inp"

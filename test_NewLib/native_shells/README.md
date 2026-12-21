@@ -27,6 +27,61 @@ initial-stress geometric stiffness.
 The rotating steady-state probe compares the complex displacement with and
 without the centrifugal rotation marker, verifying that the Coriolis matrix
 changes the US3 response.
+The two-coordinate whirl-split probe compares the *COMPLEX FREQUENCY,CORIOLIS*
+branches against the analytical forward/backward frequencies
+`sqrt(omega0**2 + spin**2) +/- spin`.
+
+### Analytical US3 whirl-split model
+
+`us3_coriolis_whirl_split.inp` uses a single right-triangle US3 shell with
+nodes at `(0,0,0)`, `(1,0,0)`, and `(0,1,0)`. Nodes 1 and 3 are fixed. At node
+2, U1 and U2 are the lateral coordinates; an equal `SPRING1` support of
+`k=1000` acts in each direction. U3 is also left active, but a `1e6` spring
+places that out-of-plane mode well above the lateral pair. U4-U6 are fixed at
+all three nodes.
+
+The shell is the distributed mass and the source of the Coriolis matrix. Its
+properties are `rho=1`, `h=1`, and `E=1e-4`; the low modulus makes the shell's
+own lateral elastic stiffness negligible compared with the springs. For a
+triangle of area `A=0.5`, the consistent US3 translational mass associated with
+node 2 in either lateral direction is
+
+```text
+m = rho * h * A / 6 = 1/12
+```
+
+Thus the intended reduced lateral system is approximately isotropic:
+`M=m*I`, `K=k*I`. With spin `Omega=20 rad/time` about global Z, its homogeneous
+equations are
+
+```text
+m*q_ddot + 2*m*Omega*J*q_dot + k*q = 0
+J = [[ 0, -1],
+     [ 1,  0]]
+```
+
+Assume a harmonic whirl `q=q0*exp(i*omega*t)`. The determinant of the dynamic
+stiffness is
+
+```text
+(k - m*omega^2)^2 - (2*m*Omega*omega)^2 = 0
+```
+
+Factoring gives the two positive angular frequencies
+
+```text
+omega_minus = sqrt(omega0^2 + Omega^2) - Omega
+omega_plus  = sqrt(omega0^2 + Omega^2) + Omega
+omega0      = sqrt(k/m)
+```
+
+For this case, `omega0=sqrt(12000)=109.5445 rad/time`, so the predicted whirl
+branches are approximately `91.35529` and `131.35529 rad/time` (about `14.53965`
+and `20.90585 cycles/time`). CalculiX reports `91.35528` and `131.3553
+rad/time`; the runner checks both against the analytical values with a relative
+tolerance of `2e-4`. The small residual US3 elastic stiffness accounts for the
+tiny difference. The springs are therefore test supports that create a known
+isotropic lateral stiffness, not a detailed shaft or bearing model.
 
 ## Single-element stiffness modes
 
