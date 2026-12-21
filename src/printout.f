@@ -44,7 +44,8 @@
      &     nelemload(2,*),nrhcon(*),ipobody(2,*),ibody(3,*),nbody,
      &     nmethod,ne,iforce,nactdof(0:mi(2),*)
 !     
-      real*8 v(0:mi(2),*),t1(*),fn(0:mi(2),*),stx(6,mi(1),*),bhetot,
+      real*8 v(0:mi(2),*),t1(*),fn(0:mi(2),*),rm(3,nk),
+     &     stx(6,mi(1),*),bhetot,
      &     eei(6,mi(1),*),xstate(nstate_,mi(1),*),ener(2,mi(1),*),
      &     volumetot,co(3,*),qfx(3,mi(1),*),rftot(0:6),ttime,time,
      &     trab(7,*),orab(7,*),vold(0:mi(2),*),enerkintot,
@@ -53,6 +54,18 @@
      &     thicke(mi(3),*),dam(mi(1),*),accold(0:mi(2),*)
 !     
       mt=mi(2)+1
+      do node=1,nk
+         rm(1,node)=0.d0
+         rm(2,node)=0.d0
+         rm(3,node)=0.d0
+      enddo
+      do ii=1,nprint
+         if(prlab(ii)(1:4).eq.'RM  ') then
+            call map3dto1d2d_rm(fn,rm,ipkon,kon,lakon,co,vold,ne,nk,
+     &                          mi(2))
+            exit
+         endif
+      enddo
 !     
 !     interpolation in the original nodes of 1d and 2d elements
 !     
@@ -210,16 +223,16 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
             if(jj.eq.iendset(iset)) then
               node=ialset(jj)
               call printoutnode(prlab,v,t1,fn,ithermal,ii,node,
-     &             rftot,trab,inotr,ntrans,co,mi,veold,accold)
+     &             rftot,trab,inotr,ntrans,co,mi,veold,accold,rm)
             elseif(ialset(jj+1).gt.0) then
               node=ialset(jj)
               call printoutnode(prlab,v,t1,fn,ithermal,ii,node,
-     &             rftot,trab,inotr,ntrans,co,mi,veold,accold)
+     &             rftot,trab,inotr,ntrans,co,mi,veold,accold,rm)
             else
               do node=ialset(jj-1)-ialset(jj+1),ialset(jj),
      &             -ialset(jj+1)
                 call printoutnode(prlab,v,t1,fn,ithermal,ii,node,
-     &               rftot,trab,inotr,ntrans,co,mi,veold,accold)
+     &               rftot,trab,inotr,ntrans,co,mi,veold,accold,rm)
               enddo
             endif
           enddo
@@ -673,5 +686,72 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
         endif
       enddo
 !     
+      return
+      end
+
+      subroutine map3dto1d2d_rm(fn,rm,ipkon,kon,lakon,co,vold,ne,nk,
+     &                          mi2)
+      implicit none
+      integer ipkon(*),kon(*),ne,nk,i,j,l,indexe,indexe2d,node2d,
+     &        node3d,mi2,jmax,offset,usetri
+      character*8 lakon(*)
+      real*8 fn(0:mi2,*),rm(3,*),co(3,*),vold(0:mi2,*)
+      integer node6(3,6),node8(3,8),nodepos
+      real*8 dx(3),f(3)
+      data node6 /1,13,4,2,14,5,3,15,6,7,0,10,8,0,11,9,0,12/
+      data node8 /1,17,5,2,18,6,3,19,7,4,20,8,
+     &            9,0,13,10,0,14,11,0,15,12,0,16/
+      do i=1,ne
+         if(ipkon(i).lt.0) cycle
+         if(lakon(i)(7:7).ne.'L') cycle
+         indexe=ipkon(i)
+         usetri=0
+         if(lakon(i)(1:5).eq.'C3D6 ') then
+            offset=6
+            jmax=3
+            usetri=1
+         elseif(lakon(i)(1:5).eq.'C3D15') then
+            offset=15
+            jmax=6
+            usetri=1
+         elseif(lakon(i)(1:4).eq.'C3D8') then
+            if(lakon(i)(5:5).eq.'I') then
+               offset=11
+            else
+               offset=8
+            endif
+            jmax=4
+         elseif(lakon(i)(1:5).eq.'C3D20') then
+            offset=20
+            jmax=8
+         else
+            cycle
+         endif
+         indexe2d=indexe+offset
+         do j=1,jmax
+            node2d=kon(indexe2d+j)
+            do l=1,3,2
+               if(usetri.eq.1) then
+                  nodepos=node6(l,j)
+               else
+                  nodepos=node8(l,j)
+               endif
+               if(nodepos.eq.0) cycle
+               node3d=kon(indexe+nodepos)
+               dx(1)=co(1,node3d)+vold(1,node3d)-
+     &               co(1,node2d)-vold(1,node2d)
+               dx(2)=co(2,node3d)+vold(2,node3d)-
+     &               co(2,node2d)-vold(2,node2d)
+               dx(3)=co(3,node3d)+vold(3,node3d)-
+     &               co(3,node2d)-vold(3,node2d)
+               f(1)=fn(1,node3d)
+               f(2)=fn(2,node3d)
+               f(3)=fn(3,node3d)
+               rm(1,node2d)=rm(1,node2d)+dx(2)*f(3)-dx(3)*f(2)
+               rm(2,node2d)=rm(2,node2d)+dx(3)*f(1)-dx(1)*f(3)
+               rm(3,node2d)=rm(3,node2d)+dx(1)*f(2)-dx(2)*f(1)
+            enddo
+         enddo
+      enddo
       return
       end

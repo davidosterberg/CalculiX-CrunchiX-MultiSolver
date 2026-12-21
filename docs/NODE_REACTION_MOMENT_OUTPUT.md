@@ -7,14 +7,20 @@ to the `.dat` file. The components correspond to rotational degrees of freedom
 
 ```text
 *NODE PRINT,NSET=TIP,TOTALS=YES
-RM
+RF,RM
 ```
 
-The per-node values are printed for nodes in the selected set. `TOTALS=YES`
+For formulations with explicit rotational degrees of freedom, the values come
+from reaction components 4–6. For expanded shell formulations, CalculiX maps
+the through-thickness nodal forces into a couple about each shell node's
+mid-surface position (`r × F`). This mapping covers the expanded triangular
+and quadrilateral shell topologies. The per-node values are printed for nodes
+in the selected set. For expanded shells, request `RF` in the same node-print
+block so the underlying nodal reaction residuals are available. `TOTALS=YES`
 prints those values plus their component-wise sum; `TOTALS=ONLY` prints only
 the sum. The sum is the sum of nodal rotational reaction components, not a
 force-plus-couple moment about a user-selected reference point.
 
-For models without rotational degrees of freedom, the three components are
-zero. This output is currently supported for `*NODE PRINT` (`.dat`); `RM` is
-not yet a `*NODE FILE`/FRD output variable.
+For other models without rotational degrees of freedom, the three components
+are zero. This output is currently supported for `*NODE PRINT` (`.dat`); `RM`
+is not yet a `*NODE FILE`/FRD output variable.

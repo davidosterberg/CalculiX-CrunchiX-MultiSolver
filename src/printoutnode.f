@@ -17,7 +17,7 @@
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !
       subroutine printoutnode(prlab,v,t1,fn,ithermal,ii,node,
-     &  rftot,trab,inotr,ntrans,co,mi,veold,accold)
+     &  rftot,trab,inotr,ntrans,co,mi,veold,accold,rm)
 !
 !     stores results in the .dat file
 !
@@ -28,7 +28,7 @@
 !
       integer ithermal(*),node,ii,j,inotr(2,*),ntrans,mi(*)
 !
-      real*8 v(0:mi(2),*),t1(*),fn(0:mi(2),*),rftot(0:6),
+      real*8 v(0:mi(2),*),t1(*),fn(0:mi(2),*),rftot(0:6),rm(3,*),
      &  trab(7,*),co(3,*),a(3,3),veold(0:mi(2),*),accold(0:mi(2),*)
 !
       local='L'
@@ -132,24 +132,49 @@
         elseif(prlab(ii)(1:4).eq.'RM  ') then
           if(mi(2).ge.6) then
              do j=4,6
-                rftot(j)=rftot(j)+fn(j,node)
+                rftot(j)=rftot(j)+fn(j,node)+rm(j-3,node)
+             enddo
+          else
+             do j=1,3
+                rftot(j+3)=rftot(j+3)+rm(j,node)
              enddo
           endif
           if(prlab(ii)(5:5).ne.'O') then
            if(mi(2).lt.6) then
-              write(5,'(i10,1p,3(1x,e13.6))') node,0.d0,0.d0,0.d0
-           elseif((ntrans.eq.0).or.(prlab(ii)(6:6).eq.'G')) then
-             write(5,'(i10,1p,3(1x,e13.6))') node,
-     &           (fn(j,node),j=4,6)
-           elseif(inotr(1,node).eq.0) then
-             write(5,'(i10,1p,3(1x,e13.6))') node,
-     &           (fn(j,node),j=4,6)
-           else
+              if((ntrans.eq.0).or.(prlab(ii)(6:6).eq.'G')) then
+                write(5,'(i10,1p,3(1x,e13.6))') node,
+     &               (rm(j,node),j=1,3)
+              elseif(inotr(1,node).eq.0) then
+                write(5,'(i10,1p,3(1x,e13.6))') node,
+     &               (rm(j,node),j=1,3)
+              else
+                call transformatrix(trab(1,inotr(1,node)),co(1,node),a)
+                write(5,'(i10,1p,3(1x,e13.6),1x,a1)') node,
+     &              rm(1,node)*a(1,1)+rm(2,node)*a(2,1)+
+     &              rm(3,node)*a(3,1),
+     &              rm(1,node)*a(1,2)+rm(2,node)*a(2,2)+
+     &              rm(3,node)*a(3,2),
+     &              rm(1,node)*a(1,3)+rm(2,node)*a(2,3)+
+     &              rm(3,node)*a(3,3),local
+              endif
+            elseif((ntrans.eq.0).or.(prlab(ii)(6:6).eq.'G')) then
+              write(5,'(i10,1p,3(1x,e13.6))') node,
+     &           (fn(j,node)+rm(j-3,node),j=4,6)
+            elseif(inotr(1,node).eq.0) then
+              write(5,'(i10,1p,3(1x,e13.6))') node,
+     &           (fn(j,node)+rm(j-3,node),j=4,6)
+            else
               call transformatrix(trab(1,inotr(1,node)),co(1,node),a)
               write(5,'(i10,1p,3(1x,e13.6),1x,a1)') node,
-     &            fn(4,node)*a(1,1)+fn(5,node)*a(2,1)+fn(6,node)*a(3,1),
-     &            fn(4,node)*a(1,2)+fn(5,node)*a(2,2)+fn(6,node)*a(3,2),
-     &            fn(4,node)*a(1,3)+fn(5,node)*a(2,3)+fn(6,node)*a(3,3),
+     &            (fn(4,node)+rm(1,node))*a(1,1)+
+     &            (fn(5,node)+rm(2,node))*a(2,1)+
+     &            (fn(6,node)+rm(3,node))*a(3,1),
+     &            (fn(4,node)+rm(1,node))*a(1,2)+
+     &            (fn(5,node)+rm(2,node))*a(2,2)+
+     &            (fn(6,node)+rm(3,node))*a(3,2),
+     &            (fn(4,node)+rm(1,node))*a(1,3)+
+     &            (fn(5,node)+rm(2,node))*a(2,3)+
+     &            (fn(6,node)+rm(3,node))*a(3,3),
      &            local
            endif
           endif
