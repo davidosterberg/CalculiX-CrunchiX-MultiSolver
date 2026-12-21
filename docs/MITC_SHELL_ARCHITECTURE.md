@@ -350,6 +350,57 @@ Those elements are expanded before existing 3-D TIE face extraction runs,
 while unrelated elements may remain on the direct-shell route. Both slave and
 master shell-side participation must be included in the classification.
 
+### Future composite representation fidelity
+
+Composite representation is a separate choice from shell kinematics: selecting
+S4/MITC4+, S6/MITC6, or S8/MITC8 must not implicitly select the laminate
+fidelity. A future section/API design should allow multiple levels, with exact
+keyword spelling and scope left open:
+
+1. **User-supplied homogenized section:** accept effective section/material
+   properties without retaining a ply stack. This is the lowest-input-cost
+   route, but only preserves couplings represented by the supplied effective
+   law.
+2. **Computed equivalent laminate shell:** preprocess ply materials,
+   orientations, and thicknesses into a section constitutive law (at least
+   membrane, membrane-bending coupling, bending, and transverse-shear terms
+   when required by the shell kinematics). The shell kernel uses the equivalent
+   section law; retain the ply stack if layer-by-layer output is requested.
+3. **Explicit expanded solid layers:** represent plies through the thickness
+   with continuum layers when through-thickness/interlaminar fields or other
+   solid-level behavior are required. This is a separate expanded/hybrid route,
+   not a pure-shell realization.
+
+The initial linear-elastic direct-shell composite target can use level 2 while
+keeping level 3 for a later expanded/hybrid stage. Plain CLPT omits transverse
+shear and is therefore not a universal equivalent law for the selected MITC
+shells; choose a shear-deformable section law where needed. Nonlinear ply
+response and damage would require layer-aware constitutive integration rather
+than a fixed homogenized stiffness and remain outside the initial scope.
+
+### Shell reference-surface offset
+
+The existing `*SHELL SECTION, OFFSET=` is one section-level, dimensionless
+offset for the shell/laminate as a whole, not one independent offset per ply.
+The manual defines `OFFSET=0` as a reference surface at the shell mid-surface
+and `OFFSET=0.5` as a reference surface at the top surface; the sign is with
+respect to the element normal. In `gen3dfrom2d.f`, the expanded top and bottom
+coordinates are generated from the total thickness and this shared offset.
+For composites, cumulative ply thicknesses establish the layer interfaces and
+the same section offset shifts the full stack.
+
+The direct shell route must preserve this reference-surface semantics. A
+preprocessed laminate law must place each ply at its cumulative through-
+thickness coordinate relative to the selected reference surface and retain
+the induced membrane/bending coupling; the offset cannot be represented only
+by moving the midsurface geometry. The initial direct-shell target should
+support a single section-level offset, including a face-referenced mesh such
+as `OFFSET=+/-0.5`, with orientation/sign tests. Arbitrary per-ply offsets are
+not part of the current `*SHELL SECTION, COMPOSITE` contract; model ply stacking
+through the ordered layer thicknesses instead. Separate physical layer meshes
+or independently offset layers belong to a different explicit layered/solid
+representation.
+
 Keep through-thickness integration independently configurable for section and
 material response. Provide a higher-order in-plane rule as a verification
 option and compare it with the 7-point default on flat, distorted, and curved
@@ -381,6 +432,15 @@ not register new US4/US6/US8 element labels.
   when the option is present. The existing element-set membership checks offer
   a place to reject incompatible combinations, but the simple and composite
   paths differ.
+  The composite path is explicitly restricted in `shellsections.f` to S6 and
+  S8R. It stores each layer's material and orientation in `ielmat`/`ielorien`
+  and thickness in `thicke`, and marks composite elements in `lakon(8)`. An
+  explicit formulation must be stored once per element while retaining these
+  layer fields. The initial capability contract must say which combinations
+  are supported: S6/MITC6 can potentially consume the existing layered data,
+  whereas S8/MITC8 is not currently accepted by the composite parser and
+  S4/MITC4+ has no existing composite-section path. Do not silently flatten or
+  fall back for unsupported combinations.
 - `src/elements.f` initially accepts S4, S6, S8 and their reduced variants as
   shell labels and assigns their input node counts. Before element assembly,
   `src/calinput.f` calls `gen3delem`; `src/gen3delem.f` rewrites native shell
@@ -533,6 +593,14 @@ not register new US4/US6/US8 element labels.
   mass data; an unexpanded native shell label is not recognized by that helper
   today. Audit whether that path is required for supported procedures or must
   be extended/rejected separately.
+- Restart persistence is part of formulation dispatch. `restartwrite.f`
+  serializes `kon`, `ipkon`, `lakon`, and the existing per-element material and
+  orientation arrays; `restartread.f` restores them. There is no formulation
+  identifier in the restart stream today. Once added, the resolved per-element
+  formulation (including the release default chosen for an omitted option)
+  must be written and restored so a restart cannot change routing if a later
+  release changes the default. The restart format/version and compatibility
+  behavior for older restart files must be defined alongside that addition.
 
 This is a starting list, not a complete compatibility audit. In particular,
 the formulation is not yet available to secondary consumers that dispatch by
