@@ -54,15 +54,17 @@ formulations.
 
 ### 1. CalculiX formulation selection and topology adapters
 
-The input parser will associate an explicit formulation identifier with each
-shell section (exact keyword placement and spelling remain subject to the
-CalculiX input/API audit). Existing element labels such as S4, S6, and S8
-remain the topology selectors; they must not be overloaded to imply a new
-formulation. Dispatch combines topology and section formulation, preserves the
-current path when the option is absent, and rejects incompatible or unsupported
-combinations rather than silently falling back. Topology-specific adapters map
-connectivity, section/material data, solution state, loads, and analysis
-options to the common shell API.
+The input parser will associate a formulation identifier with each shell
+section (exact keyword placement and spelling remain subject to the CalculiX
+input/API audit). Existing element labels such as S4, S6, and S8 remain the
+topology selectors; they must not be overloaded to imply a new formulation.
+Omission selects the legacy formulation and its existing expansion behavior.
+Any explicit formulation selects a direct pure-shell route by default;
+dispatch combines topology and formulation and rejects incompatible or
+unsupported combinations rather than silently falling back. A future hybrid
+policy may override direct routing only through explicit, audited conditions.
+Topology-specific adapters map connectivity, section/material data, solution
+state, loads, and analysis options to the common shell API.
 
 The current dispatch in the element routines and existing US3/US45 paths are
 useful integration references, not proof that a formulation switch can be
@@ -310,6 +312,25 @@ This matches the standard six-node triangular reference topology used by the
 MITC6 tying diagram; connectivity still needs an explicit adapter/orientation
 test before the mapping is treated as complete.
 
+### Legacy expansion, pure shells, and later hybrid routing
+
+Preserve the current expansion path when the formulation is omitted; omission
+selects the legacy formulation. Every explicitly selected formulation must
+use a **pure shell route with no continuum expansion** unless/until a later
+hybrid policy explicitly classifies it otherwise. Evaluate from the original
+shell midsurface connectivity and section data, assemble shell DOFs directly,
+and keep the existing element labels. Do not make the pure-shell vertical
+slice depend on hybrid/contact classification.
+
+Selective expansion belongs to a later hybrid-shell stage. That stage may
+classify individual elements for expansion based on contact participation or
+other explicitly audited solver-side conditions. Such decisions must be made
+before the legacy connectivity rewrite, and the hybrid policy must preserve
+correct shell/solid coupling, constraints, loads, and recovery. No expansion
+heuristic is specified or approved by the present Phase 0 audit.
+Future formulations should join the same explicit-formulation direct-shell
+dispatch contract instead of acquiring one-off expansion exceptions.
+
 Keep through-thickness integration independently configurable for section and
 material response. Provide a higher-order in-plane rule as a verification
 option and compare it with the 7-point default on flat, distorted, and curved
@@ -335,13 +356,36 @@ not register new US4/US6/US8 element labels.
   topologies in one section/set must be checked explicitly when the option is
   present. The existing element-set membership checks offer a place to reject
   incompatible combinations, but the simple and composite paths differ.
-- `src/elements.f` accepts S4, S6, S8 and their reduced variants as existing
-  element labels and assigns their node counts. `src/mafilldmss.f` calls
-  `e_c3d` for non-user elements; the native shell dispatch must be traced
-  inside that routine. `e_c3d_u` is the user-element dispatcher for US3/US45,
-  not the native S4/S6/S8 formulation switch. This supports retaining the
-  existing labels and adding the formulation choice in the native route, not
-  registering user labels.
+- `src/elements.f` initially accepts S4, S6, S8 and their reduced variants as
+  shell labels and assigns their input node counts. Before element assembly,
+  `src/calinput.f` calls `gen3delem`; `src/gen3delem.f` rewrites native shell
+  topology labels to continuum topologies (S4 to C3D8-family, S6 to C3D15,
+  S8 to C3D20-family) and creates/uses the corresponding through-thickness
+  nodes. `src/mafilldmss.f` then calls `e_c3d`, whose quadrature and shape
+  dispatch see the rewritten continuum label. Therefore a formulation switch
+  cannot rely on `lakon` still being `S4`, `S6`, or `S8` at the main mechanical
+  element call. It needs persistent per-element origin-topology/formulation
+  metadata (or a deliberately designed equivalent) and a documented adapter
+  point that has access to the original midsurface connectivity and shell
+  section data, whether it is placed before/during expansion or uses
+  information explicitly preserved by that expansion. Passing the legacy
+  expanded wedge/brick context to an MITC surface kernel without such an
+  adapter would not provide the intended shell topology contract. `e_c3d_u`
+  remains the user-element dispatcher for US3/US45, not the native shell
+  route; no new user-element labels are intended. Implementation sequence:
+  keep expansion for the implicit/default legacy formulation; route every
+  explicit formulation to a direct pure-shell path before expansion; defer
+  elementwise hybrid expansion policy until the pure-shell path and its solver
+  contracts are validated.
+  The concrete top-level gate is the `gen3delem` call in `calinput.f`: explicit
+  pure-shell elements must be excluded from this rewrite
+  while implicit/default legacy elements continue through it. Since this call
+  handles the whole model, a mixed legacy/explicit-formulation model requires
+  per-element filtering (or separate preserved topology data), not simply
+  skipping `gen3delem` globally. Formulation and
+  section compatibility therefore must be resolved before this call, and the
+  direct path must retain the original shell connectivity and associated
+  per-element section/material/orientation references for later assembly.
 - `src/Makefile.inc` lists existing US3 and US45 sources explicitly. New MITC
   formulation kernels may require build-list entries, but no new user-element
   dispatch labels are intended.
@@ -384,7 +428,9 @@ behind adapters and validated at each solver boundary.
 - Implement only the shared helpers justified by the first target.
 - Add one S4/MITC4+ linear-elastic topology adapter and formulation kernel as a
   vertical slice through section parsing, dispatch, assembly, and output, with
-  the legacy S4 route unchanged when `FORMULATION` is omitted.
+  a direct pure-shell route that bypasses `gen3delem` expansion; keep the
+  legacy S4 route unchanged when `FORMULATION` is omitted. Do not add hybrid
+  selective-expansion policy in this phase.
 - Keep the legacy US45 route separate until a deliberate compatibility or
   replacement decision is made.
 
