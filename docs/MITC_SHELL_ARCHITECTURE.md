@@ -79,6 +79,20 @@ carried through all solver consumers. Equation numbering, active DOFs, section
 parsing/storage, assembly, MPCs/ties, loads, mass/dynamics, buckling, contact,
 and result recovery require a separate coverage audit.
 
+The first S4 integration audit confirms that this is a solver-routing change,
+not just a new element kernel. `shellsections.f` currently writes material,
+orientation, thickness, and offset but has no per-element formulation storage;
+`gen3delem.f` unconditionally sends S4 through `gen3dfrom2d`; and both the
+Fortran assembly and C equation-numbering paths treat ordinary S4 as a
+three-translation-DOF element. Six-DOF activation is currently keyed to
+recognized user-element labels in `mastruct.c`, which is not an allowed route
+for this feature. Therefore, the implementation needs an explicit internal
+formulation channel from section assignment through expansion selection,
+equation numbering, matrix/mass assembly, and output. It must not be encoded
+by relabeling the input element as a user element. Before implementing the
+MITC4+ kernel, define that channel and its lifetime/storage contract, and make
+the default/`EXPANDED` branch demonstrably identical to the existing path.
+
 ### 2. Shared shell support
 
 Candidate shared services include:
