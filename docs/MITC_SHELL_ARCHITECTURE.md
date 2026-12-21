@@ -226,13 +226,18 @@ remain references only; source reuse requires a separate license review.
   spin in the element tangent frame. Do not remove global DOF 6 or add an
   uncoupled nodal drilling spring. This is a solver-facing six-DOF realization
   of the five-natural-DOF shell kinematics, not a claim that the 2016 paper
-  uses an independent drilling field. The exact weak-form operator, sign
-  convention, material/thickness scale, and quadrature remain to be verified
-  from the Hughes–Brezzi source before solver integration. A local-frame
-  prototype is present in `mitc4p_sub.f`; its coefficient is caller-supplied
-  and it is not an enabled element formulation. Verify six rigid-body modes,
+  uses an independent drilling field. **Initial implementation choice:**
+  follow the simple OpenSees `ShellMITC4` strategy: derive the drilling
+  coefficient from the minimum eigenvalue of the initial 3-by-3 in-plane
+  membrane tangent and fully integrate the drilling contribution with the
+  MITC4+ 2-by-2 in-plane rule. For isotropic plane stress this coefficient is
+  the membrane shear rigidity `G*t`. This is a formulation choice to test,
+  not an assertion that it is universally optimal. A local-frame prototype is
+  present in `mitc4p_sub.f`; its coefficient is still caller-supplied and it
+  is not an enabled element formulation. Before integration, verify the
+  tangent extraction, local/global transformation, six rigid-body modes,
   absence of additional zero-energy modes, orientation invariance, and
-  sensitivity to the selected drilling scale before integration.
+  targeted stiffening behavior below.
 - **Improved MITC6 (2009):** use the six-node triangular geometry and
   displacement interpolation and retain the original MITC6a membrane and
   transverse-shear interpolation spaces and tying scheme. The improvement is
@@ -705,6 +710,17 @@ Each element should have independent tests for:
 - pure bending and section-result recovery;
 - transverse-shear response and thin/thick thickness sensitivity;
 - aspect-ratio and element-distortion sensitivity;
+- drilling-stiffening challenge: on a flat isotropic element, constrain all
+  drilling rotations to zero and prescribe an affine in-plane simple shear.
+  Compare the reactions and energy with the physical membrane-only result and
+  the analytically predicted Hughes–Brezzi contribution. For `v=gamma*x`,
+  `u=0`, the spin is `gamma/2`; with zero drilling rotation the added energy
+  should be `0.5*(G*t)*(gamma/2)^2*area` for isotropic plane stress. Repeat
+  with drilling rotations free (they can match the constant spin) and on a
+  warped/distorted element to check whether the constrained-rotation
+  stiffening becomes materially significant. Pure uniaxial stretching has
+  zero in-plane spin and is not, by itself, a useful drilling-stiffening
+  challenge;
 - mesh convergence against analytical or published quantities;
 - finite-difference tangent checks against the implemented internal-force map.
 
