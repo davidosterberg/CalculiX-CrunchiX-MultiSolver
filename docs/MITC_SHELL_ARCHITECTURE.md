@@ -498,21 +498,23 @@ not register new US4/US6/US8 element labels.
   element topology rewrite; defer
   elementwise hybrid expansion policy until the pure-shell path and its solver
   contracts are validated.
-  `gen3delem` is not only the topology rewrite: it first calls `gen3dnor` to
-  calculate shell/beam normals, then, when 2-D expansion is enabled, calls
-  `gen3dfrom2d` per eligible element and rewrites its label/connectivity to a
-  3-D topology. Therefore the direct-shell route should not bypass the whole
-  `gen3delem` call blindly; preserve required normal and other shared
-  preprocessing, and filter elements resolved to a direct formulation at the
-  `gen3dfrom2d`/relabel stage. An element skipped at that stage should retain
-  its original `lakon`, `ipkon`, and midsurface `kon` connectivity, subject to
-  verification of the full routine's side effects. Since this call handles
-  the whole model, a mixed expanded/direct model requires
-  per-element filtering (or separate preserved topology data), not simply
-  skipping `gen3delem` globally. Formulation and
-  section compatibility therefore must be resolved before this call, and the
-  direct path must retain the original shell connectivity and associated
-  per-element section/material/orientation references for later assembly.
+  `gen3delem` is not only the topology rewrite: it first builds a per-node
+  shell/beam expansion map used by `gen3dnor` and other preprocessing, then,
+  when 2-D expansion is enabled, calls `gen3dfrom2d` and rewrites each eligible
+  element's label/connectivity to a 3-D topology. The formulation-code
+  convention is `ielform=0` for legacy expansion and positive values for
+  direct formulations (`1` is MITC4+). The implementation now excludes
+  selected native elements from that map and
+  skips their expansion/relabel pass; legacy elements retain the existing
+  preprocessing. This preserves the selected element's original `lakon`,
+  `ipkon`, and midsurface `kon` connectivity in the preprocessing pass. The
+  direct formulation is not yet dispatched by assembly, so this is not solver
+  support. Further checks are still required for shared-node mixed meshes,
+  shell/solid connections, surfaces, loads, and other consumers of expanded
+  topology. Formulation and section compatibility must be resolved before
+  this call, and the direct path must retain the original shell connectivity
+  and associated per-element section/material/orientation references for
+  later assembly.
 - `src/Makefile.inc` lists existing US3 and US45 sources explicitly. New MITC
   formulation kernels may require build-list entries, but no new user-element
   dispatch labels are intended.

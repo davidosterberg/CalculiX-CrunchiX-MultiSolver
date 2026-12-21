@@ -118,6 +118,25 @@
 !     
         do i=1,ne
           if(ipkon(i).lt.0) cycle
+!         Native formulations do not have through-thickness expansion
+!         nodes and must not enter the legacy 2-D node catalogue.  Resolve
+!         nodal thickness here because the legacy map pass normally does it.
+          if(ielform(i).gt.0) then
+            indexe=ipkon(i)
+            do j=1,4
+              node=kon(indexe+j)
+              if(thicke(1,indexe+j).lt.-0.5d0) then
+                if(thickn(1,node).le.0.d0) then
+                  write(*,*) '*ERROR in gen3delem:'
+                  write(*,*) '       first thickness in node',node
+                  write(*,*) '       is nonpositive'
+                  call exit(201)
+                endif
+                thicke(1,indexe+j)=thickn(1,node)
+              endif
+            enddo
+            cycle
+          endif
           if((lakon(i)(1:2).ne.'C3').and.(lakon(i)(1:1).ne.'D').and.
      &         (lakon(i)(1:1).ne.'G').and.(lakon(i)(1:1).ne.'E').and.
      &         (lakon(i)(1:4).ne.'MASS')) then
@@ -209,6 +228,10 @@
             enddo
           endif
         enddo
+!       inoel2dfree is the next free slot (starting at one).  Reset it
+!       to zero when the model contains only native 2-D elements, so the
+!       legacy normal/expansion and mapping passes are not entered.
+        if(inoel2dfree.eq.1) inoel2dfree=0
 !     
 !     creating a flag to indicate that there is at least one
 !     plane stress, plane strain or axisymmetric element
@@ -243,6 +266,7 @@
         if(inoel2dfree.ne.0) then
           do i=1,ne
             if(ipkon(i).lt.0) cycle
+            if(ielform(i).gt.0) cycle
             if((lakon(i)(1:2).eq.'CP').or.
      &           (lakon(i)(1:2).eq.'CA')) then
               indexe=ipkon(i)
@@ -269,6 +293,7 @@
         if(inoel2dfree.ne.0) then
           do i=1,ne
             if(ipkon(i).lt.0) cycle
+            if(ielform(i).gt.0) cycle
             if((lakon(i)(1:2).eq.'CP').or.
      &           (lakon(i)(1:1).eq.'S').or.
      &           (lakon(i)(1:2).eq.'M3').or.

@@ -256,6 +256,8 @@ c            enddo
                 ier=1
                 return
               endif
+!             Zero selects legacy expansion; positive values select a
+!             direct formulation.  Keep the formulation id for dispatch.
               ielform(ialset(j))=1
             else
               ielform(ialset(j))=0
