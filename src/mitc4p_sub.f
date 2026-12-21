@@ -1,0 +1,315 @@
+      SUBROUTINE mitc4p_kmem(X,Dm,Ki)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),Dm(3,3)
+      REAL*8, INTENT(OUT) :: Ki(24,24)
+      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4),g(2),area(4)
+      REAL*8 :: gamma(4),BA(3,24),BB(3,24),BC(3,24),BD(3,24)
+      REAL*8 :: B0(3,24),Br(3,24),Bs(3,24),B(3,24),Bt(3,24)
+      REAL*8 :: ri,si,tri_area3,gr(3),gs(3),gn(3),e1(3),e2(3)
+      REAL*8 :: dualr(3),duals(3),normr,normn,detmetric
+      REAL*8 :: a1,a2,b1,b2,weight
+      INTEGER :: i,j,k
+      ! MITC4+ membrane ties are formed from four flat triangular domains.
+      ! CalculiX S4 order is rotated relative to the paper's node order:
+      ! paper nodes (1,2,3,4) map to CalculiX nodes (3,4,1,2).
+      area(1)=tri_area3(X(3,:),X(4,:),X(2,:))
+      area(2)=tri_area3(X(4,:),X(1,:),X(2,:))
+      area(3)=tri_area3(X(3,:),X(4,:),X(1,:))
+      area(4)=tri_area3(X(3,:),X(1,:),X(2,:))
+      IF((area(1)+area(2).LE.0.d0).OR.
+     &   (area(3)+area(4).LE.0.d0)) THEN
+        WRITE(*,*) '*ERROR in mitc4p_kmem: degenerate triangle area'
+        CALL EXIT(201)
+      ENDIF
+      gamma(3)=area(1)/(6.d0*(area(1)+area(2)))+
+     &         area(3)/(6.d0*(area(3)+area(4)))+
+     &         area(4)/(6.d0*(area(3)+area(4)))
+      gamma(4)=area(1)/(6.d0*(area(1)+area(2)))+
+     &         area(2)/(6.d0*(area(1)+area(2)))+
+     &         area(3)/(6.d0*(area(3)+area(4)))
+      gamma(1)=area(2)/(6.d0*(area(1)+area(2)))+
+     &         area(3)/(6.d0*(area(3)+area(4)))+
+     &         area(4)/(6.d0*(area(3)+area(4)))
+      gamma(2)=area(1)/(6.d0*(area(1)+area(2)))+
+     &         area(2)/(6.d0*(area(1)+area(2)))+
+     &         area(4)/(6.d0*(area(3)+area(4)))
+      CALL mitc4p_tritie(X,gamma,3,4,0.d0, 1.d0,BA)
+      CALL mitc4p_tritie(X,gamma,1,2,0.d0,-1.d0,BB)
+      CALL mitc4p_tritie(X,gamma,2,3,1.d0, 0.d0,BC)
+      CALL mitc4p_tritie(X,gamma,4,1,-1.d0,0.d0,BD)
+      B0=0.25d0*(BA+BB+BC+BD)
+      Br=0.5d0*(-BD+BC)
+      Bs=0.5d0*(-BB+BA)
+      Ki=0.d0
+      g(1)=-1.d0/dsqrt(3.d0)
+      g(2)= 1.d0/dsqrt(3.d0)
+      DO j=1,2
+        DO i=1,2
+          ri=g(i)
+          si=g(j)
+          CALL mitc4p_parent(ri,si,X,N,dNr,dNs,Jm,invJm,
+     &         detJm,detinvJm,dx,dy)
+          B=B0+ri*Br+si*Bs
+          gr=0.d0
+          gs=0.d0
+          DO k=1,4
+            gr=gr+dNr(k)*X(k,:)
+            gs=gs+dNs(k)*X(k,:)
+          ENDDO
+          gn(1)=gr(2)*gs(3)-gr(3)*gs(2)
+          gn(2)=gr(3)*gs(1)-gr(1)*gs(3)
+          gn(3)=gr(1)*gs(2)-gr(2)*gs(1)
+          weight=SQRT(DOT_PRODUCT(gn,gn))
+          normr=SQRT(DOT_PRODUCT(gr,gr))
+          normn=SQRT(DOT_PRODUCT(gn,gn))
+          IF(weight.LE.1.d-14.OR.normr.LE.1.d-14) THEN
+            WRITE(*,*) '*ERROR in mitc4p_kmem: degenerate surface'
+            CALL EXIT(201)
+          ENDIF
+          e1=gr/normr
+          gn=gn/normn
+          e2(1)=gn(2)*e1(3)-gn(3)*e1(2)
+          e2(2)=gn(3)*e1(1)-gn(1)*e1(3)
+          e2(3)=gn(1)*e1(2)-gn(2)*e1(1)
+          detmetric=weight**2
+          dualr=(DOT_PRODUCT(gs,gs)*gr-
+     &         DOT_PRODUCT(gr,gs)*gs)/detmetric
+          duals=(DOT_PRODUCT(gr,gr)*gs-
+     &         DOT_PRODUCT(gr,gs)*gr)/detmetric
+          a1=DOT_PRODUCT(e1,dualr)
+          a2=DOT_PRODUCT(e1,duals)
+          b1=DOT_PRODUCT(e2,dualr)
+          b2=DOT_PRODUCT(e2,duals)
+          Bt(1,:)=a1**2*B(1,:)+a2**2*B(2,:)+a1*a2*B(3,:)
+          Bt(2,:)=b1**2*B(1,:)+b2**2*B(2,:)+b1*b2*B(3,:)
+          Bt(3,:)=2.d0*a1*b1*B(1,:)+2.d0*a2*b2*B(2,:)+
+     &         (a1*b2+a2*b1)*B(3,:)
+          Ki=Ki+MATMUL(MATMUL(TRANSPOSE(Bt),Dm),Bt)*weight
+        ENDDO
+      ENDDO
+      RETURN
+      END
+      SUBROUTINE mitc4p_tritie(X,gamma,n1,n2,r,s,B)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),gamma(4),r,s
+      INTEGER, INTENT(IN) :: n1,n2
+      REAL*8, INTENT(OUT) :: B(3,24)
+      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4),x5(3),gr(3),gs(3)
+      REAL*8 :: dualr(3),duals(3),gpr(3),gps(3),dettri
+      REAL*8 :: agr,bgr,ags,bgs,er,es,ers,dr,ds,detmetric
+      INTEGER :: i,q,icol
+      CALL mitc4p_parent(r,s,X,N,dNr,dNs,Jm,invJm,detJm,
+     &     detinvJm,dx,dy)
+      x5=0.d0
+      DO i=1,4
+        x5=x5+gamma(i)*X(i,:)
+      ENDDO
+      gr=X(n1,:)-x5
+      gs=X(n2,:)-x5
+      detmetric=DOT_PRODUCT(gr,gr)*DOT_PRODUCT(gs,gs)-
+     &     DOT_PRODUCT(gr,gs)**2
+      IF(detmetric.LE.1.d-28) THEN
+        WRITE(*,*) '*ERROR in mitc4p_tritie: degenerate triangle'
+        CALL EXIT(201)
+      ENDIF
+      dettri=SQRT(detmetric)
+      dualr=(DOT_PRODUCT(gs,gs)*gr-
+     &     DOT_PRODUCT(gr,gs)*gs)/detmetric
+      duals=(DOT_PRODUCT(gr,gr)*gs-
+     &     DOT_PRODUCT(gr,gs)*gr)/detmetric
+      DO i=1,24
+        B(:,i)=0.d0
+      ENDDO
+      DO i=1,4
+        DO q=1,3
+          icol=q+6*(i-1)
+          dr=0.d0
+          ds=0.d0
+          IF(i.EQ.n1) dr=dr+1.d0
+          IF(i.EQ.n2) ds=ds+1.d0
+          dr=dr-gamma(i)
+          ds=ds-gamma(i)
+          er=gr(q)*dr
+          es=gs(q)*ds
+          ers=gr(q)*ds+gs(q)*dr
+          B(1,icol)=er
+          B(2,icol)=es
+          B(3,icol)=ers
+        ENDDO
+      ENDDO
+      ! Parent tangents in 3D and their projections onto triangle duals.
+      gpr=0.d0
+      gps=0.d0
+      DO i=1,4
+        gpr=gpr+dNr(i)*X(i,:)
+        gps=gps+dNs(i)*X(i,:)
+      ENDDO
+      agr=DOT_PRODUCT(gpr,dualr)
+      bgr=DOT_PRODUCT(gpr,duals)
+      ags=DOT_PRODUCT(gps,dualr)
+      bgs=DOT_PRODUCT(gps,duals)
+      DO icol=1,24
+        er=B(1,icol)
+        es=B(2,icol)
+        ers=B(3,icol)
+        B(1,icol)=agr**2*er+bgr**2*es+agr*bgr*ers
+        B(2,icol)=ags**2*er+bgs**2*es+ags*bgs*ers
+        B(3,icol)=2.d0*agr*ags*er+2.d0*bgr*bgs*es+
+     &       (agr*bgs+bgr*ags)*ers
+      ENDDO
+      RETURN
+      END
+      REAL*8 FUNCTION tri_area3(a,b,c)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: a(3),b(3),c(3)
+      REAL*8 :: ab(3),ac(3),cr(3)
+      ab=b-a
+      ac=c-a
+      cr(1)=ab(2)*ac(3)-ab(3)*ac(2)
+      cr(2)=ab(3)*ac(1)-ab(1)*ac(3)
+      cr(3)=ab(1)*ac(2)-ab(2)*ac(1)
+      tri_area3=0.5d0*SQRT(DOT_PRODUCT(cr,cr))
+      RETURN
+      END
+      SUBROUTINE mitc4p_kbend(X,Db,Ki)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),Db(3,3)
+      REAL*8, INTENT(OUT) :: Ki(24,24)
+      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4),B(3,24),g(2)
+      INTEGER :: i,j,nrx,nry
+      Ki=0.d0
+      g(1)=-1.d0/dsqrt(3.d0)
+      g(2)= 1.d0/dsqrt(3.d0)
+      DO j=1,2
+        DO i=1,2
+          CALL mitc4p_parent(g(i),g(j),X,N,dNr,dNs,Jm,invJm,
+     &         detJm,detinvJm,dx,dy)
+          B=0.d0
+          DO nrx=1,4
+            nry=nrx+4+5*(nrx-1)
+            ! Rotations rx, ry form the linear Kirchhoff bending strains.
+            B(1,nry)=dx(nrx)
+            B(2,nry-1)=-dy(nrx)
+            B(3,nry-1)=-dx(nrx)
+            B(3,nry)=dy(nrx)
+          ENDDO
+          Ki=Ki+MATMUL(MATMUL(TRANSPOSE(B),Db),B)*detJm
+        ENDDO
+      ENDDO
+      RETURN
+      END
+      SUBROUTINE mitc4p_kshear(X,Ds,Ki)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),Ds(2,2)
+      REAL*8, INTENT(OUT) :: Ki(24,24)
+      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4),g(2),A(2,24)
+      REAL*8 :: C(2,24),B(2,24),D(2,24),Bs(2,24)
+      REAL*8 :: Gx(24),Gy(24)
+      INTEGER :: i,j,k,iw,irx,iry
+      ! MITC4 edge ties: gamma_xz on r=0 and gamma_yz on s=0.
+      CALL mitc4p_parent(0.d0, 1.d0,X,N,dNr,dNs,Jm,invJm,
+     &     detJm,detinvJm,dx,dy)
+      A=0.d0
+      DO k=1,4
+        iw=k+2+5*(k-1)
+        irx=iw+1
+        iry=iw+2
+        A(1,iw)=Jm(1,1)*dx(k)+Jm(1,2)*dy(k)
+        A(1,irx)=-Jm(1,2)*N(k)
+        A(1,iry)= Jm(1,1)*N(k)
+      ENDDO
+      CALL mitc4p_parent(0.d0,-1.d0,X,N,dNr,dNs,Jm,invJm,
+     &     detJm,detinvJm,dx,dy)
+      C=0.d0
+      DO k=1,4
+        iw=k+2+5*(k-1)
+        irx=iw+1
+        iry=iw+2
+        C(1,iw)=Jm(1,1)*dx(k)+Jm(1,2)*dy(k)
+        C(1,irx)=-Jm(1,2)*N(k)
+        C(1,iry)= Jm(1,1)*N(k)
+      ENDDO
+      CALL mitc4p_parent(-1.d0,0.d0,X,N,dNr,dNs,Jm,invJm,
+     &     detJm,detinvJm,dx,dy)
+      B=0.d0
+      DO k=1,4
+        iw=k+2+5*(k-1)
+        irx=iw+1
+        B(2,iw)=Jm(2,1)*dx(k)+Jm(2,2)*dy(k)
+        B(2,irx)=-Jm(2,2)*N(k)
+        B(2,irx+1)=Jm(2,1)*N(k)
+      ENDDO
+      CALL mitc4p_parent(1.d0,0.d0,X,N,dNr,dNs,Jm,invJm,
+     &     detJm,detinvJm,dx,dy)
+      D=0.d0
+      DO k=1,4
+        iw=k+2+5*(k-1)
+        irx=iw+1
+        D(2,iw)=Jm(2,1)*dx(k)+Jm(2,2)*dy(k)
+        D(2,irx)=-Jm(2,2)*N(k)
+        D(2,irx+1)=Jm(2,1)*N(k)
+      ENDDO
+      Ki=0.d0
+      g(1)=-1.d0/dsqrt(3.d0)
+      g(2)= 1.d0/dsqrt(3.d0)
+      DO j=1,2
+        DO i=1,2
+          CALL mitc4p_parent(g(i),g(j),X,N,dNr,dNs,Jm,invJm,
+     &         detJm,detinvJm,dx,dy)
+          Gx=0.5d0*((1.d0+g(j))*A(1,:)+
+     &         (1.d0-g(j))*C(1,:))
+          Gy=0.5d0*((1.d0-g(i))*B(2,:)+
+     &         (1.d0+g(i))*D(2,:))
+          Bs(1,:)=invJm(1,1)*Gx+invJm(1,2)*Gy
+          Bs(2,:)=invJm(2,1)*Gx+invJm(2,2)*Gy
+          Ki=Ki+MATMUL(MATMUL(TRANSPOSE(Bs),Ds),Bs)*detJm
+        ENDDO
+      ENDDO
+      RETURN
+      END
+      SUBROUTINE mitc4p_parent(r,s,x,N,dNr,dNs,Jm,invJm,detJm,
+     &     detinvJm,dx,dy)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: r,s,x(4,3)
+      REAL*8, INTENT(OUT) :: N(4),dNr(4),dNs(4),Jm(2,2)
+      REAL*8, INTENT(OUT) :: invJm(2,2),detJm,detinvJm,dx(4),dy(4)
+      INTEGER :: i
+      N(1)=0.25d0*(1.d0-r)*(1.d0-s)
+      N(2)=0.25d0*(1.d0+r)*(1.d0-s)
+      N(3)=0.25d0*(1.d0+r)*(1.d0+s)
+      N(4)=0.25d0*(1.d0-r)*(1.d0+s)
+      dNr(1)=-0.25d0*(1.d0-s)
+      dNr(2)= 0.25d0*(1.d0-s)
+      dNr(3)= 0.25d0*(1.d0+s)
+      dNr(4)=-0.25d0*(1.d0+s)
+      dNs(1)=-0.25d0*(1.d0-r)
+      dNs(2)=-0.25d0*(1.d0+r)
+      dNs(3)= 0.25d0*(1.d0+r)
+      dNs(4)= 0.25d0*(1.d0-r)
+      Jm=0.d0
+      DO i=1,4
+        Jm(1,1)=Jm(1,1)+dNr(i)*x(i,1)
+        Jm(1,2)=Jm(1,2)+dNr(i)*x(i,2)
+        Jm(2,1)=Jm(2,1)+dNs(i)*x(i,1)
+        Jm(2,2)=Jm(2,2)+dNs(i)*x(i,2)
+      ENDDO
+      detJm=Jm(1,1)*Jm(2,2)-Jm(1,2)*Jm(2,1)
+      IF(detJm.LE.0.d0) THEN
+        WRITE(*,*) '*ERROR in mitc4p_parent: nonpositive Jacobian'
+        CALL EXIT(201)
+      ENDIF
+      detinvJm=1.d0/detJm
+      invJm(1,1)= Jm(2,2)*detinvJm
+      invJm(1,2)=-Jm(1,2)*detinvJm
+      invJm(2,1)=-Jm(2,1)*detinvJm
+      invJm(2,2)= Jm(1,1)*detinvJm
+      DO i=1,4
+        dx(i)=invJm(1,1)*dNr(i)+invJm(1,2)*dNs(i)
+        dy(i)=invJm(2,1)*dNr(i)+invJm(2,2)*dNs(i)
+      ENDDO
+      RETURN
+      END
