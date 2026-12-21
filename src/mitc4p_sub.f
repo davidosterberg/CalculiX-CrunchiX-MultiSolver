@@ -173,6 +173,74 @@
       tri_area3=0.5d0*SQRT(DOT_PRODUCT(cr,cr))
       RETURN
       END
+      SUBROUTINE mitc4p_k6(X,Dm,Db,Ds,gamma,K)
+C     Prototype local-frame six-DOF realization. The coefficient gamma
+C     and global-to-local rotational transformation are caller-owned.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),Dm(3,3),Db(3,3),Ds(2,2)
+      REAL*8, INTENT(IN) :: gamma
+      REAL*8, INTENT(OUT) :: K(24,24)
+      REAL*8 :: Km(24,24),Kb(24,24),Ks(24,24),Kd(24,24)
+      CALL mitc4p_kmem(X,Dm,Km)
+      CALL mitc4p_kbend(X,Db,Kb)
+      CALL mitc4p_kshear(X,Ds,Ks)
+      CALL mitc4p_kdrill(X,gamma,Kd)
+      K=Km+Kb+Ks+Kd
+      RETURN
+      END
+      SUBROUTINE mitc4p_kdrill(X,gamma,Kd)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),gamma
+      REAL*8, INTENT(OUT) :: Kd(24,24)
+      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4),g(2),Bd(24)
+      INTEGER :: i,j,k,iu,iv,ir
+      IF(gamma.LT.0.d0) THEN
+        WRITE(*,*) '*ERROR in mitc4p_kdrill: negative coefficient'
+        CALL EXIT(201)
+      ENDIF
+      Kd=0.d0
+      g(1)=-1.d0/dsqrt(3.d0)
+      g(2)= 1.d0/dsqrt(3.d0)
+      DO j=1,2
+        DO i=1,2
+          CALL mitc4p_parent(g(i),g(j),X,N,dNr,dNs,Jm,invJm,
+     &         detJm,detinvJm,dx,dy)
+          Bd=0.d0
+          DO k=1,4
+            iu=1+6*(k-1)
+            iv=iu+1
+            ir=iu+5
+            ! epsilon_d = theta_n - 0.5*(v_,x-u_,y)
+            Bd(iu)= 0.5d0*dy(k)
+            Bd(iv)=-0.5d0*dx(k)
+            Bd(ir)=N(k)
+          ENDDO
+          Kd=Kd+gamma*MATMUL(RESHAPE(Bd,(/24,1/)),
+     &         RESHAPE(Bd,(/1,24/)))*detJm
+        ENDDO
+      ENDDO
+      RETURN
+      END
+      SUBROUTINE mitc4p_k5(X,Dm,Db,Ds,Ki)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),Dm(3,3),Db(3,3),Ds(2,2)
+      REAL*8, INTENT(OUT) :: Ki(20,20)
+      REAL*8 :: Km24(24,24),Kb24(24,24),Ks24(24,24),K24(24,24)
+      INTEGER :: i,j,ii,jj,ip,jp
+      CALL mitc4p_kmem(X,Dm,Km24)
+      CALL mitc4p_kbend(X,Db,Kb24)
+      CALL mitc4p_kshear(X,Ds,Ks24)
+      K24=Km24+Kb24+Ks24
+      DO i=1,20
+        ip=i+INT((i-1)/5)
+        DO j=1,20
+          jp=j+INT((j-1)/5)
+          Ki(i,j)=K24(ip,jp)
+        ENDDO
+      ENDDO
+      RETURN
+      END
       SUBROUTINE mitc4p_kbend(X,Db,Ki)
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: X(4,3),Db(3,3)

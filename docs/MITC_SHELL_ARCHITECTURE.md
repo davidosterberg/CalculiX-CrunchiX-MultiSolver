@@ -220,6 +220,19 @@ remain references only; source reuse requires a separate license review.
   the in-plane Cook test remains comparable to MITC4. The nonlinear 2017
   extension is a separate formulation audit item before nonlinear support is
   claimed.
+- **MITC4+ drilling in CalculiX (project decision):** retain six global
+  mechanical DOFs per node and use a coupled Hughes–Brezzi drilling treatment,
+  tying the director-normal drilling rotation to the in-plane displacement
+  spin in the element tangent frame. Do not remove global DOF 6 or add an
+  uncoupled nodal drilling spring. This is a solver-facing six-DOF realization
+  of the five-natural-DOF shell kinematics, not a claim that the 2016 paper
+  uses an independent drilling field. The exact weak-form operator, sign
+  convention, material/thickness scale, and quadrature remain to be verified
+  from the Hughes–Brezzi source before solver integration. A local-frame
+  prototype is present in `mitc4p_sub.f`; its coefficient is caller-supplied
+  and it is not an enabled element formulation. Verify six rigid-body modes,
+  absence of additional zero-energy modes, orientation invariance, and
+  sensitivity to the selected drilling scale before integration.
 - **Improved MITC6 (2009):** use the six-node triangular geometry and
   displacement interpolation and retain the original MITC6a membrane and
   transverse-shear interpolation spaces and tying scheme. The improvement is
