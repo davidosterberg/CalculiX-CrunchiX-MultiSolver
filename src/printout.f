@@ -46,7 +46,7 @@
 !     
       real*8 v(0:mi(2),*),t1(*),fn(0:mi(2),*),stx(6,mi(1),*),bhetot,
      &     eei(6,mi(1),*),xstate(nstate_,mi(1),*),ener(2,mi(1),*),
-     &     volumetot,co(3,*),qfx(3,mi(1),*),rftot(0:3),ttime,time,
+     &     volumetot,co(3,*),qfx(3,mi(1),*),rftot(0:6),ttime,time,
      &     trab(7,*),orab(7,*),vold(0:mi(2),*),enerkintot,
      &     eme(6,mi(1),*),prop(*),veold(0:mi(2),*),xload(2,*),xmasstot,
      &     xinertot(6),cg(3),rhcon(0:1,ntmat_,*),xbody(7,*),energytot,
@@ -100,8 +100,11 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
 !     
 !     nodal values
 !     
-        if((prlab(ii)(1:4).eq.'U   ').or.(prlab(ii)(1:4).eq.'NT  ').or.
-     &      (prlab(ii)(1:4).eq.'RF  ').or.(prlab(ii)(1:4).eq.'RFL ').or. 
+        if((prlab(ii)(1:4).eq.'U   ').or.
+     &      (prlab(ii)(1:4).eq.'NT  ').or.
+     &      (prlab(ii)(1:4).eq.'RF  ').or.
+     &      (prlab(ii)(1:4).eq.'RM  ').or.
+     &      (prlab(ii)(1:4).eq.'RFL ').or.
      &      (prlab(ii)(1:4).eq.'PS  ').or.(prlab(ii)(1:4).eq.'PN  ').or.
      &      (prlab(ii)(1:4).eq.'MF  ').or.(prlab(ii)(1:4).eq.'V   ').or.
      &      (prlab(ii)(1:4).eq.'TS  ').or.(prlab(ii)(1:4).eq.'A   ').or.
@@ -132,13 +135,20 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
             write(5,101) noset(1:ipos-2),ttime+time
  101        format(' temperatures for set ',A,' and time ',e14.7)
             write(5,*)
-          elseif((prlab(ii)(1:5).eq.'RF   ').or.
+           elseif((prlab(ii)(1:5).eq.'RF   ').or.
      &           (prlab(ii)(1:5).eq.'RF  T')) then
             write(5,*)
             write(5,102) noset(1:ipos-2),ttime+time
  102        format(' forces (fx,fy,fz) for set ',A,
      &           ' and time ',e14.7)
-            write(5,*)
+             write(5,*)
+           elseif((prlab(ii)(1:5).eq.'RM   ').or.
+     &           (prlab(ii)(1:5).eq.'RM  T')) then
+             write(5,*)
+             write(5,145) noset(1:ipos-2),ttime+time
+  145        format(' moments (mx,my,mz) for set ',A,
+     &           ' and time ',e14.7)
+             write(5,*)
           elseif((prlab(ii)(1:5).eq.'RFL  ').or.
      &           (prlab(ii)(1:5).eq.'RFL T')) then
             write(5,*)
@@ -192,7 +202,7 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
               iset=id
             endif
           endif
-          do jj=0,3
+          do jj=0,6
             rftot(jj)=0.d0
           enddo
           do jj=istartset(iset),iendset(iset)
@@ -223,7 +233,15 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
  104        format(' total force (fx,fy,fz) for set ',A,
      &           ' and time ',e14.7)
             write(5,*)
-            write(5,'(6x,1p,3(1x,e13.6))') rftot(1),rftot(2),rftot(3)
+           write(5,'(6x,1p,3(1x,e13.6))') rftot(1),rftot(2),rftot(3)
+          elseif((prlab(ii)(1:5).eq.'RM  O').or.
+     &           (prlab(ii)(1:5).eq.'RM  T')) then
+            write(5,*)
+            write(5,146) noset(1:ipos-2),ttime+time
+ 146        format(' total moment (mx,my,mz) for set ',A,
+     &           ' and time ',e14.7)
+            write(5,*)
+            write(5,'(6x,1p,3(1x,e13.6))') rftot(4),rftot(5),rftot(6)
           elseif((prlab(ii)(1:5).eq.'RFL O').or.
      &           (prlab(ii)(1:5).eq.'RFL T')) then
             write(5,*)

@@ -58,6 +58,7 @@
      &         (prlab(i)(1:4).eq.'NT  ').or.
      &         (prlab(i)(1:4).eq.'TS  ').or.
      &         (prlab(i)(1:4).eq.'RF  ').or.
+     &         (prlab(i)(1:4).eq.'RM  ').or.
      &         (prlab(i)(1:4).eq.'RFL ').or.
      &         (prlab(i)(1:4).eq.'RECU').or.
      &         (prlab(i)(1:4).eq.'PS  ').or.
@@ -202,6 +203,7 @@
      &         (textpart(ii)(1:4).ne.'NT  ').and.
      &         (textpart(ii)(1:4).ne.'TS  ').and.
      &         (textpart(ii)(1:4).ne.'RF  ').and.
+     &         (textpart(ii)(1:4).ne.'RM  ').and.
      &         (textpart(ii)(1:4).ne.'RFL ').and.
      &         (textpart(ii)(1:4).ne.'RECU').and.
      &         (textpart(ii)(1:4).ne.'PS  ').and.
