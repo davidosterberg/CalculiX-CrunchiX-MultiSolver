@@ -492,6 +492,37 @@ not register new US4/US6/US8 element labels.
 - `src/mafillsmcs.f` explicitly excludes US3/US45 from cyclic-symmetry matrix
   assembly. Support or explicit rejection for each new element must be
   documented rather than inferred from the element kernel.
+- Mass/dynamics is a separate capability gate. `e_c3d_us3.f` forms an element
+  mass matrix (`us3_M`) when requested, but explicitly rejects Coriolis terms.
+  Its “no second order” guard is not a Coriolis or generic dynamics check:
+  `src/steps.f` sets `iperturb(1)=1` for `*STEP, PERTURBATION`, and the US3
+  guard rejects stiffness assembly in that mode unless `buckling=1`. The
+  buckling branch separately calls `us3_Kg`; it does not establish support for
+  non-buckling prestressed modal stiffness. `NLGEOM=YES` sets a different
+  perturbation flag, so it is not what this guard tests. The CalculiX manual
+  documents the directly affected use case: a centrifugal static preload
+  followed by a `*STEP, PERTURBATION` containing `*FREQUENCY` to include stress
+  and deformation stiffness (the manual gives a turbine blade example). Thus
+  US3's current guard appears to reject the stress-stiffened frequency stage
+  needed for a rotating saw. The free-US3 modal tests use ordinary
+  `*FREQUENCY` without `PERTURBATION`, so they exercise a different path; their separate higher-mode
+  ARPACK issue is unrelated. Coriolis is a distinct later stage, documented as
+  `*COMPLEX FREQUENCY,CORIOLIS`, and US3 explicitly rejects `coriolis=1`.
+  This is a useful direct-shell example of procedure-specific limits, not a
+  basis for assuming the same US3 limits apply to MITC. Support for ordinary
+  linear modal analysis is not the same capability as prestressed,
+  stress-stiffened modal analysis. The rotating-saw workflow is a desired
+  future capability, but is not an urgent requirement for the initial
+  small-displacement linear-elastic shell implementation. Coriolis/complex
+  frequency is a separate, lower-priority extension. The initial capability
+  matrix must state which mass and ordinary-modal paths are supported; later
+  work must define how the shell kernels provide the consistent mass and
+  prestress/deformation-stiffness contributions required by the rotating-saw
+  workflow. In addition, `src/expand.c`
+  calls `calcmass` for continuum element labels when computing element-set
+  mass data; an unexpanded native shell label is not recognized by that helper
+  today. Audit whether that path is required for supported procedures or must
+  be extended/rejected separately.
 
 This is a starting list, not a complete compatibility audit. In particular,
 the formulation is not yet available to secondary consumers that dispatch by
