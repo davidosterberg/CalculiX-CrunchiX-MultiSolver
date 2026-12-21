@@ -20,8 +20,8 @@ enhancement of MITC4. This document proposes software boundaries; it is not a
 derivation or a claim that the three elements share identical kinematics.
 
 The formulation is selected per shell section and must be compatible with the
-section's element topology. If the option is omitted, the current CalculiX
-formulation and behavior must remain unchanged. The target shell interface is
+section's element topology. Initially, omission must preserve the current
+CalculiX formulation and behavior. The target shell interface is
 six degrees of freedom per node, with the drilling-rotation treatment made
 explicit for each formulation. Existing user elements such as US3/US45 remain
 available; this work should not add new user-element labels for the MITC
@@ -56,13 +56,18 @@ formulations.
 
 The input parser will associate a formulation identifier with each shell
 section using a common `FORMULATION` parameter. The proposed value `EXPANDED`
-names the existing default shell behavior and its continuum-expansion route;
-omitting the parameter is an exact backward-compatible alias for
-`FORMULATION=EXPANDED`. Existing element labels such as S4, S6, and S8 remain
+names the existing shell behavior and its continuum-expansion route. Omitting
+the parameter selects the release's current default, which initially is the
+existing expanded behavior. Existing element labels such as S4, S6, and S8 remain
 the topology selectors; they must not be overloaded to imply a new formulation.
-`EXPANDED` retains current behavior. An explicitly selected non-default
-formulation selects a direct pure-shell route by default; dispatch combines
-topology and formulation and rejects incompatible or unsupported combinations
+`EXPANDED` retains its defined behavior across releases. The omitted-option
+default may change in a future release, but that change must be deliberate,
+documented, and must not repurpose `EXPANDED`; users who need the expanded
+behavior for result reproducibility can select it explicitly. New or revised
+mechanics require a distinct formulation value rather than repurposing
+`EXPANDED`. An explicitly selected non-expanded formulation selects a direct
+pure-shell route by default; dispatch combines topology and formulation and
+rejects incompatible or unsupported combinations
 rather than silently falling back. A future hybrid policy may override direct
 routing only through explicit, audited conditions. Topology-specific adapters
 map connectivity, section/material data, solution state, loads, and analysis
@@ -314,14 +319,15 @@ This matches the standard six-node triangular reference topology used by the
 MITC6 tying diagram; connectivity still needs an explicit adapter/orientation
 test before the mapping is treated as complete.
 
-### Legacy expansion, pure shells, and later hybrid routing
+### Expanded route, pure shells, and later hybrid routing
 
-Preserve the current expansion path when the formulation is omitted or when
-`FORMULATION=EXPANDED` is specified; these select the same default behavior.
-Every explicitly selected non-default formulation must use a **pure shell
-route with no continuum expansion** unless/until a later hybrid policy
-explicitly classifies it otherwise. Evaluate from the original shell
-midsurface connectivity and section data, assemble shell DOFs directly, and
+Preserve the current expansion path for the initial omitted-option default and
+when `FORMULATION=EXPANDED` is specified. The explicit `EXPANDED` value
+continues to request that behavior even if a future release changes the
+omitted-option default. Every explicitly selected non-expanded formulation
+must use a **pure shell route with no continuum expansion** unless/until a later
+hybrid policy explicitly classifies it otherwise. Evaluate from the original shell
+  midsurface connectivity and section data, assemble shell DOFs directly, and
 keep the existing element labels. Do not make the pure-shell vertical slice
 depend on hybrid/contact classification.
 
@@ -352,13 +358,19 @@ not register new US4/US6/US8 element labels.
 - `src/calinput.f` dispatches `*SHELL SECTION` to `shellsections`.
   `src/shellsections.f` parses the section's `ELSET`, material, orientation,
   thickness, offset, and composite options, then stores material/orientation
-  per element and layer. It currently has no formulation field or per-element
-  formulation storage. A section option therefore needs a deliberate storage
-  design that survives section parsing and remains associated with every
-  element in the set; a local parser variable alone is insufficient. Mixed
-  topologies in one section/set must be checked explicitly when the option is
-  present. The existing element-set membership checks offer a place to reject
-  incompatible combinations, but the simple and composite paths differ.
+  per element and layer (`ielmat` and `ielorien` are indexed by layer and
+  element; thickness and offset are also retained in element/node-indexed
+  storage). It currently has no formulation field or per-element formulation
+  storage. Since formulation applies to an element rather than a material
+  layer, the likely minimal addition is a persistent per-element identifier,
+  initialized from the release's resolved default and overridden by explicit
+  section values for every element reached by a shell section. A parser-local
+  variable alone is insufficient: this value must
+  survive through `calinput` and be available to routing/assembly and secondary
+  consumers. Mixed topologies in one section/set must be checked explicitly
+  when the option is present. The existing element-set membership checks offer
+  a place to reject incompatible combinations, but the simple and composite
+  paths differ.
 - `src/elements.f` initially accepts S4, S6, S8 and their reduced variants as
   shell labels and assigns their input node counts. Before element assembly,
   `src/calinput.f` calls `gen3delem`; `src/gen3delem.f` rewrites native shell
@@ -376,14 +388,21 @@ not register new US4/US6/US8 element labels.
   adapter would not provide the intended shell topology contract. `e_c3d_u`
   remains the user-element dispatcher for US3/US45, not the native shell
   route; no new user-element labels are intended. Implementation sequence:
-  keep expansion for omitted/`EXPANDED` formulation; route every explicit
-  non-default formulation to a direct pure-shell path before expansion; defer
+  keep expansion for elements resolved to the expanded route; route explicitly
+  selected non-expanded formulations to a direct pure-shell path before
+  element topology rewrite; defer
   elementwise hybrid expansion policy until the pure-shell path and its solver
   contracts are validated.
-  The concrete top-level gate is the `gen3delem` call in `calinput.f`: explicit
-  pure-shell elements must be excluded from this rewrite
-  while omitted/`EXPANDED` elements continue through it. Since this call handles
-  the whole model, a mixed expanded/non-default model requires
+  `gen3delem` is not only the topology rewrite: it first calls `gen3dnor` to
+  calculate shell/beam normals, then, when 2-D expansion is enabled, calls
+  `gen3dfrom2d` per eligible element and rewrites its label/connectivity to a
+  3-D topology. Therefore the direct-shell route should not bypass the whole
+  `gen3delem` call blindly; preserve required normal and other shared
+  preprocessing, and filter elements resolved to a direct formulation at the
+  `gen3dfrom2d`/relabel stage. An element skipped at that stage should retain
+  its original `lakon`, `ipkon`, and midsurface `kon` connectivity, subject to
+  verification of the full routine's side effects. Since this call handles
+  the whole model, a mixed expanded/direct model requires
   per-element filtering (or separate preserved topology data), not simply
   skipping `gen3delem` globally. Formulation and
   section compatibility therefore must be resolved before this call, and the
@@ -415,8 +434,8 @@ behind adapters and validated at each solver boundary.
 ### Phase 0 — formulation and integration contract
 
 - Specify the section-level `FORMULATION` keyword and values (including
-  `EXPANDED`), supported topology/formulation combinations, omission alias,
-  routing behavior, and error handling.
+  `EXPANDED`), supported topology/formulation combinations, release-default
+  behavior, routing behavior, and error handling.
 - Transcribe and cross-check implementation-ready tying-point and quadrature
   tables for the selected MITC4+, improved MITC6, and MITC8 formulations.
 - Audit the 2017 MITC4+ nonlinear extension and decide the initial supported
