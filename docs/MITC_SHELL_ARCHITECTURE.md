@@ -489,6 +489,16 @@ not register new US4/US6/US8 element labels.
   `EXPANDED`.
 - `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; new
   formulations need topology-appropriate integration-point storage and recovery.
+- The main mechanical result path in `src/resultsmech.f` dispatches labels
+  beginning with `U` to `resultsmech_u` and sends other active structural
+  elements through continuum-oriented recovery. `resultsmech_u.f` then
+  dispatches US3 to `resultsmech_us3`, which evaluates native shell kinematics
+  from its original nodal connectivity and fills integration-point stress,
+  strain, energy, and force/state outputs. An unexpanded native `S4/S6/S8`
+  label therefore needs a formulation-aware result branch before the current
+  continuum recovery path, plus topology-specific integration-point counts
+  and output/restart state contracts. The user-element result route is a
+  reference for returned quantities, not an appropriate native dispatch path.
 - `src/mafillsmcs.f` explicitly excludes US3/US45 from cyclic-symmetry matrix
   assembly. Support or explicit rejection for each new element must be
   documented rather than inferred from the element kernel.
