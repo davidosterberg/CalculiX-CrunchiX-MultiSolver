@@ -132,6 +132,14 @@
       summass=0.d0
 !     
       indexe=ipkon(nelem)
+      if(lakonl(1:2).eq.'S4') then
+        call e_c3d_mitc4p(co,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+     &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
+     &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,mass,
+     &       nmethod,nload,nelemload,nbody,omx,bodyfx)
+        return
+      endif
 c     Bernhardi start
       if(lakonl(1:5).eq.'C3D8I') then
         nope=11

@@ -228,10 +228,6 @@
             enddo
           endif
         enddo
-!       inoel2dfree is the next free slot (starting at one).  Reset it
-!       to zero when the model contains only native 2-D elements, so the
-!       legacy normal/expansion and mapping passes are not entered.
-        if(inoel2dfree.eq.1) inoel2dfree=0
 !     
 !     creating a flag to indicate that there is at least one
 !     plane stress, plane strain or axisymmetric element
@@ -248,6 +244,7 @@
 !     
         nmpcold=nmpc
 !     
+        if(inoel2dfree.gt.1) then
         call gen3dnor(nk,nk_,co,iponoel2d,inoel2d,iponoel2dmax,kon,
      &       ipkon,lakon,ne,thicke,offset,iponor,xnor,knor,rig,iperturb,
      &       tinc,tper,tmin,tmax,ctrl,ipompc,nodempc,coefmpc,nmpc,nmpc_,
@@ -255,6 +252,7 @@
      &       nodeboun,ndirboun,xboun,iamboun,typeboun,nam,ntrans,inotr,
      &       trab,ikfree,ixfree,nmethod,ithermal,istep,mi,icomposite,
      &       ielmat,vold,iflagpl)
+        endif
 !     
       endif
 !     
@@ -263,7 +261,7 @@
 !     if there is any plane stress, plane strain or axisymmetric
 !     element the structure should lie in the z=0 plane
 !     
-        if(inoel2dfree.ne.0) then
+        if(inoel2dfree.gt.1) then
           do i=1,ne
             if(ipkon(i).lt.0) cycle
             if(ielform(i).gt.0) cycle
@@ -290,7 +288,7 @@
 !     
 !     1D and 2D elements
 !     
-        if(inoel2dfree.ne.0) then
+        if(inoel2dfree.gt.1) then
           do i=1,ne
             if(ipkon(i).lt.0) cycle
             if(ielform(i).gt.0) cycle
@@ -442,7 +440,7 @@ c     Bernhardi end
 !     filling the new KNOT MPC's (needs the coordinates
 !     of the expanded nodes)
 !     
-        if(inoel2dfree.ne.0) then
+        if(inoel2dfree.gt.1) then
           call fillknotmpc(co,ipompc,nodempc,coefmpc,labmpc,
      &         nmpc,nmpcold,mpcfree,idim,e1,e2,xt1)
         endif
@@ -452,7 +450,7 @@ c     Bernhardi end
 !     generating MPC's to connect shells and beams with solid
 !     elements or spring elements or mass elements
 !     
-      if((inoel2dfree.ne.0).and.(istep.eq.1)) then
+      if((inoel2dfree.gt.1).and.(istep.eq.1)) then
         call gen3dconnect(kon,ipkon,lakon,ne,iponoel2d,inoel2d,
      &       iponoel2dmax,
      &       rig,iponor,xnor,knor,ipompc,nodempc,coefmpc,nmpc,
@@ -461,7 +459,7 @@ c     Bernhardi end
      &       mi,trab,ntrans,nmethod,nk,nk_,nam,inotr,iperturb,co)
       endif
 !     
-      if(inoel2dfree.ne.0) then
+      if(inoel2dfree.gt.1) then
 !     
 !     multiplying existing boundary conditions
 !     

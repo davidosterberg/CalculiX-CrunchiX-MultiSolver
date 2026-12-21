@@ -124,7 +124,10 @@ c     write(*,*) loc(index1)
           if((ipkon(i).lt.0).or.(lakon(i)(1:1).eq.'F')) cycle
           indexe=ipkon(i)
 c     Bernhardi start
-          if(lakon(i)(1:5).eq.'C3D8I') then
+          if((lakon(i)(1:2).eq.'S4').and.(ielform(i).eq.1)) then
+            nope=4
+            ndof=6
+          elseif(lakon(i)(1:5).eq.'C3D8I') then
             nope=11
             ndof=3
           elseif(lakon(i)(4:5).eq.'20') then
@@ -351,7 +354,8 @@ c     mortar end
 !     
 !     check whether one of the DOF belongs to a SPC or MPC
 !     
-              if((jdof1.gt.0).and.(jdof2.gt.0)) then
+              if((jdof1.gt.0).and.(jdof2.gt.0).and.
+     &             (neq(1).gt.0)) then
                 if(stiffonly(1).eq.1) then
                   call add_sm_st(au,ad,jq,irow,jdof1,jdof2,
      &                 s(jj,ll),jj,ll)

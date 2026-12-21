@@ -357,7 +357,24 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 	indexe=ipkon[i];
       }
       imat=ielmat[i*mi[2]];
-      if(strcmp1(&lakon[8*i+3],"2")==0){
+      if(strcmp1(&lakon[8*i],"S4")==0){
+
+        /* native four-node shell: connectivity is stored directly */
+
+        if(strcmp1(output,"asc")==0){
+          fprintf(f1,"%3s%10" ITGFORMAT "%5s%5s%5" ITGFORMAT "\n%3s",
+                  m1,i+1,p9,p0,imat,m2);
+          for(j=0;j<4;j++)fprintf(f1,"%10" ITGFORMAT "",kon[indexe+j]);
+          fprintf(f1,"\n");
+        }else{
+          iw=(int)(i+1);fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)ip9;fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)ip0;fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)imat;fwrite(&iw,sizeof(int),1,f1);
+          for(j=0;j<4;j++){iw=(int)kon[indexe+j];
+            fwrite(&iw,sizeof(int),1,f1);}
+        }
+      }else if(strcmp1(&lakon[8*i+3],"2")==0){
 
 	/* 20-node brick element */
 
