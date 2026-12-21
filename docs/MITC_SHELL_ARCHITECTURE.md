@@ -277,12 +277,13 @@ mapping is an additional open gate, especially for MITC8.
 
 Use the symmetric 7-point triangle rule as the default in-plane rule for
 S6/MITC6. This is an explicit project choice supported by later published
-practice: Lee, Bathe, et al. list 7-point integration as the usual rule for
+practice: Bathe and Lee (2011) list 7-point integration as the usual rule for
 six-node triangular shell elements. The reviewed 2004 and 2009 formulation
 texts do not directly tie a precise rule to every MITC6 variant, so retain that
-provenance distinction. The motivation is to obtain a locking-resistant
-element through the assumed-strain formulation rather than relying on reduced
-in-plane integration.
+provenance distinction. Locking resistance is to come from the assumed-strain
+formulation, not from reduced integration. The 7-point rule is a higher-order
+choice than CalculiX's current S6 in-plane rule, not a prerequisite for MITC
+locking resistance.
 
 A six-point degree-4 triangle rule may be exact for the idealized flat,
 affine-geometry, constant-property polynomial stiffness integrand, whose
@@ -291,6 +292,23 @@ quadratic variation. Treat that as a conditional polynomial-exactness result,
 not evidence that six points are sufficient for curved/distorted geometry or
 all section/material terms. Keep the 7-point default and compare against a
 higher-order verification rule on non-ideal geometries.
+
+The legacy CalculiX S6 integration path is now source-traced: `gen3delem.f`
+maps S6 to the 15-node wedge topology (`C3D15 L`), and `e_c3d.f` uses the
+9-point wedge rule `gauss3d8` for it. This is the product of the three-point
+triangle rule at `(1/6,1/6)`, `(2/3,1/6)`, `(1/6,2/3)` and three-point
+Gauss integration through thickness. Those in-plane coordinates match
+CalculiX `gauss2d5` and the three-point rule in Bathe's Table 5.8. The S6
+legacy rule is not the one-centroid/two-thickness-point rule; that branch is
+for the linear S3/C3D6 wedge. Accordingly, the 7-point MITC6 project choice
+will change in-plane integration relative to legacy S6 while retaining a
+separate through-thickness rule.
+
+The quadratic triangle interpolation in `shape6tri.f` has corners at
+`(0,0)`, `(1,0)`, `(0,1)` and midsides at `(1/2,0)`, `(1/2,1/2)`, `(0,1/2)`.
+This matches the standard six-node triangular reference topology used by the
+MITC6 tying diagram; connectivity still needs an explicit adapter/orientation
+test before the mapping is treated as complete.
 
 Keep through-thickness integration independently configurable for section and
 material response. Provide a higher-order in-plane rule as a verification
