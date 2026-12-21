@@ -9,7 +9,7 @@ shell elements based on the Mixed Interpolation of Tensorial Components
 | Target | Topology | Initial formulation target |
 | --- | --- | --- |
 | US4 | 4-node quadrilateral | MITC4+ |
-| US6 | 6-node triangle | MITC6 |
+| US6 | 6-node triangle | Improved MITC6 (Kim–Lee–Bathe, 2009) |
 | US8 | 8-node serendipity quadrilateral | MITC8 |
 
 The exact published variants, interpolation rules, and conventions must be
@@ -117,12 +117,84 @@ linear/nonlinear state contract. Keep the implementation compatible with the
 repository's established Fortran build conventions unless the build is
 deliberately changed.
 
+## Preliminary formulation/API audit
+
+### Formulation references and decisions
+
+- **MITC4+:** Ko, Lee, and Bathe, “The MITC4+ shell element and its
+  performance,” *Computers & Structures* 169 (2016), 57–68,
+  [doi:10.1016/j.compstruc.2016.03.002](https://doi.org/10.1016/j.compstruc.2016.03.002).
+  The paper’s distinguishing feature is an assumed membrane-strain field in
+  addition to MITC shear treatment. Its geometric-nonlinear extension is Ko,
+  Lee, and Bathe, “The MITC4+ shell element in geometric nonlinear analysis,”
+  *Computers & Structures* 185 (2017), 1–14,
+  [doi:10.1016/j.compstruc.2017.01.015](https://doi.org/10.1016/j.compstruc.2017.01.015).
+  The first implementation should name which linear and nonlinear variants it
+  follows; the nonlinear reference does not make nonlinear support automatic
+  in our solver.
+- **MITC6:** The selected US6 candidate is the improved six-node triangular
+  shell formulation of D.-N. Kim and K.-J. Bathe, “A triangular six-node shell
+  element,” *Computers & Structures* 87 (2009), 1451–1460,
+  [doi:10.1016/j.compstruc.2009.05.002](https://doi.org/10.1016/j.compstruc.2009.05.002).
+  The paper presents an improved formulation intended to address instability
+  associated with the earlier MITC6a element. The 2004 Lee–Bathe paper,
+  “Development of MITC isotropic triangular shell finite elements,”
+  *Computers & Structures* 82 (2004), 945–962,
+  [doi:10.1016/j.compstruc.2004.02.004](https://doi.org/10.1016/j.compstruc.2004.02.004),
+  and Beirão da Veiga, Chapelle, and Paris Suarez, “Towards improving the MITC6
+  triangular shell element,” *Computers & Structures* 85 (2007), 1589–1610,
+  [doi:10.1016/j.compstruc.2007.03.003](https://doi.org/10.1016/j.compstruc.2007.03.003),
+  remain comparison/context references. Before coding, extract and document
+  the 2009 paper's precise interpolation, tying scheme, quadrature, and
+  kinematic assumptions; do not infer them from the generic MITC6 name.
+- **MITC8:** Bathe and Dvorkin, “A formulation of general shell elements—the
+  use of mixed interpolation of tensorial components,” *International Journal
+  for Numerical Methods in Engineering* 22 (1986), 697–722,
+  [doi:10.1002/nme.1620220312](https://doi.org/10.1002/nme.1620220312), is a
+  direct primary source for the MITC8 described here: its Section 4 presents
+  an eight-node serendipity quadrilateral with no central node, separate
+  in-layer and transverse-shear strain interpolations, and 3 x 3 mid-surface
+  integration. An eight-node shell can also be constructed by statically
+  condensing the internal node/DOFs of a nine-node formulation (sometimes
+  described as condensed MITC9). That is a distinct construction, not another
+  name for the Bathe–Dvorkin MITC8; its condensation and assumed-strain
+  operations must be verified from its own source before treating it as
+  equivalent.
+
+These are formulation leads, not a final element specification. The Phase 0
+deliverable should record the selected source for each element, its exact
+assumed-strain spaces and tying points, node order, quadrature, drilling
+stabilization, and stated supported analysis regime. External implementations
+remain references only; source reuse requires a separate license review.
+
+### Initial CalculiX integration map
+
+The initial source scan identifies several explicit legacy integration points:
+
+- `src/e_c3d_u.f` dispatches existing user-element routines, including US3
+  and US45. A new adapter/dispatch path will be needed for each MITC topology.
+- `src/Makefile.inc` lists `e_c3d_us3.f` and `e_c3d_us45.f` explicitly, so
+  any new source files must be added to the build list.
+- `src/dloads.f` has explicit US3 tests in distributed-load handling.
+- `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; the new
+  elements need topology-appropriate integration-point storage and recovery.
+- `src/mafillsmcs.f` explicitly excludes US3/US45 from cyclic-symmetry matrix
+  assembly. Support or explicit rejection for each new element must be
+  documented rather than inferred from the element kernel.
+
+This is a starting list, not a complete compatibility audit. Before enabling
+an element in production, trace element-label and DOF consumers for equation
+numbering, constraints/ties, all load paths, mass/dynamics, buckling, contact,
+and output. The current legacy shell routines are not themselves a shared
+MITC API; the new API should be introduced behind adapters and validated at
+each solver boundary.
+
 ## Development sequence
 
 ### Phase 0 — formulation and integration contract
 
-- Pin down the exact MITC4+ variant and primary references for MITC4+, MITC6,
-  and MITC8.
+- Pin down the exact MITC4+ variant and MITC8 source; extract the selected
+  2009 improved MITC6 formulation details from the paper.
 - Record node order, DOFs, geometry order, tying points, interpolation rules,
   quadrature, drilling treatment, and expected material/section scope.
 - Audit where element labels, DOFs, loads, matrices, and results are consumed.
