@@ -433,7 +433,17 @@ not register new US4/US6/US8 element labels.
   six-DOF nodal ordering; the existing outer assembly maps these through
   `nactdof` and handles the standard SPC/MPC assembly cases. This is a plausible
   reuse boundary, but rotational DOF activation and all tie/MPC cases must be
-  verified for native shell labels rather than assumed from US3.
+  verified for native shell labels rather than assumed from US3. More
+  importantly, `src/mastruct.c` currently activates mechanical DOFs for 3-D
+  continuum labels and recognized `U` labels; an unexpanded native `S4/S6/S8`
+  label falls through its element-type dispatch. The `U` route obtains node
+  and DOF counts from fields encoded in the user label, which native shell
+  labels do not provide. Therefore direct-shell support also needs a native
+  formulation-aware branch in `mastruct.c` (or an equivalent native topology
+  service) to activate the correct nodal DOFs and build the matrix sparsity
+  structure from the shell node count. A `mafilldmss` branch by itself is not
+  sufficient. This must use native formulation metadata, not encode the
+  formulation in a user-element label.
 - `src/dloads.f` has explicit US3 tests in distributed-load handling.
 - `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; new
   formulations need topology-appropriate integration-point storage and recovery.
