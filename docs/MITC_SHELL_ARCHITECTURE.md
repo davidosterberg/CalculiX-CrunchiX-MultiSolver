@@ -1,0 +1,179 @@
+# MITC Native Shell Architecture
+
+## Purpose and status
+
+This note records the proposed architecture for a family of native CalculiX
+shell elements based on the Mixed Interpolation of Tensorial Components
+(MITC) approach. The intended family is:
+
+| Target | Topology | Initial formulation target |
+| --- | --- | --- |
+| US4 | 4-node quadrilateral | MITC4+ |
+| US6 | 6-node triangle | MITC6 |
+| US8 | 8-node serendipity quadrilateral | MITC8 |
+
+The exact published variants, interpolation rules, and conventions must be
+identified and documented before their implementation is treated as settled.
+In particular, “MITC4+” must name a specific formulation, not just a generic
+enhancement of MITC4. This document proposes software boundaries; it is not a
+derivation or a claim that the three elements share identical kinematics.
+
+The target shell interface is six degrees of freedom per node, with the
+drilling-rotation treatment made explicit for each formulation. US3 remains a
+separate existing element and is not to be silently converted into the MITC
+family.
+
+## Design principles
+
+1. **Share stable mechanics and solver-facing services.** Common geometry,
+   coordinate transforms, section/material integration, assembly conventions,
+   mass handling, and result recovery should have one implementation where
+   their mathematics and data contracts genuinely match.
+2. **Keep assumed-strain kernels formulation-specific.** MITC4+, MITC6, and
+   MITC8 have different interpolation spaces, tying points, and potentially
+   different stabilization. Each must have an explicit kernel rather than
+   being forced through one opaque generic strain routine.
+3. **Separate element mathematics from CalculiX integration.** A thin adapter
+   should translate CalculiX's existing element-call context into the common
+   shell contract and return forces, matrices, and state. Element dispatch,
+   DOF activation, loads, output, and procedure support remain explicit
+   integration responsibilities.
+4. **Build and verify in stages.** Establish the small-displacement linear
+   formulation and tests before adding finite-rotation mechanics. A linear
+   MITC tangent is not automatically a consistent geometrically nonlinear
+   tangent.
+5. **Do not copy reference implementations.** Published formulations and
+   external code may inform equations and test design, but source reuse
+   requires a separate license and compatibility review.
+
+## Proposed software layers
+
+### 1. CalculiX element adapters
+
+Adapters will retain the solver-facing signatures and integrate with the
+existing user-element dispatch. They are responsible for mapping element
+labels, connectivity, material/section data, solution state, loads, and
+analysis options to the shell API. They must reject unsupported combinations
+clearly rather than silently falling back to another formulation.
+
+The current dispatch in `src/e_c3d_u.f` and the existing US3/US45 routines are
+useful integration references, not proof that all solver consumers already
+support a new topology. Equation numbering, active DOFs, assembly, MPCs/ties,
+loads, mass/dynamics, buckling, contact, and result recovery require a separate
+coverage audit.
+
+### 2. Shared shell support
+
+Candidate shared services include:
+
+- reference and current element frames, local/global transformations, and
+  geometry/Jacobian checks;
+- common nodal translation/rotation conventions and section kinematic helpers;
+- section-point and through-thickness quadrature management;
+- material response and state-variable handling through CalculiX-supported
+  interfaces;
+- assembly of internal force, tangent, and mass from element contributions;
+- common pressure/load transformations where the formulation permits them;
+- common result/state packing and error/status reporting.
+
+Sharing is conditional: geometry interpolation, rotations, or section response
+must not be unified where the selected formulation requires a different
+mathematical treatment.
+
+### 3. Formulation-specific kernels
+
+Each target provides its own explicitly named routines for:
+
+- shape functions and derivatives for its topology;
+- quadrature and interpolation of geometry and primary fields;
+- membrane, bending, and transverse-shear strain operators;
+- assumed tensorial strain construction and tying-point interpolation;
+- drilling treatment and any stabilization or enhanced membrane modes;
+- formulation-specific checks and state/result recovery.
+
+Candidate routine families are `mitc4p_*`, `mitc6_*`, and `mitc8_*`. Names and
+interfaces are provisional. A dispatch by formulation is acceptable; hidden
+global state and shared mutable scratch storage are not.
+
+## Draft evaluation contract
+
+The API should express one element evaluation with normalized inputs and
+outputs, independent of the legacy size and argument ordering of the
+CalculiX-facing wrapper. Conceptually it needs:
+
+**Inputs:** formulation identifier; reference geometry and nodal ordering;
+current nodal translations/rotations and any required previous state; section
+and material data; integration/analysis options; and state variables.
+
+**Outputs:** element internal force/residual; tangent matrix; mass matrix when
+requested; updated integration-point state; recoverable output quantities; and
+an explicit status/error code.
+
+An initial external-subroutine API could be named `mitc_shell_eval`, with
+explicit helper contracts for geometry, formulation kinematics/assumed strains,
+section response, and recovery. The final argument list should be chosen only
+after tracing the CalculiX material and state interfaces and deciding the
+linear/nonlinear state contract. Keep the implementation compatible with the
+repository's established Fortran build conventions unless the build is
+deliberately changed.
+
+## Development sequence
+
+### Phase 0 — formulation and integration contract
+
+- Pin down the exact MITC4+ variant and primary references for MITC4+, MITC6,
+  and MITC8.
+- Record node order, DOFs, geometry order, tying points, interpolation rules,
+  quadrature, drilling treatment, and expected material/section scope.
+- Audit where element labels, DOFs, loads, matrices, and results are consumed.
+- Finalize a small API contract and an element capability matrix before adding
+  formulation code.
+
+### Phase 1 — shared API and MITC4+ vertical slice
+
+- Implement only the shared helpers justified by the first target.
+- Add one MITC4+ linear-elastic adapter and its formulation kernel as a
+  vertical slice through dispatch, assembly, and output.
+- Keep the legacy US45 route separate until a deliberate compatibility or
+  replacement decision is made.
+
+### Phase 2 — MITC6 and MITC8
+
+- Add each topology through its own kernel and adapter while reusing only
+  validated shared services.
+- Confirm mesh/node ordering, result recovery, integration-point storage, and
+  supported analysis procedures for each element independently.
+
+### Phase 3 — nonlinear mechanics
+
+- Define the finite-rotation update, objective strain measures, internal-force
+  map, and consistent tangent for each formulation before enabling nonlinear
+  use.
+- Validate rigid-body objectivity and tangent consistency separately for each
+  element. Do not infer nonlinear support from linear tests.
+
+## Initial verification gates
+
+Each element should have independent tests for:
+
+- rigid-body modes and zero-energy behaviour;
+- constant membrane-strain patch and force balance;
+- pure bending and section-result recovery;
+- transverse-shear response and thin/thick thickness sensitivity;
+- aspect-ratio and element-distortion sensitivity;
+- mesh convergence against analytical or published quantities;
+- finite-difference tangent checks against the implemented internal-force map.
+
+Later nonlinear acceptance adds finite rigid rotations without spurious stress,
+large-deflection benchmarks, follower loads, buckling where supported, and
+convergence checks. Comparisons must account for topology and discretization;
+coarse-mesh output from different formulations is not expected to match
+component-by-component.
+
+## References and relationship to the broader roadmap
+
+The broader native-shell goals and integration risks are documented in
+`docs/HYBRID_SHELLS_PROPOSAL.md`. Its review of MYSTRAN and Code_Aster provides
+formulation and test-design leads, not a source-code reuse authorization. The
+MITC family should be selected from documented formulations and verified with
+CalculiX-specific tests.
