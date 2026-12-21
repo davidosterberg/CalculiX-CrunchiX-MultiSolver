@@ -21,6 +21,9 @@ The runner executes each deck in a temporary working directory and checks
 printed displacements, analytical patch reactions, and near-zero reactions for
 the rigid-motion probes. Gravity and centrifugal probes verify that the
 consistent body loads produce nonzero displacement in the expected direction.
+Perturbation-frequency probes check centrifugal preload assembly and verify
+that a tensile static preload raises the US3 eigenfrequency through the
+initial-stress geometric stiffness.
 
 ## Single-element stiffness modes
 

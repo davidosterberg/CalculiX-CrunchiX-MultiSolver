@@ -315,12 +315,6 @@
 !
 !     displacements for 2nd order static and modal theory
 !
-      if((iperturb(1).eq.1).and.(stiffness.eq.1).and.
-     &     (buckling.eq.0)) then
-        write(*,*) '*ERROR in e_c3d_US3: no second order'
-        write(*,*) '       calculation for this type of element'
-        call exit(201)
-      endif
 !
       if(buckling.eq.1) then
         s(:,:)=0.d0
@@ -456,18 +450,38 @@
       call us3_M(x,h,rho,Mshell)
 !
       Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
-      if(iperturb(2).eq.1) then
-c       Add the initial-stress contribution to the NLGEOM tangent.
-c       us3_Kg returns the negative geometric stiffness used by the
-c       linear buckling eigenproblem; subtracting it here adds the
-c       internal-force geometric tangent. Use sti, the persistent
-c       stress field; stx is already freed by nonlingeo before the
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+c       Add the initial-stress contribution to perturbation and
+c       NLGEOM tangents. us3_Kg returns the negative geometric
+c       stiffness used by the linear buckling eigenproblem.
+c       Subtracting it adds the internal-force geometric tangent.
+c       Use sti, the persistent stress field; stx is freed before
 c       tangent assembly.
         call us3_Kg(x,sti(1,1,nelem),h,Kgeo)
         Kgeo=matmul(matmul(transpose(tmg),Kgeo),tmg)
         Kshell=Kshell-Kgeo
       endif
       Mshell=matmul(matmul(transpose(tmg),Mshell),tmg)
+!
+!     centrifugal-load stiffness, matching the continuum-element
+!     tangent: rho*N_i*N_j*omega**2*(axis*axis^T-I).
+!
+      if((stiffness.eq.1).and.(mass.eq.1).and.(omx.gt.0.d0)) then
+        do i=1,3
+          do j=1,3
+            do k=1,3
+              do kk=1,3
+                i1=(i-1)*6+k
+                id=(j-1)*6+kk
+                const=p2(k)*p2(kk)
+                if(k.eq.kk) const=const-1.d0
+                Kshell(i1,id)=Kshell(i1,id)+
+     &               omx*Mshell(i1,id)*const
+              enddo
+            enddo
+          enddo
+        enddo
+      endif
 !
       do i=1,18
         do j=1,18

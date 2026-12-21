@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import subprocess
 import tempfile
@@ -34,6 +35,23 @@ def read_node_values(dat_file: Path, node: int, count: int) -> tuple[float, ...]
     if not match:
         raise RuntimeError(f"node {node} result record not found in {dat_file}")
     return tuple(float(match.group(i)) for i in range(1, count + 1))
+
+
+def read_first_frequency(dat_file: Path) -> float:
+    text = dat_file.read_text(errors="replace")
+    heading = text.find("E I G E N V A L U E   O U T P U T")
+    if heading < 0:
+        raise RuntimeError(f"frequency table not found in {dat_file}")
+    match = re.search(
+        r"^\s*1\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)",
+        text[heading:], re.M
+    )
+    if not match:
+        raise RuntimeError(f"first frequency not found in {dat_file}")
+    frequency = float(match.group(3))
+    if not math.isfinite(frequency) or frequency <= 0.0:
+        raise RuntimeError(f"invalid first frequency {frequency} in {dat_file}")
+    return frequency
 
 
 def set_penalty(deck: Path, penalty: float) -> None:
@@ -150,6 +168,64 @@ def main() -> int:
                     print(f"PASS {case}: node {node} U{component}={displacement:.9g}")
             except RuntimeError as error:
                 failures.append(f"{case}: {error}")
+
+        frequencies = {}
+        frequency_cases = (
+            "us3_centrifugal_perturbation",
+            "us3_stress_stiffened_perturbation",
+        )
+        for case in frequency_cases:
+            deck = work / f"{case}.inp"
+            deck.write_bytes((HERE / f"{case}.inp").read_bytes())
+            result = subprocess.run(
+                [str(executable), case], cwd=work,
+                capture_output=True, text=True, check=False
+            )
+            if result.returncode != 0:
+                failures.append(
+                    f"{case}: CalculiX exited {result.returncode}\n{result.stdout}\n{result.stderr}"
+                )
+                continue
+            dat_file = work / f"{case}.dat"
+            if not dat_file.is_file():
+                failures.append(f"{case}: CalculiX did not produce {dat_file.name}")
+                continue
+            try:
+                frequencies[case] = read_first_frequency(dat_file)
+                print(f"PASS {case}: first frequency={frequencies[case]:.9g}")
+            except RuntimeError as error:
+                failures.append(f"{case}: {error}")
+
+        if "us3_stress_stiffened_perturbation" in frequencies:
+            base_case = "us3_stress_stiffened_perturbation_base"
+            deck = work / f"{base_case}.inp"
+            base_text = (HERE / "us3_stress_stiffened_perturbation.inp").read_text()
+            deck.write_text(base_text.replace("2, 1, 1000.", "2, 1, 0."))
+            result = subprocess.run(
+                [str(executable), base_case], cwd=work,
+                capture_output=True, text=True, check=False
+            )
+            if result.returncode != 0:
+                failures.append(
+                    f"{base_case}: CalculiX exited {result.returncode}\n"
+                    f"{result.stdout}\n{result.stderr}"
+                )
+            else:
+                try:
+                    base_frequency = read_first_frequency(work / f"{base_case}.dat")
+                    loaded_frequency = frequencies["us3_stress_stiffened_perturbation"]
+                    if loaded_frequency <= base_frequency * 1.001:
+                        failures.append(
+                            f"stress stiffening: loaded frequency {loaded_frequency:.9g} "
+                            f"did not exceed unloaded frequency {base_frequency:.9g}"
+                        )
+                    else:
+                        print(
+                            "PASS US3 tensile stress stiffening: "
+                            f"{base_frequency:.9g} -> {loaded_frequency:.9g} Hz"
+                        )
+                except RuntimeError as error:
+                    failures.append(f"{base_case}: {error}")
 
     if failures:
         for failure in failures:
