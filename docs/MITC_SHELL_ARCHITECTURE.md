@@ -336,9 +336,19 @@ classify individual elements for expansion based on contact participation or
 other explicitly audited solver-side conditions. Such decisions must be made
 before the legacy connectivity rewrite, and the hybrid policy must preserve
 correct shell/solid coupling, constraints, loads, and recovery. No expansion
-heuristic is specified or approved by the present Phase 0 audit.
+heuristic beyond the TIE trigger below is specified or approved by the present
+Phase 0 audit.
 Future formulations should join the same explicit-formulation direct-shell
 dispatch contract instead of acquiring one-off expansion exceptions.
+
+TIE is deliberately outside the initial pure-shell capability scope. Current
+CalculiX TIE requires 3-D element faces, so a shell element selected for a
+direct pure-shell formulation must not participate in a TIE; reject that
+combination explicitly. In the later hybrid stage, membership in either side
+of a TIE surface is an expansion trigger for shell elements in that surface.
+Those elements are expanded before existing 3-D TIE face extraction runs,
+while unrelated elements may remain on the direct-shell route. Both slave and
+master shell-side participation must be included in the classification.
 
 Keep through-thickness integration independently configurable for section and
 material response. Provide a higher-order in-plane rule as a verification
@@ -453,8 +463,30 @@ not register new US4/US6/US8 element labels.
   activates DOFs 4–6. Tie constraints are also represented through MPC
   machinery, but tied-surface node/face extraction and any dependencies on
   expanded shell surfaces remain a separate audit item; the generic MPC
-  assembly path alone does not establish tie support.
-- `src/dloads.f` has explicit US3 tests in distributed-load handling.
+  assembly path alone does not establish tie support. A source check of
+  `src/gentiedmpc.f` confirms its face extraction dispatches on 3-D continuum
+  labels and uses continuum face maps (`ifaceq`, `ifacew1`, `ifacew2`, etc.);
+  it does not recognize unexpanded S4/S6/S8 labels. Thus ties involving a
+  direct shell are outside the initial pure-shell capability scope; reject
+  them explicitly rather than silently accepting a path that lacks shell-aware
+  face extraction. Tie support is not a gate for the first direct-shell
+  implementation. Preserving the existing expanded path for elements resolved
+  to `EXPANDED` supports the existing 3-D TIE route; direct formulations are
+  rejected when their shell elements participate in TIE. In the later hybrid
+  phase, TIE-surface membership is the agreed expansion trigger for those
+  shell elements, on either the slave or master side; this avoids requiring
+  shell-aware face extraction in the initial pure-shell kernel.
+- `src/dloads.f` has explicit US3 tests in distributed-load handling. Its
+  shell branch recognizes native `S*` labels and US3, maps pressure loads to
+  `P1` (and related labels), and maps `EDNOR1`–`EDNOR4` edge-normal loads to
+  `P3`–`P6`, dividing the edge-load magnitude by the element section thickness
+  before storing it. `e_c3d_us3.f` directly consumes `P1/P2` pressure entries;
+  it does not visibly consume `P3`–`P6`, so US3 alone is not evidence that the
+  EDNOR route works for a direct shell kernel. For native formulations, trace
+  both parsing and consumption end to end, then implement the correct
+  midsurface pressure/edge integration or reject unsupported load labels.
+  Preserve the existing expanded-element load path for elements resolved to
+  `EXPANDED`.
 - `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; new
   formulations need topology-appropriate integration-point storage and recovery.
 - `src/mafillsmcs.f` explicitly excludes US3/US45 from cyclic-symmetry matrix
