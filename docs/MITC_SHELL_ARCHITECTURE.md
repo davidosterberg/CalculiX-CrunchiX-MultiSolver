@@ -546,7 +546,17 @@ not register new US4/US6/US8 element labels.
   both parsing and consumption end to end, then implement the correct
   midsurface pressure/edge integration or reject unsupported load labels.
   Preserve the existing expanded-element load path for elements resolved to
-  `EXPANDED`.
+  `EXPANDED`. US3 now integrates translational body acceleration with its
+  consistent shell mass matrix; centrifugal acceleration is interpolated from
+  the nodal positions, which is exact for the linear US3 triangle. US3 also
+  includes the centrifugal-load stiffness in the tangent and assembles the
+  Coriolis matrix separately for rotating steady-state and complex-frequency
+  analyses. Focused gravity, centrifugal, perturbation, and analytical
+  whirl-splitting regressions cover these paths. This does not establish
+  edge-normal load coverage: although `dloads.f` maps `EDNOR1`–`EDNOR4` to
+  `P3`–`P6`, `e_c3d_us3.f` does not visibly consume those entries. Continue to
+  trace those routes end to end and implement the appropriate midsurface
+  integration or reject unsupported labels for native formulations.
 - `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; new
   formulations need topology-appropriate integration-point storage and recovery.
 - The main mechanical result path in `src/resultsmech.f` dispatches labels
