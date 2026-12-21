@@ -444,6 +444,16 @@ not register new US4/US6/US8 element labels.
   structure from the shell node count. A `mafilldmss` branch by itself is not
   sufficient. This must use native formulation metadata, not encode the
   formulation in a user-element label.
+- The ordinary `*BOUNDARY` input path in `src/boundarys.f` stores node/DOF
+  constraints without shell-element-specific dispatch. `mastruct.c` then
+  marks constrained DOFs in `nactdof`, and `mafilldmss.f` maps element
+  operators through that same table, including its SPC/MPC assembly logic.
+  This suggests boundary-condition syntax need not change for direct shells,
+  but rotational constraints can only work after the native shell branch
+  activates DOFs 4–6. Tie constraints are also represented through MPC
+  machinery, but tied-surface node/face extraction and any dependencies on
+  expanded shell surfaces remain a separate audit item; the generic MPC
+  assembly path alone does not establish tie support.
 - `src/dloads.f` has explicit US3 tests in distributed-load handling.
 - `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; new
   formulations need topology-appropriate integration-point storage and recovery.
