@@ -60,7 +60,7 @@
      &     islavact(*),islavnode(*),nslavnode(*),ntie,islavsurf(2,*),
      &     ielprop(*),ne0,index,nmpc,ipompc(*),nodempc(3,*),nactdoh,
      &     iextrapolate,itiefac(2,*),ipobody(2,*),ibody(3,*),nbody,
-     &     iforce
+     &     iforce,j,k,l
 !     
       real*8 co(3,*),v(0:mi(2),*),stx(6,mi(1),*),stn(6,*),cdn(6,*),
      &     qfx(3,mi(1),*),qfn(3,*),orab(7,*),fn(0:mi(2),*),
@@ -305,6 +305,24 @@ c     &       ne,cflag,co,vold,iforce,mi,ielprop,prop)
         call extrapolate(eei,een,ipkon,inum,kon,lakon,nfield,nk,
      &       ne,mi(1),ndim,orab,ielorien,co,iorienloc,cflag,
      &       vold,iforce,ielmat,thicke,ielprop,prop)
+!     Native MITC4+ total-strain values are recovered with the shell
+!     kinematics into eme. Add those contributions to the nodal total
+!     strain average here; eei is not populated by the 3D material path.
+        do i=1,ne
+          if((ipkon(i).ge.0).and.(lakon(i)(1:2).eq.'S4')) then
+            do j=1,4
+              node=kon(ipkon(i)+j)
+              if(inum(node).gt.0) then
+                do k=1,6
+                  do l=1,8
+                    een(k,node)=een(k,node)+
+     &                   eme(k,l,i)/(8.d0*inum(node))
+                  enddo
+                enddo
+              endif
+            enddo
+          endif
+        enddo
         iextrapolate=1
       endif
 !     

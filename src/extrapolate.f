@@ -415,6 +415,20 @@
      &         ne,mi,ndim,orab,ielorien,co,iorienloc,cflag,
      &         vold,iforce,ielmat,thicke,ielprop,prop,i)
           cycle
+        elseif(lakonl(1:2).eq.'S4') then
+!     Native MITC4+ stores four midsurface nodes and eight surface
+!     integration-point values (four Gauss points on each face). Average
+!     these to the four shell nodes for standard nodal FRD output.
+          nope=4
+          do j=1,nope
+            do k=1,nfield
+              field(k,j)=0.d0
+              do l=1,8
+                field(k,j)=field(k,j)+yi(k,l,i)/8.d0
+              enddo
+            enddo
+          enddo
+          goto 1020
         else
           cycle
         endif
@@ -1020,6 +1034,7 @@ c     Bernhardi end
         endif
 !     
 !     transferring the field values into yn
+ 1020   continue
 !     
         if(lakonl(7:8).ne.'LC') then
           do j=1,nope

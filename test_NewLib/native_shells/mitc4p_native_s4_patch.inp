@@ -1,5 +1,5 @@
 *HEADING
-Native MITC4+ S4 membrane patch: direct assembly and FRD topology probe
+Native MITC4+ S4 analytical membrane patch: extension and shear
 *NODE,NSET=ALLNODES
 1, 0., 0., 0.
 2, 1., 0., 0.
@@ -17,12 +17,38 @@ Native MITC4+ S4 membrane patch: direct assembly and FRD topology probe
 1., 1., 1.e-6, 1.
 *BOUNDARY
 1, 1, 6, 0.
-2, 1, 1, 1.e-3
 2, 2, 6, 0.
 3, 2, 6, 0.
-4, 2, 6, 0.
+4, 1, 6, 0.
+*CLOAD
+2, 1, 50.
+3, 1, 50.
 *NODE PRINT,NSET=ALLNODES
-RF
-*EL FILE
-S
+U,RF
+*NODE FILE,OUTPUT=2D
+U,RF
+*EL FILE,OUTPUT=2D
+S,E
+*END STEP
+*STEP
+*STATIC
+1., 1., 1.e-6, 1.
+*BOUNDARY,OP=NEW
+1, 1, 2, 0.
+1, 3, 5, 0.
+2, 1, 1, 0.
+2, 3, 5, 0.
+3, 1, 1, 0.
+3, 3, 5, 0.
+4, 1, 2, 0.
+4, 3, 5, 0.
+*CLOAD,OP=NEW
+2, 2, 50.
+3, 2, 50.
+*NODE PRINT,NSET=ALLNODES
+U,RF
+*NODE FILE,OUTPUT=2D
+U,RF
+*EL FILE,OUTPUT=2D
+S,E
 *END STEP

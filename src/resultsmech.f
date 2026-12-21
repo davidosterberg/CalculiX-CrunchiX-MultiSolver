@@ -49,7 +49,8 @@
      &     calcul_cauchy,calcul_qa,nopered,mortar,jfaces,igauss,
      &     istrainfree,nlgeom_undo,list,ilist(*),m,j1,mscalmethod,
      &     irowt(*),jqt(*),jqte(21),irowte(96),icmdcpy,length,id,
-     &     islavquadel(*),node1,node2,j2,ii,mortartrafoflag
+     &     islavquadel(*),node1,node2,j2,ii,mortartrafoflag,
+     &     neldummy(2,1),masszero,nloadzero,nbodyzero,kkd
 !     
       real*8 co(3,*),v(0:mi(2),*),shp(4,20),stiini(6,mi(1),*),
      &     stx(6,mi(1),*),xl(3,20),vl(0:mi(2),20),stre(6),prop(*),
@@ -72,7 +73,10 @@
      &     thicke(mi(3),*),emeini(6,mi(1),*),clearini(3,9,*),
      &     pslavsurf(3,*),pmastsurf(6,*),smscale(*),sum1,sum2,
      &     scal,enerscal,elineng(6),t0g(2,*),t1g(2,*),aut(*),
-     &     aute(96),shptil(4,20),xthi(3,3),vthj
+     &     aute(96),shptil(4,20),xthi(3,3),vthj,
+     &     smitc(60,60),smmitc(60,60),ffmitc(60),omzero,bodyzero(3),
+     &     dlocal(24),flocal(24),xgmitc(4,3),qmitc(3,3),
+     &     stmitc(6,8),epmitc(6,8),hmitc,emitc,numitc,gmitc
 !     
       include "gauss.f"
 !
@@ -122,6 +126,67 @@
      &         ncmat_,nstate_,stiini,vini,ener,eei,enerini,istep,iinc,
      &         reltime,calcul_fn,calcul_qa,calcul_cauchy,nener,
      &         ikin,nal,ne0,thicke,emeini,i,ielprop,prop,t0g,t1g)
+          cycle
+        endif
+!     Native MITC4+ is stored as an ordinary S4 but has six global
+!     degrees of freedom. Recover its internal nodal force from the same
+!     element tangent used by assembly so RF can be formed consistently.
+        if(lakonl(1:2).eq.'S4') then
+          indexe=ipkon(i)
+          imat=ielmat(1,i)
+          emitc=elcon(1,1,imat)
+          numitc=elcon(2,1,imat)
+          hmitc=0.d0
+          do j=1,4
+            node1=kon(indexe+j)
+            hmitc=hmitc+0.25d0*thicke(1,indexe+j)
+            do k=1,3
+              xgmitc(j,k)=co(k,node1)
+            enddo
+          enddo
+          if((emitc.le.0.d0).or.(numitc.le.-1.d0).or.
+     &       (numitc.ge.0.5d0).or.(hmitc.le.0.d0)) then
+            write(*,*) '*ERROR in resultsmech: invalid native S4'
+            write(*,*) '       material or thickness data'
+            call exit(201)
+          endif
+          gmitc=emitc/(2.d0*(1.d0+numitc))
+          qmitc=0.d0
+          qmitc(1,1)=emitc/(1.d0-numitc*numitc)
+          qmitc(1,2)=numitc*qmitc(1,1)
+          qmitc(2,1)=qmitc(1,2)
+          qmitc(2,2)=qmitc(1,1)
+          qmitc(3,3)=gmitc
+          dlocal=0.d0
+          do j=1,4
+            do k=1,6
+              dlocal(6*(j-1)+k)=v(k,kon(indexe+j))
+            enddo
+          enddo
+          call mitc4p_recover(xgmitc,qmitc,dlocal,hmitc,stmitc,
+     &         epmitc)
+          stx(1:6,1:8,i)=stmitc
+          eme(1:6,1:8,i)=epmitc
+          if(calcul_fn.eq.1) then
+            masszero=0
+            nloadzero=0
+            nbodyzero=0
+            omzero=0.d0
+            bodyzero=0.d0
+            call e_c3d_mitc4p(co,kon,ipkon(i),i,smitc,smmitc,ffmitc,
+     &           elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
+     &           ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
+     &           plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
+     &           dtime,matname,thicke,masszero,nmethod,nloadzero,
+     &           neldummy,nbodyzero,omzero,bodyzero)
+            flocal=matmul(smitc(1:24,1:24),dlocal)
+            do j=1,4
+              do k=1,6
+                fn(k,kon(ipkon(i)+j))=fn(k,kon(ipkon(i)+j))+
+     &               flocal(6*(j-1)+k)
+              enddo
+            enddo
+          endif
           cycle
         endif
 !     
