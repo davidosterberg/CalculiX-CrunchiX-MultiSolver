@@ -168,6 +168,13 @@ deliberately changed.
   name for the Bathe–Dvorkin MITC8; its condensation and assumed-strain
   operations must be verified from its own source before treating it as
   equivalent.
+- **MITC6 integration practice:** Bathe and Lee, “Measuring the convergence
+  behavior of shell analysis schemes,” *Computers & Structures* 89 (2011),
+  285–301, [doi:10.1016/j.compstruc.2010.09.007](https://doi.org/10.1016/j.compstruc.2010.09.007).
+  The paper identifies 7-point integration as the usual rule for six-node
+  triangular shell elements in its discussion of shell-surface integration.
+  This supports the project default but does not, by itself, prove that every
+  published MITC6 variant uses the identical rule.
 
 These are formulation leads, not a final element specification. The Phase 0
 deliverable should record the selected source for each element, its exact
@@ -217,11 +224,11 @@ remain references only; source reuse requires a separate license review.
   rotation without silently adding a formulation-changing stiffness.
 
 The paper-coordinate tying tables and initial analysis-regime decision are
-recorded below. Remaining formulation checks are the MITC6 quadrature and
-symbol-level source cross-check against Lee–Bathe (2004), final
-symbol/node-order cross-checks for all three elements, and the solver-side
-drilling and integration contracts; these remain prerequisites to coding the
-affected kernels.
+recorded below. Remaining formulation checks include a symbol-level MITC6
+source cross-check against Lee–Bathe (2004), final symbol/node-order
+cross-checks for all three elements, and the solver-side drilling and
+integration contracts; these remain prerequisites to coding the affected
+kernels.
 
 ### Tying-point and quadrature tables (paper-coordinate convention)
 
@@ -233,18 +240,21 @@ connectivity to each paper's local node order and test orientation invariance.
 | --- | --- | --- |
 | MITC4+ membrane, 2016 | Four triangular-domain covariant membrane strains transported to the parent basis. Tie at A `(0,+1)`, B `(0,-1)`, C `(+1,0)`, D `(-1,0)`. For each in-plane component, interpolate `a + b*r + c*s`, with `a=(A+B+C+D)/4`, `b=(-D+C)/2`, `c=(-B+A)/2`; the `r*s` coefficient is zero. | `2 x 2` Gauss on the parent surface, with two Gauss points through thickness in the paper's `2 x 2 x 2` rule. |
 | MITC4+ transverse shear | Classical MITC4 edge ties: `gamma_rz` at `(0,+1)` and `(0,-1)`, linear in `s`; `gamma_sz` at `(+1,0)` and `(-1,0)`, linear in `r`. | Same rule as above. |
-| Improved MITC6 in-layer | Let `p1=1/2-1/(2*sqrt(3))`, `p2=1/2+1/(2*sqrt(3))`. `e_rr` ties on `s=0` at `r=p1,p2`; `e_ss` ties on `r=0` at `s=p1,p2`; `e_qq=1/2(e_rr+e_ss)-e_rs` uses the common point `(1/3,1/3)`. Interpolation spaces are `e_rr=a+b*r+c*s`, `e_ss=a+b*r+c*s`, and `e_qq=a+b*r+c*(1-r-s)`. Evaluate tied covariant components in the element-constant centroid basis `(g_r,g_s,g_t)(1/3,1/3,t)` as specified by Eqs. (12)-(13), not the varying basis. | The 2009 article specifies its inherited MITC6 interpolation but does not state a quadrature rule in the formulation section; confirm the original 2004 implementation's quadrature before fixing this table. |
+| Improved MITC6 in-layer | Let `p1=1/2-1/(2*sqrt(3))`, `p2=1/2+1/(2*sqrt(3))`. `e_rr` ties on `s=0` at `r=p1,p2`; `e_ss` ties on `r=0` at `s=p1,p2`; `e_qq=1/2(e_rr+e_ss)-e_rs` uses the common point `(1/3,1/3)`. Interpolation spaces are `e_rr=a+b*r+c*s`, `e_ss=a+b*r+c*s`, and `e_qq=a+b*r+c*(1-r-s)`. Evaluate tied covariant components in the element-constant centroid basis `(g_r,g_s,g_t)(1/3,1/3,t)` as specified by Eqs. (12)-(13), not the varying basis. | **Project choice:** 7-point triangle rule for the default in-plane integration. This is not attributed to the 2004 or 2009 paper. Provide a higher-order option for verification. |
 | Improved MITC6 transverse shear | `e_rt`: two edge ties on `s=0` at `r=p1,p2` plus the common tying point `(1/3,1/3)`; `e_st`: two edge ties on `r=0` at `s=p1,p2` plus the same common point. Spaces are `e_rt=a+b*r+c*s+s*(d*r+e*s)` and `e_st=a+b*r+c*s-r*(d*r+e*s)`. | As above; do not infer from the paper's benchmark mesh. |
 | MITC8 in-layer | For `a=1/sqrt(3)`, use the eight serendipity interpolation locations scaled by `a`: corners `(±a,±a)` and midsides `(0,±a),(±a,0)`. The three in-layer tensor components are independently interpolated with the eight-node serendipity functions evaluated at `(r/a,s/a)` and tied to displacement-derived covariant strains at those locations. | `3 x 3` Gauss on the mid-surface. The cited article reports a two-point thickness integration in its examples; section/material integration remains a separate contract. |
 | MITC8 transverse shear `e_rt` | Edge ties at `(±a,+1)` and `(±a,-1)`; an interior center tie at `(0,0)` supplies the mean correction from the pair `RA/RB=(+a,0),(-a,0)`. The explicit interpolation functions are Eqs. (19)-(20) of Bathe–Dvorkin (1986). | Same rule as above. |
 | MITC8 transverse shear `e_st` | Edge ties at `(+1,±a)` and `(-1,±a)`; an interior center tie at `(0,0)` supplies the mean correction from `SA/SB=(0,+a),(0,-a)`. The explicit interpolation functions are Eqs. (21)-(22) of Bathe–Dvorkin (1986). | Same rule as above. |
 
 The MITC6 figure/table coordinates need one final symbol-level check against
-Lee–Bathe (2004), which is the source for the inherited interpolation. A text
-search of the locally downloaded 2004 PDF did not establish its quadrature
-rule; do not infer a rule from benchmark integration-point output or the 2009
-paper's meshes. The 2009 improvement changes the evaluation basis, not those
-interpolation definitions. For MITC8, the source explicitly uses five natural
+Lee–Bathe (2004), which is the source for the inherited interpolation. The
+formulation text reviewed in the 2004 and 2009 articles does not state the
+in-plane rule, but Lee, Bathe, and coauthors' later convergence study lists
+7-point integration as the usual rule for six-node triangular shell elements.
+Thus the project's 7-point default agrees with published practice, although
+the later summary is not a direct attribution of a precise quadrature rule to
+every MITC6 variant. The 2009 improvement changes the evaluation basis, not the
+inherited interpolation definitions. For MITC8, the source explicitly uses five natural
 DOFs and warns that a sixth drilling DOF requires either a solver-supported
 five-DOF treatment or an artificial rotational spring. No drilling stiffness
 is approved by this audit.
@@ -262,6 +272,33 @@ possible, but does not demonstrate it. Nonlinear support remains out of scope
 until each element has a solver-consistent rotation/state contract, a
 consistent tangent, and separate nonlinear verification. The six-DOF/drilling
 mapping is an additional open gate, especially for MITC8.
+
+### MITC6 project quadrature decision
+
+Use the symmetric 7-point triangle rule as the default in-plane rule for
+S6/MITC6. This is an explicit project choice supported by later published
+practice: Lee, Bathe, et al. list 7-point integration as the usual rule for
+six-node triangular shell elements. The reviewed 2004 and 2009 formulation
+texts do not directly tie a precise rule to every MITC6 variant, so retain that
+provenance distinction. The motivation is to obtain a locking-resistant
+element through the assumed-strain formulation rather than relying on reduced
+in-plane integration.
+
+A six-point degree-4 triangle rule may be exact for the idealized flat,
+affine-geometry, constant-property polynomial stiffness integrand, whose
+assumed membrane, bending, shear, and drilling operators have at most
+quadratic variation. Treat that as a conditional polynomial-exactness result,
+not evidence that six points are sufficient for curved/distorted geometry or
+all section/material terms. Keep the 7-point default and compare against a
+higher-order verification rule on non-ideal geometries.
+
+Keep through-thickness integration independently configurable for section and
+material response. Provide a higher-order in-plane rule as a verification
+option and compare it with the 7-point default on flat, distorted, and curved
+elements. Internal-force and tangent assembly must use consistent in-plane and
+through-thickness quadrature so the tangent corresponds to the discretized
+force. The initial linear-elastic implementation should also verify that its
+stiffness and linear force operator agree.
 
 ### Initial CalculiX integration map (source-traced)
 
@@ -354,12 +391,18 @@ behind adapters and validated at each solver boundary.
 Each element should have independent tests for:
 
 - rigid-body modes and zero-energy behaviour;
+- the expected element rigid-body nullspace and absence of additional
+  near-zero-energy modes, including distorted and curved S6/MITC6 geometries;
 - constant membrane-strain patch and force balance;
 - pure bending and section-result recovery;
 - transverse-shear response and thin/thick thickness sensitivity;
 - aspect-ratio and element-distortion sensitivity;
 - mesh convergence against analytical or published quantities;
 - finite-difference tangent checks against the implemented internal-force map.
+
+For MITC6, repeat appropriate stiffness/response checks with the higher-order
+in-plane verification rule to assess quadrature sensitivity; this comparison
+does not redefine the 7-point project default.
 
 Later nonlinear acceptance adds finite rigid rotations without spurious stress,
 large-deflection benchmarks, follower loads, buckling where supported, and
