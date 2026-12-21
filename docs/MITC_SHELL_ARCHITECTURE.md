@@ -235,8 +235,10 @@ remain references only; source reuse requires a separate license review.
   not an assertion that it is universally optimal. A local-frame prototype is
   present in `mitc4p_sub.f`; the kernel wrapper derives the coefficient from
   its supplied membrane tangent, but it is not an enabled element formulation.
-  Solver-level section tangent extraction and local/global transformation
-  remain open. Before integration, verify six rigid-body modes,
+  A local/global stiffness transformation prototype is also present; its
+  solver-level element-frame convention and section-tangent extraction remain
+  to be validated and integrated. Before integration, verify six rigid-body
+  modes,
   absence of additional zero-energy modes, orientation invariance, and
   targeted stiffening behavior below.
 - **Improved MITC6 (2009):** use the six-node triangular geometry and

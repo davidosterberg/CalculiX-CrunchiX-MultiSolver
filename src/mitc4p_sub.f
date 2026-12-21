@@ -174,8 +174,7 @@
       RETURN
       END
       SUBROUTINE mitc4p_k6(X,Dm,Db,Ds,K)
-C     Prototype local-frame six-DOF realization. The global-to-local
-C     transformation and section-tangent extraction remain caller-owned.
+C     Prototype local-frame six-DOF realization; see mitc4p_kglobal.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: X(4,3),Dm(3,3),Db(3,3),Ds(2,2)
       REAL*8, INTENT(OUT) :: K(24,24)
@@ -187,6 +186,66 @@ C     transformation and section-tangent extraction remain caller-owned.
       CALL mitc4p_kshear(X,Ds,Ks)
       CALL mitc4p_kdrill(X,gamma,Kd)
       K=Km+Kb+Ks+Kd
+      RETURN
+      END
+      SUBROUTINE mitc4p_kglobal(Xg,Dm,Db,Ds,Kg)
+C     Transform a local-frame kernel to the global nodal coordinates.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3),Dm(3,3),Db(3,3),Ds(2,2)
+      REAL*8, INTENT(OUT) :: Kg(24,24)
+      REAL*8 :: Xl(4,3),xc(3),tm(3,3),tmg(24,24),Kl(24,24)
+      INTEGER :: i
+      xc=0.d0
+      DO i=1,4
+        xc=xc+0.25d0*Xg(i,:)
+      ENDDO
+      CALL mitc4p_csys(Xg,tm,tmg)
+      DO i=1,4
+        Xl(i,:)=MATMUL(tm,Xg(i,:)-xc)
+      ENDDO
+      CALL mitc4p_k6(Xl,Dm,Db,Ds,Kl)
+      Kg=MATMUL(TRANSPOSE(tmg),MATMUL(Kl,tmg))
+      RETURN
+      END
+      SUBROUTINE mitc4p_csys(Xg,tm,tmg)
+C     Quadrilateral coordinate system and six-DOF nodal transform.
+C     Same interface and row convention as the US3 us3_csys routine.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3)
+      REAL*8, INTENT(OUT) :: tm(3,3),tmg(24,24)
+      REAL*8 :: gr(3),gs(3),n(3),e1(3),e2(3),nr,n1
+      INTEGER :: i,a,b,io,il,ig
+      gr=0.25d0*(-Xg(1,:)+Xg(2,:)+Xg(3,:)-Xg(4,:))
+      gs=0.25d0*(-Xg(1,:)-Xg(2,:)+Xg(3,:)+Xg(4,:))
+      n(1)=gr(2)*gs(3)-gr(3)*gs(2)
+      n(2)=gr(3)*gs(1)-gr(1)*gs(3)
+      n(3)=gr(1)*gs(2)-gr(2)*gs(1)
+      n1=SQRT(DOT_PRODUCT(gr,gr))
+      nr=SQRT(DOT_PRODUCT(n,n))
+      IF(n1.LE.1.d-14.OR.nr.LE.1.d-14) THEN
+        WRITE(*,*) '*ERROR in mitc4p_csys: degenerate element frame'
+        CALL EXIT(201)
+      ENDIF
+      e1=gr/n1
+      n=n/nr
+      e2(1)=n(2)*e1(3)-n(3)*e1(2)
+      e2(2)=n(3)*e1(1)-n(1)*e1(3)
+      e2(3)=n(1)*e1(2)-n(2)*e1(1)
+      tm(1,:)=e1
+      tm(2,:)=e2
+      tm(3,:)=n
+      tmg=0.d0
+      DO i=1,4
+        DO io=0,3,3
+          DO a=1,3
+            il=6*(i-1)+io+a
+            DO b=1,3
+              ig=6*(i-1)+io+b
+              tmg(il,ig)=tm(a,b)
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
       RETURN
       END
       SUBROUTINE mitc4p_drillcoef(Dm,gamma)
