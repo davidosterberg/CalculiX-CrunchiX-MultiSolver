@@ -217,10 +217,11 @@ remain references only; source reuse requires a separate license review.
   rotation without silently adding a formulation-changing stiffness.
 
 The paper-coordinate tying tables and initial analysis-regime decision are
-recorded below. Remaining formulation checks are the MITC6 quadrature/source
-cross-check against Lee–Bathe (2004), final symbol/node-order cross-checks, and
-the solver-side drilling and integration contracts; these remain prerequisites
-to coding the affected kernels.
+recorded below. Remaining formulation checks are the MITC6 quadrature and
+symbol-level source cross-check against Lee–Bathe (2004), final
+symbol/node-order cross-checks for all three elements, and the solver-side
+drilling and integration contracts; these remain prerequisites to coding the
+affected kernels.
 
 ### Tying-point and quadrature tables (paper-coordinate convention)
 
@@ -239,8 +240,10 @@ connectivity to each paper's local node order and test orientation invariance.
 | MITC8 transverse shear `e_st` | Edge ties at `(+1,±a)` and `(-1,±a)`; an interior center tie at `(0,0)` supplies the mean correction from `SA/SB=(0,+a),(0,-a)`. The explicit interpolation functions are Eqs. (21)-(22) of Bathe–Dvorkin (1986). | Same rule as above. |
 
 The MITC6 figure/table coordinates need one final symbol-level check against
-Lee–Bathe (2004), which is the source for the inherited interpolation and its
-quadrature; the 2009 improvement changes the evaluation basis, not those
+Lee–Bathe (2004), which is the source for the inherited interpolation. A text
+search of the locally downloaded 2004 PDF did not establish its quadrature
+rule; do not infer a rule from benchmark integration-point output or the 2009
+paper's meshes. The 2009 improvement changes the evaluation basis, not those
 interpolation definitions. For MITC8, the source explicitly uses five natural
 DOFs and warns that a sixth drilling DOF requires either a solver-supported
 five-DOF treatment or an artificial rotational spring. No drilling stiffness
@@ -260,16 +263,30 @@ until each element has a solver-consistent rotation/state contract, a
 consistent tangent, and separate nonlinear verification. The six-DOF/drilling
 mapping is an additional open gate, especially for MITC8.
 
-### Initial CalculiX integration map
+### Initial CalculiX integration map (source-traced)
 
 The initial source scan identifies several explicit legacy integration points.
 The implementation must route existing S4/S6/S8 topologies by the section's
 formulation option and retain their current route when it is omitted; it must
 not register new US4/US6/US8 element labels.
 
-- The element dispatch and section/property parsing/storage paths need to be
-  traced to identify where topology and formulation can be combined without
-  changing legacy S3/S4 behavior.
+- `src/calinput.f` dispatches `*SHELL SECTION` to `shellsections`.
+  `src/shellsections.f` parses the section's `ELSET`, material, orientation,
+  thickness, offset, and composite options, then stores material/orientation
+  per element and layer. It currently has no formulation field or per-element
+  formulation storage. A section option therefore needs a deliberate storage
+  design that survives section parsing and remains associated with every
+  element in the set; a local parser variable alone is insufficient. Mixed
+  topologies in one section/set must be checked explicitly when the option is
+  present. The existing element-set membership checks offer a place to reject
+  incompatible combinations, but the simple and composite paths differ.
+- `src/elements.f` accepts S4, S6, S8 and their reduced variants as existing
+  element labels and assigns their node counts. `src/mafilldmss.f` calls
+  `e_c3d` for non-user elements; the native shell dispatch must be traced
+  inside that routine. `e_c3d_u` is the user-element dispatcher for US3/US45,
+  not the native S4/S6/S8 formulation switch. This supports retaining the
+  existing labels and adding the formulation choice in the native route, not
+  registering user labels.
 - `src/Makefile.inc` lists existing US3 and US45 sources explicitly. New MITC
   formulation kernels may require build-list entries, but no new user-element
   dispatch labels are intended.
@@ -280,12 +297,16 @@ not register new US4/US6/US8 element labels.
   assembly. Support or explicit rejection for each new element must be
   documented rather than inferred from the element kernel.
 
-This is a starting list, not a complete compatibility audit. Before enabling
-an element in production, trace element-label and DOF consumers for equation
-numbering, constraints/ties, all load paths, mass/dynamics, buckling, contact,
-and output. The current legacy shell routines are not themselves a shared
-MITC API; the new API should be introduced behind adapters and validated at
-each solver boundary.
+This is a starting list, not a complete compatibility audit. In particular,
+the formulation is not yet available to secondary consumers that dispatch by
+element label alone. Before enabling an element in production, trace element
+label and DOF consumers for equation numbering, constraints/ties, all load
+paths, mass/dynamics, buckling, contact, and output, and decide which
+procedures must reject the new formulations. Also audit section serialization,
+restart, composites, output integration-point counts, and any code path that
+uses the native shell call outside `mafilldmss`. The current legacy shell
+routines are not themselves a shared MITC API; the new API should be introduced
+behind adapters and validated at each solver boundary.
 
 ## Development sequence
 
