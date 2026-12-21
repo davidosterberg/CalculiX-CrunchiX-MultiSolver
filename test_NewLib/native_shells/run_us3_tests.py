@@ -20,6 +20,10 @@ PATCH_REACTIONS = {
     2: (11.53846, 0.0, 0.0),
     3: (0.0, 3.461538, 0.0),
 }
+BODY_FORCE_DISPLACEMENTS = {
+    "us3_gravity": (3, 3, -1),
+    "us3_centrifugal": (3, 1, 1),
+}
 
 
 def read_node_values(dat_file: Path, node: int, count: int) -> tuple[float, ...]:
@@ -118,6 +122,32 @@ def main() -> int:
                         failures.append(f"{case}: maximum rigid-motion reaction {maximum:.9g} exceeds 1e-8")
                     else:
                         print(f"PASS {case}: maximum reaction={maximum:.3g}")
+            except RuntimeError as error:
+                failures.append(f"{case}: {error}")
+
+        for case, (node, component, sign) in BODY_FORCE_DISPLACEMENTS.items():
+            deck = work / f"{case}.inp"
+            deck.write_bytes((HERE / f"{case}.inp").read_bytes())
+            result = subprocess.run(
+                [str(executable), case], cwd=work, capture_output=True, text=True, check=False
+            )
+            if result.returncode != 0:
+                failures.append(f"{case}: CalculiX exited {result.returncode}\n{result.stdout}\n{result.stderr}")
+                continue
+            dat_file = work / f"{case}.dat"
+            if not dat_file.is_file():
+                failures.append(f"{case}: CalculiX did not produce {dat_file.name}")
+                continue
+            try:
+                values = read_node_values(dat_file, node, 6)
+                displacement = values[component - 1]
+                if sign * displacement <= 1e-10:
+                    failures.append(
+                        f"{case}: node {node} U{component}={displacement:.9g}; "
+                        f"expected a displacement with sign {sign:+d}"
+                    )
+                else:
+                    print(f"PASS {case}: node {node} U{component}={displacement:.9g}")
             except RuntimeError as error:
                 failures.append(f"{case}: {error}")
 

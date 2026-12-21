@@ -249,7 +249,8 @@
      &     pres,Ae,fpres(18),xcur(3,3),
      &     elcon(0:ncmat_,ntmat_,*),penalty,
      &     xcor(3,3),tmcor(3,3),tmgcor(18,18),vlcor(6,3),
-     &     qcor(18),qglob(18),Bm(3,18),Bb(3,18),area
+     &     qcor(18),qglob(18),Bm(3,18),Bb(3,18),area,
+     &     accnod(18),q(3),const
 !      
        ngp=ichar(lakonl(6:6))
        call us3_thickness_quadrature(ngp,gpthick(1:ngp,:),iquad)
@@ -475,12 +476,39 @@ c       tangent assembly.
         enddo
       enddo 
 !     
-!     pressure loads defined y/n
+!     initialize the distributed-load right hand side before adding
+!     body and pressure contributions.
 !     
-      if(rhsi.eq.1) then
-        if(idist.ne.0) then
-          ff(:)=0.d0
-        endif
+      if((rhsi.eq.1).and.(idist.ne.0)) ff(:)=0.d0
+!
+!     body forces: apply the consistent shell mass matrix to the
+!     translational acceleration field. Centrifugal acceleration is
+!     linear in position, so nodal interpolation is exact for US3.
+!
+      if((rhsi.eq.1).and.(nbody.ne.0)) then
+        accnod(:)=0.d0
+        do i=1,3
+          q(:)=co(:,konl(i))
+          if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+            q(:)=q(:)+vold(1:3,konl(i))
+          endif
+          do j=1,3
+            accnod((i-1)*6+j)=bodyfx(j)
+          enddo
+          if(omx.gt.0.d0) then
+            q(:)=q(:)-p1(:)
+            const=q(1)*p2(1)+q(2)*p2(2)+q(3)*p2(3)
+            do j=1,3
+              accnod((i-1)*6+j)=accnod((i-1)*6+j)+
+     &             omx*(q(j)-const*p2(j))
+            enddo
+          endif
+        enddo
+        do i=1,18
+          do j=1,18
+            ff(i)=ff(i)+Mshell(i,j)*accnod(j)
+          enddo
+        enddo
       endif
 !     
       if(nload.gt.0) then

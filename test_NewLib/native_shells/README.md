@@ -19,7 +19,8 @@ python test_NewLib/native_shells/run_us3_tests.py \
 
 The runner executes each deck in a temporary working directory and checks
 printed displacements, analytical patch reactions, and near-zero reactions for
-the rigid-motion probes.
+the rigid-motion probes. Gravity and centrifugal probes verify that the
+consistent body loads produce nonzero displacement in the expected direction.
 
 ## Single-element stiffness modes
 
