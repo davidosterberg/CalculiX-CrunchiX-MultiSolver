@@ -16,8 +16,8 @@
 !     along with this program; if not, write to the Free Software
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !     
-      subroutine mafillsm(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,
-     &     xboun,nboun,
+      subroutine mafillsm(co,nk,kon,ipkon,lakon,
+     &     ielform,ne,nodeboun,ndirboun,xboun,nboun,
      &     ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
      &     nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
      &     ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -53,7 +53,8 @@
      &     nactdof(0:mi(2),*),irow(*),icolumn,ialset(*),ielprop(*),
      &     nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),ntie,
      &     ielorien(mi(3),*),integerglob(*),istartset(*),iendset(*),
-     &     ipkon(*),intscheme,ncocon(2,*),nshcon(*),ipobody(2,*),nbody,
+     &     ipkon(*),ielform(*),intscheme,ncocon(2,*),nshcon(*),
+     &     ipobody(2,*),nbody,
      &     ibody(3,*),nk,ne,nboun,nmpc,nforc,nload,neq(2),nzl,nmethod,
      &     ithermal(*),iprestr,iperturb(*),nzs(3),i,j,k,l,m,idist,jj,
      &     ll,id,id1,id2,ist,ist1,ist2,index,jdof1,jdof2,idof1,idof2,

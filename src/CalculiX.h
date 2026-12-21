@@ -204,6 +204,7 @@ void FORTRAN(applympc_hfa,(ITG *nface,ITG *ielfa,ITG *is,ITG *ie,ITG *ifabou,
                        ITG *nactdoh));
 
 void arpack(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+	    ITG *ielform,
 	    ITG *ne,
 	    ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
 	    ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
@@ -241,6 +242,7 @@ void arpack(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	    double *alpha,ITG *imastload,double *pmastload);
 
 void arpackbu(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+	      ITG *ielform,
 	      ITG *ne,
 	      ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
 	      ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
@@ -2286,6 +2288,7 @@ void FORTRAN(keystart,(ITG *ifreeinp,ITG *ipoinp,ITG *inp,char *name,
            ITG *iline,ITG *ikey));
   
 void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+	       ITG *ielform,
 	       ITG *ne,
 	       ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
 	       ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
@@ -2556,6 +2559,7 @@ void FORTRAN(mafillprhs,(ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 			 ITG *ipvar,double *var,ITG *compressible, ITG* num_cpus));
 
 void FORTRAN(mafillsm,(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+	       ITG *ielform,
                ITG *ne,ITG *nodeboun,ITG *ndirboun,double *xboun,
                ITG *nboun,ITG *ipompc,ITG *nodempc,double *coefmpc,
                ITG *nmpc,ITG *nodeforc,ITG *ndirforc,
@@ -2662,6 +2666,7 @@ void *mafillsmse2mt(ITG *i);
 void *mafillsmsemt(ITG *i);
 
 void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+	       ITG *ielform,
                ITG *ne,ITG *nodeboun,ITG *ndirboun,double *xboun,
                ITG *nboun,ITG *ipompc,ITG *nodempc,double *coefmpc,
                ITG *nmpc,ITG *nodeforc,ITG *ndirforc,
@@ -3277,6 +3282,7 @@ void FORTRAN(nodestiedface,(char *tieset,ITG *ntie,ITG *ipkon,ITG *kon,
        ITG *ifield,ITG *nconf,ITG *ncone,char *kind));
 
 void nonlingeo(double **co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+	       ITG *ielform,
 	       ITG *ne,
 	       ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
 	       ITG **ipompcp,ITG **nodempcp,double **coefmpcp,char **labmpcp,

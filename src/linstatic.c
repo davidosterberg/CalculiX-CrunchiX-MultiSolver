@@ -43,6 +43,7 @@
 #endif
 
 void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+	       ITG *ielform,
 	       ITG *ne,
 	       ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
 	       ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
@@ -435,7 +436,8 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  
   }
 
-  mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xbounact,nboun,
+  mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,
+	       xbounact,nboun,
 	       ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 	       nforc,nelemload,sideload,xloadact,nload,xbodyact,ipobody,
 	       nbody,cgr,ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,

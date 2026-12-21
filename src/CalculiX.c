@@ -1324,7 +1324,8 @@ int main(int argc,char *argv[])
 	    FORTRAN(stop,());
 	  }
 
-	  linstatic(co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,xboun,
+	  linstatic(co,&nk,&kon,&ipkon,&lakon,ielform,&ne,nodeboun,ndirboun,
+		    xboun,
 		    &nboun,
 		    ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 		    &nforc,nelemload,sideload,xload,&nload,
@@ -1356,7 +1357,8 @@ int main(int argc,char *argv[])
 	  mpcinfo[0]=memmpc_;mpcinfo[1]=mpcfree;mpcinfo[2]=icascade;
 	  mpcinfo[3]=maxlenmpc;
 
-	  nonlingeo(&co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,xboun,
+	  nonlingeo(&co,&nk,&kon,&ipkon,&lakon,ielform,&ne,nodeboun,ndirboun,
+		    xboun,
 		    &nboun,&ipompc,&nodempc,&coefmpc,&labmpc,&nmpc,nodeforc,
 		    ndirforc,xforc,&nforc,&nelemload,&sideload,xload,&nload,
 		    nactdof,&icol,jq,&irow,neq,&nzl,&nmethod,&ikmpc,&ilmpc,
@@ -1395,7 +1397,8 @@ int main(int argc,char *argv[])
 	mpcinfo[0]=memmpc_;mpcinfo[1]=mpcfree;mpcinfo[2]=icascade;
 	mpcinfo[3]=maxlenmpc;
 	  
-	arpack(co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,xboun,&nboun,
+	  arpack(co,&nk,&kon,&ipkon,&lakon,ielform,&ne,nodeboun,ndirboun,xboun,
+	         &nboun,
 	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 	       &nforc,nelemload,sideload,xload,&nload,
 	       nactdof,icol,jq,&irow,neq,&nzl,&nmethod,ikmpc,
@@ -1463,7 +1466,8 @@ int main(int argc,char *argv[])
     }else if(nmethod==3){
     
 #ifdef ARPACK
-      arpackbu(co,&nk,kon,ipkon,lakon,&ne,nodeboun,ndirboun,xboun,&nboun,
+      arpackbu(co,&nk,kon,ipkon,lakon,ielform,&ne,nodeboun,ndirboun,xboun,
+	       &nboun,
 	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 	       &nforc,
 	       nelemload,sideload,xload,&nload,

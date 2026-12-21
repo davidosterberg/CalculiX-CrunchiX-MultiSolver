@@ -24,7 +24,7 @@
 
 static char *lakon1,*sideload1,*matname1,*tieset1,*set1;
 
-static ITG *nk1,*kon1,*ipkon1,*ne1,*nodeboun1,*ndirboun1,*nboun1,
+static ITG *nk1,*kon1,*ipkon1,*ielform1,*ne1,*nodeboun1,*ndirboun1,*nboun1,
   *ipompc1,*nodempc1,*nmpc1,*nodeforc1,*ndirforc1,*nforc1,*nelemload1,
   *nload1,*ipobody1,*nbody1,*nactdof1,*icol1,*jq1,*irow1,*neq1,
   *nzl1,*nmethod1=NULL,*ikmpc1,*ilmpc1,*ikboun1,*ilboun1,*nelcon1,
@@ -46,6 +46,7 @@ static double *co1,*xboun1,*coefmpc1,*xforc1,*xload1,*xbody1,*cgr1,
   *clearini1,*prop1,*fnext1=NULL,*smscale1,*aut1,*pmastload1;
 
 void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+		  ITG *ielform,
 		  ITG *ne,ITG *nodeboun,ITG *ndirboun,double *xboun, 
 		  ITG *nboun,ITG *ipompc,ITG *nodempc,double *coefmpc, 
 		  ITG *nmpc,ITG *nodeforc,ITG *ndirforc,
@@ -207,7 +208,8 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
   /* calculating the stiffness and/or mass matrix 
      (symmetric part) */
 
-  co1=co;nk1=nk;kon1=kon;ipkon1=ipkon;lakon1=lakon;ne1=ne;
+  co1=co;nk1=nk;kon1=kon;ipkon1=ipkon;lakon1=lakon;
+  ielform1=ielform;ne1=ne;
   nodeboun1=nodeboun;ndirboun1=ndirboun;xboun1=xboun;
   nboun1=nboun;ipompc1=ipompc;nodempc1=nodempc;coefmpc1=coefmpc;
   nmpc1=nmpc;nodeforc1=nodeforc;ndirforc1=ndirforc;xforc1=xforc;
@@ -435,7 +437,8 @@ void *mafillsmmt(ITG *i){
   nea=neapar[*i]+1;
   neb=nebpar[*i]+1;
 
-  FORTRAN(mafillsm,(co1,nk1,kon1,ipkon1,lakon1,ne1,nodeboun1,ndirboun1,
+  FORTRAN(mafillsm,(co1,nk1,kon1,ipkon1,lakon1,ielform1,ne1,
+                    nodeboun1,ndirboun1,
 		    xboun1,nboun1,
 		    ipompc1,nodempc1,coefmpc1,nmpc1,nodeforc1,ndirforc1,xforc1,
 		    nforc1,nelemload1,sideload1,xload1,nload1,xbody1,ipobody1,

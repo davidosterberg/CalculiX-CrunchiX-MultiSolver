@@ -514,7 +514,8 @@ void electromagnetics(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,
   NNEW(ad,double,neq[1]);
   NNEW(au,double,nzs[1]);
   
-  mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xbounold,nboun,
+  mafillsmmain(co,nk,kon,ipkon,lakon,NULL,ne,nodeboun,ndirboun,xbounold,
+               nboun,
 	       ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 	       &null,nelemload,sideload,xloadact,&null,xbodyact,ipobody,
 	       &null,cgr,ad,au,fext,nactdof,icol,jq,irow,neq,nzl,

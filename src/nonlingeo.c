@@ -46,6 +46,7 @@
 #define max(a,b) ((a) >= (b) ? (a) : (b))
 
 void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+	       ITG *ielform,
 	       ITG *ne,
 	       ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
 	       ITG **ipompcp,ITG **nodempcp,double **coefmpcp,char **labmpcp,
@@ -1091,7 +1092,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     
     if((*iexpl<=1)||(*mortar==-1)){intscheme=1;}
 
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xbounact,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xbounact,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 		 nforc,nelemload,sideload,xloadact,nload,xbodyact,ipobody,
 		 nbody,cgr,ad,au,fext,nactdof,icol,jq,irow,neq,nzl,
@@ -2630,7 +2632,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  DOUMEMSET(fnext,0,mt**nk,0.);
 	}
 
-	mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xbounact,nboun,
+	mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xbounact,
+	             nboun,
 		     ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 		     nforc,nelemload,sideload,xloadact,nload,xbodyact,ipobody,
 		     nbody,cgr,ad,au,fext,nactdof,icol,jq,irow,neq,nzl,

@@ -49,6 +49,7 @@
 #endif
 
 void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+	    ITG *ielform,
 	    ITG *ne, 
 	    ITG *nodeboun, ITG *ndirboun, double *xboun, ITG *nboun, 
 	    ITG *ipompc, ITG *nodempc, double *coefmpc, char *labmpc, 
@@ -513,7 +514,8 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
   NNEW(fext,double,neq[1]);
 
   if(*iperturb==0){
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -535,7 +537,8 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 		 imastload,pmastload);
   }
   else{
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,

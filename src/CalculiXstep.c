@@ -1420,7 +1420,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	    FORTRAN(stop,());
 	  }
 
-	  linstatic(co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,xboun,
+	  linstatic(co,nk,&kon,&ipkon,&lakon,ielform,ne,nodeboun,ndirboun,
+		    xboun,
 		    nboun,
 		    ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 		    &nforc,nelemload,sideload,xload,nload,
@@ -1452,7 +1453,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	  mpcinfo[0]=memmpc_;mpcinfo[1]=mpcfree;mpcinfo[2]=icascade;
 	  mpcinfo[3]=maxlenmpc;
 
-	  nonlingeo(&co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,xboun,
+	  nonlingeo(&co,nk,&kon,&ipkon,&lakon,ielform,ne,nodeboun,ndirboun,
+		    xboun,
 		    nboun,&ipompc,&nodempc,&coefmpc,&labmpc,&nmpc,nodeforc,
 		    ndirforc,xforc,&nforc,&nelemload,&sideload,xload,nload,
 		    nactdof,&icol,jq,&irow,neq,&nzl,nmethod,&ikmpc,&ilmpc,
@@ -1491,7 +1493,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	mpcinfo[0]=memmpc_;mpcinfo[1]=mpcfree;mpcinfo[2]=icascade;
 	mpcinfo[3]=maxlenmpc;
 	  
-	arpack(co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,xboun,nboun,
+	arpack(co,nk,&kon,&ipkon,&lakon,ielform,ne,nodeboun,ndirboun,xboun,
+	       nboun,
 	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 	       &nforc,nelemload,sideload,xload,nload,
 	       nactdof,icol,jq,&irow,neq,&nzl,nmethod,ikmpc,
@@ -1559,7 +1562,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     }else if(*nmethod==3){
     
 #ifdef ARPACK
-      arpackbu(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+      arpackbu(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+	       nboun,
 	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 	       &nforc,
 	       nelemload,sideload,xload,nload,

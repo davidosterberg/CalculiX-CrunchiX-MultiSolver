@@ -49,6 +49,7 @@
 #endif
 
 void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+	      ITG *ielform,
 	      ITG *ne, 
 	      ITG *nodeboun, ITG *ndirboun, double *xboun, ITG *nboun, 
 	      ITG *ipompc, ITG *nodempc, double *coefmpc, char *labmpc,
@@ -224,7 +225,8 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   NNEW(fext,double,neq[0]);
 
   if(*iperturb==0){
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -247,7 +249,8 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 pmastload);
   }
   else{
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -478,7 +481,8 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   NNEW(fext,double,neq[0]);
 
   if(*iperturb==0){
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -500,7 +504,8 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 imastload,pmastload);
   }
   else{
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
