@@ -167,6 +167,52 @@ assumed-strain spaces and tying points, node order, quadrature, drilling
 stabilization, and stated supported analysis regime. External implementations
 remain references only; source reuse requires a separate license review.
 
+### Formulation details verified from the downloaded papers
+
+- **MITC4+ (2016 linear formulation):** retain the standard four-node shell
+  geometry, displacement interpolation, and MITC4 transverse-shear treatment.
+  Subdivide the mid-surface into four non-overlapping flat triangular domains;
+  compute their membrane strains, transport them to the element natural basis,
+  and tie an assumed membrane field at four symmetric edge points. The
+  resulting membrane field is linear in the natural coordinates (the
+  bilinear `r*s` coefficient is zero). The center point is derived from
+  corner-node geometry using the paper's area-weighted construction and is
+  not an additional DOF. The paper uses 2 x 2 x 2 Gauss integration. Its
+  benchmarks show the intended gain primarily for distorted curved shells;
+  the in-plane Cook test remains comparable to MITC4. The nonlinear 2017
+  extension is a separate formulation audit item before nonlinear support is
+  claimed.
+- **Improved MITC6 (2009):** use the six-node triangular geometry and
+  displacement interpolation and retain the original MITC6a membrane and
+  transverse-shear interpolation spaces and tying scheme. The improvement is
+  to evaluate the interpolated covariant strain components in an
+  element-constant basis taken at the triangle centroid, while computing
+  geometry and displacement-based tying strains from their varying fields.
+  The flat/straight-sided plate case therefore reduces to the original MITC6;
+  for curved shells the paper reports removal of the earlier oscillatory
+  instability without a stabilization parameter. It reports no spurious
+  single-element zero-energy modes and passing isotropy and membrane/bending
+  patch tests, but does not claim uniformly optimal convergence in every
+  shell case. The numerical study is linear; nonlinear extension is stated
+  as possible, not demonstrated there. Extract exact tying coordinates and
+  quadrature into implementation tables before coding.
+- **MITC8 (1986):** use the eight-node serendipity quadrilateral shape
+  functions for geometry/displacements/rotations. Interpolate the three
+  in-layer covariant strain components independently from the two transverse
+  shear components, tying interpolation coefficients to displacement-derived
+  strains. The in-layer interpolation is built from the eight-node functions
+  with scaled natural coordinates (`a = 1/sqrt(3)`); shear interpolation uses
+  its own edge/center tying locations. The paper uses 3 x 3 mid-surface
+  Gauss integration and describes a total-Lagrangian geometric nonlinear
+  implementation under small-strain assumptions. Its nodal kinematics have
+  five natural DOFs; a six-DOF solver interface must handle the drilling
+  rotation without silently adding a formulation-changing stiffness.
+
+The audit has not yet transcribed all tying-point coordinates/weight
+expressions into implementation-ready tables or fully checked the 2017
+MITC4+ nonlinear equations. Those are required before their respective
+kernels are coded.
+
 ### Initial CalculiX integration map
 
 The initial source scan identifies several explicit legacy integration points:
@@ -193,8 +239,10 @@ each solver boundary.
 
 ### Phase 0 — formulation and integration contract
 
-- Pin down the exact MITC4+ variant and MITC8 source; extract the selected
-  2009 improved MITC6 formulation details from the paper.
+- Transcribe and cross-check implementation-ready tying-point and quadrature
+  tables for the selected MITC4+, improved MITC6, and MITC8 formulations.
+- Audit the 2017 MITC4+ nonlinear extension and decide the initial supported
+  analysis regime for each new element.
 - Record node order, DOFs, geometry order, tying points, interpolation rules,
   quadrature, drilling treatment, and expected material/section scope.
 - Audit where element labels, DOFs, loads, matrices, and results are consumed.
