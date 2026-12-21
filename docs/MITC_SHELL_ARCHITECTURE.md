@@ -411,6 +411,29 @@ not register new US4/US6/US8 element labels.
 - `src/Makefile.inc` lists existing US3 and US45 sources explicitly. New MITC
   formulation kernels may require build-list entries, but no new user-element
   dispatch labels are intended.
+- US3 is a useful direct-shell reference, but not a native-formulation
+  template. In `src/mafilldmss.f`, labels beginning with `U` are sent to
+  `e_c3d_u`; `src/e_c3d_u.f` dispatches `US3` to `e_c3d_us3`. That kernel reads
+  the original element connectivity directly from `kon(ipkon(nelem)+1:...)`
+  and works with its three shell nodes, while the common assembly loop maps
+  the resulting element matrix/vector through the nodal equation map. It
+  demonstrates that a direct kernel can coexist with the standard assembly
+  and nodal constraint machinery. However, US3 uses the user-element property
+  path (`ielprop`/`prop`) and has its own label and validation rules; native
+  S4/S6/S8 formulations need native section storage and dispatch, and must not
+  be registered as new user elements. US3's procedure/material restrictions
+  are also a model for explicit capability checks, not capabilities to inherit
+  without review. For native routing, `mafilldmss` currently calls `e_c3d` for
+  every non-`U` label, so it will need a separate formulation-aware branch (or
+  an equivalent native adapter) before that call. Reuse the direct-kernel to
+  common-assembly pattern only: do not route through `e_c3d_u`, use US3 labels,
+  or use `ielprop`/user-section storage for native formulations. A native
+  shell kernel can then return element operators using the original shell node
+  count and the common
+  six-DOF nodal ordering; the existing outer assembly maps these through
+  `nactdof` and handles the standard SPC/MPC assembly cases. This is a plausible
+  reuse boundary, but rotational DOF activation and all tie/MPC cases must be
+  verified for native shell labels rather than assumed from US3.
 - `src/dloads.f` has explicit US3 tests in distributed-load handling.
 - `src/extrapolateshell.f` selects US3 and US45 result-recovery paths; new
   formulations need topology-appropriate integration-point storage and recovery.
