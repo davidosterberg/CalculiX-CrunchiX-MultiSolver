@@ -515,6 +515,53 @@
       !
       RETURN
       END
+
+      SUBROUTINE us3_corio(co,konl,axis,omx,rho,h,s)
+      IMPLICIT NONE
+      INTEGER konl(3),i,j,a,b,ii,jj
+      REAL*8 co(3,*),axis(3),omx,rho,h,s(60,60)
+      REAL*8 xg(3,3),xl(3,3),tm(3,3),tmg(18,18)
+      REAL*8 mass(18,18),cl(18,18),cg(18,18),omega(3),factor
+      REAL*8 skew(3,3)
+      DO i=1,3
+        DO j=1,3
+          xg(i,j)=co(j,konl(i))
+        ENDDO
+      ENDDO
+      CALL us3_csys(xg,tm,tmg)
+      DO i=1,3
+        xl(i,:)=MATMUL(tm,xg(i,:))
+      ENDDO
+      CALL us3_M(xl,h,rho,mass)
+      omega=MATMUL(tm,axis)
+      skew(1,1)=0.d0
+      skew(2,2)=0.d0
+      skew(3,3)=0.d0
+      skew(1,2)=-omega(3)
+      skew(1,3)= omega(2)
+      skew(2,1)= omega(3)
+      skew(2,3)=-omega(1)
+      skew(3,1)=-omega(2)
+      skew(3,2)= omega(1)
+      cl(:,:)=0.d0
+      factor=2.d0*DSQRT(omx)
+      DO i=1,3
+        DO j=1,3
+          ii=6*(i-1)+1
+          jj=6*(j-1)+1
+          DO a=1,3
+            DO b=1,3
+              cl(6*(i-1)+a,6*(j-1)+b)=
+     &             factor*mass(ii,jj)*skew(a,b)
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      cg=MATMUL(TRANSPOSE(tmg),MATMUL(cl,tmg))
+      s(:,:)=0.d0
+      s(1:18,1:18)=cg
+      RETURN
+      END
       !
       SUBROUTINE us3_follower_pressure(X,P,F,K)
       IMPLICIT NONE

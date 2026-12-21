@@ -24,6 +24,9 @@ consistent body loads produce nonzero displacement in the expected direction.
 Perturbation-frequency probes check centrifugal preload assembly and verify
 that a tensile static preload raises the US3 eigenfrequency through the
 initial-stress geometric stiffness.
+The rotating steady-state probe compares the complex displacement with and
+without the centrifugal rotation marker, verifying that the Coriolis matrix
+changes the US3 response.
 
 ## Single-element stiffness modes
 

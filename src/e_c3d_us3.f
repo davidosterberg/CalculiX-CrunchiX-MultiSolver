@@ -328,11 +328,6 @@
         return
       endif
 !
-      if(coriolis.eq.1) then
-        write(*,*) '*ERROR in e_c3d_US3: no Coriolis'
-        write(*,*) '       calculation for this type of element'
-        call exit(201)
-      endif      
 !
 !     material and orientation
 !

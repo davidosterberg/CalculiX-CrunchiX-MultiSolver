@@ -54,6 +54,24 @@ def read_first_frequency(dat_file: Path) -> float:
     return frequency
 
 
+def read_first_dynamic_displacement(dat_file: Path, node: int, dof: int) -> float:
+    text = dat_file.read_text(errors="replace")
+    step = text.find("S T E P       3")
+    if step < 0:
+        raise RuntimeError(f"steady-state step not found in {dat_file}")
+    section = text[step:]
+    table = re.search(r"displacements \(v\(i\),i=1\.\.ndof\).*?\n", section)
+    if not table:
+        raise RuntimeError(f"steady-state displacement table not found in {dat_file}")
+    rows = section[table.end():].splitlines()
+    for row in rows:
+        match = re.match(r"^\s*(\d+)\s+([-+\d.Ee]+)(?:\s+([-+\d.Ee]+)){5}", row)
+        if match and int(match.group(1)) == node:
+            values = re.findall(r"[-+\d.Ee]+", row)[1:]
+            return float(values[dof - 1])
+    raise RuntimeError(f"node {node} displacement not found in {dat_file}")
+
+
 def set_penalty(deck: Path, penalty: float) -> None:
     lines = deck.read_text().splitlines()
     for index, line in enumerate(lines):
@@ -226,6 +244,55 @@ def main() -> int:
                         )
                 except RuntimeError as error:
                     failures.append(f"{base_case}: {error}")
+
+        case = "us3_coriolis_steady_state"
+        deck = work / f"{case}.inp"
+        deck.write_bytes((HERE / f"{case}.inp").read_bytes())
+        result = subprocess.run(
+            [str(executable), case], cwd=work,
+            capture_output=True, text=True, check=False
+        )
+        if result.returncode != 0:
+            failures.append(
+                f"{case}: CalculiX exited {result.returncode}\n{result.stdout}\n{result.stderr}"
+            )
+        else:
+            spin_dat = work / f"{case}.dat"
+            no_spin_case = f"{case}_no_spin"
+            no_spin_deck = work / f"{no_spin_case}.inp"
+            body_load = "SHELL, CENTRIF, 1000000., 0., 0., 0., 0., 0., 1.\n"
+            no_spin_deck.write_text(
+                (HERE / f"{case}.inp").read_text().replace(body_load, "")
+            )
+            no_spin_result = subprocess.run(
+                [str(executable), no_spin_case], cwd=work,
+                capture_output=True, text=True, check=False
+            )
+            if no_spin_result.returncode != 0:
+                failures.append(
+                    f"{no_spin_case}: CalculiX exited {no_spin_result.returncode}\n"
+                    f"{no_spin_result.stdout}\n{no_spin_result.stderr}"
+                )
+            else:
+                try:
+                    spin_u = read_first_dynamic_displacement(spin_dat, 2, 1)
+                    no_spin_u = read_first_dynamic_displacement(
+                        work / f"{no_spin_case}.dat", 2, 1
+                    )
+                    relative_change = abs(spin_u - no_spin_u) / abs(no_spin_u)
+                    if relative_change < 0.05:
+                        failures.append(
+                            f"Coriolis response: U1(node 2) changed only "
+                            f"{relative_change:.3%} with spin"
+                        )
+                    else:
+                        print(
+                            "PASS US3 Coriolis response: U1(node 2) "
+                            f"{no_spin_u:.9g} -> {spin_u:.9g} "
+                            f"({relative_change:.1%} change)"
+                        )
+                except RuntimeError as error:
+                    failures.append(f"{case}: {error}")
 
     if failures:
         for failure in failures:

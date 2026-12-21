@@ -41,10 +41,11 @@
      &  ilmpc(*),ikboun(*),ilboun(*),mi(*),nactdof(0:mi(2),*),konl(20),
      &  irow(*),nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),
      &  ielorien(mi(3),*),ipkon(*),ipobody(2,*),nbody,ibody(3,*),
-     &  nk,ne,nboun,nmpc,nforc,nload,neq(2),nzl,nmethod,icolumn,
-     &  ithermal(*),iprestr,iperturb(*),nzs(3),i,j,k,l,m,idist,jj,
-     &  ll,id,id1,id2,ist,ist1,ist2,index,jdof1,jdof2,idof1,idof2,
-     &  mpc1,mpc2,index1,index2,node1,node2,ielprop(*),kk,
+     &  nk,ne,nboun,nmpc,nforc,nload,neq(2),nzl,nmethod,
+     &  icolumn,ithermal(*),iprestr,iperturb(*),nzs(3),i,j,k,l,m,
+     &  idist,jj,ll,id,id1,id2,ist,ist1,ist2,index,jdof1,jdof2,
+     &  idof1,idof2,mpc1,mpc2,index1,index2,node1,node2,ielprop(*),
+     &  kk,ndpn,ndof,ius3,imat,
      &  ntmat_,indexe,nope,norien,iexpl,i0,ncmat_,istep,iinc,
      &  nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_
 !
@@ -87,22 +88,42 @@
 !
         if(ipkon(i).lt.0) cycle
         indexe=ipkon(i)
+        ius3=0
 c     Bernhardi start
-        if(lakon(i)(1:5).eq.'C3D8I') then
+        if(lakon(i)(1:3).eq.'US3') then
+           nope=3
+           ndpn=6
+           ndof=18
+           ius3=1
+        elseif(lakon(i)(1:5).eq.'C3D8I') then
            nope=11
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:4).eq.'2') then
 c     Bernhardi end
            nope=20
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:4).eq.'8') then
            nope=8
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:5).eq.'10') then
            nope=10
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:4).eq.'4') then
            nope=4
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:5).eq.'15') then
            nope=15
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:4).eq.'6') then
            nope=6
+           ndpn=3
+           ndof=3*nope
         else
            cycle
         endif
@@ -131,27 +152,33 @@ c     Bernhardi end
            if(index.eq.0) cycle loop
         enddo
 !     
-        call e_corio(co,nk,konl,lakon(i),p1,p2,om,bodyf,nbody,s,sm,ff,i,
-     &          elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
+         if(ius3.eq.1) then
+            imat=ielmat(1,i)
+            call us3_corio(co,konl,p2,om,
+     &           rhcon(1,1,imat),prop(ielprop(i)+1),s)
+         else
+         call e_corio(co,nk,konl,lakon(i),p1,p2,om,bodyf,nbody,s,sm,
+     &          ff,i,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
      &          alzero,ielmat,ielorien,norien,orab,ntmat_,
      &          t0,t1,ithermal,vold,iperturb,
      &          nelemload,sideload,xload,nload,idist,sti,stx,
      &          iexpl,plicon,nplicon,plkcon,nplkcon,xstiff,npmat_,
      &          dtime,matname,mi(1),ncmat_,ttime,time,istep,iinc,
      &          nmethod,ielprop,prop)
+         endif
 !
-        do jj=1,3*nope
+         do jj=1,ndof
 !
-          j=(jj-1)/3+1
-          k=jj-3*(j-1)
+           j=(jj-1)/ndpn+1
+           k=jj-ndpn*(j-1)
 !
           node1=kon(indexe+j)
           jdof1=nactdof(k,node1)
 !
-          do ll=jj,3*nope
+           do ll=jj,ndof
 !
-            l=(ll-1)/3+1
-            m=ll-3*(l-1)
+             l=(ll-1)/ndpn+1
+             m=ll-ndpn*(l-1)
 !
             node2=kon(indexe+l)
             jdof2=nactdof(m,node2)
