@@ -1,0 +1,163 @@
+      subroutine resultsmech_mitc3p(co,kon,ipkon,nelem,v,stx,eme,
+     &     elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
+     &     ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
+     &     plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
+     &     dtime,matname,thicke,prop,ielprop,fn,calcul_fn,nmethod)
+      implicit none
+      integer mi(*),kon(*),ipkon(*),nelem,nelcon(2,*),nrhcon(*),
+     &     nalcon(2,*),ielmat(mi(3),*),ielorien(mi(3),*),norien,
+     &     ntmat_,ithermal(*),iperturb(*),nplicon(0:ntmat_,*),
+     &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
+     &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
+     &     i,j,k,node,indexe
+      character*80 matname(*)
+      real*8 co(3,*),v(0:mi(2),*),stx(6,mi(1),*),eme(6,mi(1),*),
+     &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
+     &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
+     &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
+     &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),prop(*),
+     &     fn(0:mi(2),*),xg(3,3),q(3,3),st(6,6),ep(6,6),
+     &     ul(18),flocal(18),s(60,60),sm(60,60),ff(60),h,offset,
+     &     emitc,numitc,gmitc,omzero,bodyzero(3),p2(3)
+      indexe=ipkon(nelem)
+      h=0.d0
+      do j=1,3
+        node=kon(indexe+j)
+        h=h+thicke(1,indexe+j)/3.d0
+        do k=1,3
+          xg(k,j)=co(k,node)
+        enddo
+        do k=1,6
+          ul(6*(j-1)+k)=v(k,node)
+        enddo
+      enddo
+      if(ielmat(1,nelem).le.0) then
+        write(*,*) '*ERROR in resultsmech_mitc3p: missing material'
+        call exit(201)
+      endif
+      emitc=elcon(1,1,ielmat(1,nelem))
+      numitc=elcon(2,1,ielmat(1,nelem))
+      if((emitc.le.0.d0).or.(numitc.le.-1.d0).or.
+     &   (numitc.ge.0.5d0).or.(h.le.0.d0)) then
+        write(*,*) '*ERROR in resultsmech_mitc3p: invalid material'
+        write(*,*) '       or thickness data'
+        call exit(201)
+      endif
+      gmitc=emitc/(2.d0*(1.d0+numitc))
+      q=0.d0
+      q(1,1)=emitc/(1.d0-numitc*numitc)
+      q(1,2)=numitc*q(1,1)
+      q(2,1)=q(1,2)
+      q(2,2)=q(1,1)
+      q(3,3)=gmitc
+      offset=prop(ielprop(nelem)+1)
+      call mitc3p_recover(xg,q,ul,h,offset,st,ep)
+      stx(1:6,1:mi(1),nelem)=0.d0
+      eme(1:6,1:mi(1),nelem)=0.d0
+      stx(1:6,1:6,nelem)=st
+      eme(1:6,1:6,nelem)=ep
+      if(calcul_fn.ne.1) return
+      masszero=0
+      nloadzero=0
+      nbodyzero=0
+      neldummy=0
+      omzero=0.d0
+      bodyzero=0.d0
+      p2=0.d0
+      s=0.d0
+      sm=0.d0
+      ff=0.d0
+      call e_c3d_mitc3p(co,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+     &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
+     &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
+     &     masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
+     &     nbodyzero,omzero,p2,0,bodyzero)
+      flocal=matmul(s(1:18,1:18),ul)
+      do j=1,3
+        node=kon(indexe+j)
+        do k=1,6
+          fn(k,node)=fn(k,node)+flocal(6*(j-1)+k)
+        enddo
+      enddo
+      return
+      end
+
+      subroutine resultsmech_mitc4p(co,kon,ipkon,nelem,v,stx,eme,
+     &     elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
+     &     ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
+     &     plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
+     &     dtime,matname,thicke,prop,ielprop,fn,calcul_fn,nmethod)
+      implicit none
+      integer mi(*),kon(*),ipkon(*),nelem,nelcon(2,*),nrhcon(*),
+     &     nalcon(2,*),ielmat(mi(3),*),ielorien(mi(3),*),norien,
+     &     ntmat_,ithermal(*),iperturb(*),nplicon(0:ntmat_,*),
+     &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
+     &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
+     &     j,k,node,indexe
+      character*80 matname(*)
+      real*8 co(3,*),v(0:mi(2),*),stx(6,mi(1),*),eme(6,mi(1),*),
+     &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
+     &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
+     &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
+     &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),prop(*),
+     &     fn(0:mi(2),*),xg(4,3),q(3,3),st(6,8),ep(6,8),
+     &     ul(24),flocal(24),aoff(24,24),s(60,60),sm(60,60),ff(60),
+     &     h,offset,emitc,numitc,gmitc,omzero,p2(3),bodyzero(3)
+      indexe=ipkon(nelem)
+      h=0.d0
+      ul=0.d0
+      do j=1,4
+        node=kon(indexe+j)
+        h=h+0.25d0*thicke(1,indexe+j)
+        do k=1,3
+          xg(j,k)=co(k,node)
+        enddo
+        do k=1,6
+          ul(6*(j-1)+k)=v(k,node)
+        enddo
+      enddo
+      emitc=elcon(1,1,ielmat(1,nelem))
+      numitc=elcon(2,1,ielmat(1,nelem))
+      if((emitc.le.0.d0).or.(numitc.le.-1.d0).or.
+     &   (numitc.ge.0.5d0).or.(h.le.0.d0)) then
+        write(*,*) '*ERROR in resultsmech_mitc4p: invalid material'
+        write(*,*) '       or thickness data'
+        call exit(201)
+      endif
+      gmitc=emitc/(2.d0*(1.d0+numitc))
+      q=0.d0
+      q(1,1)=emitc/(1.d0-numitc*numitc)
+      q(1,2)=numitc*q(1,1)
+      q(2,1)=q(1,2)
+      q(2,2)=q(1,1)
+      q(3,3)=gmitc
+      offset=prop(ielprop(nelem)+1)
+      call mitc4p_offset_matrix(xg,h,offset,aoff)
+      ul=matmul(aoff,ul)
+      call mitc4p_recover(xg,q,ul,h,st,ep)
+      stx(1:6,1:8,nelem)=st
+      eme(1:6,1:8,nelem)=ep
+      if(calcul_fn.ne.1) return
+      masszero=0
+      nloadzero=0
+      nbodyzero=0
+      neldummy=0
+      omzero=0.d0
+      p2=0.d0
+      bodyzero=0.d0
+      call e_c3d_mitc4p(co,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+     &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
+     &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
+     &     masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
+     &     nbodyzero,omzero,p2,0,bodyzero)
+      flocal=matmul(s(1:24,1:24),ul)
+      do j=1,4
+        node=kon(indexe+j)
+        do k=1,6
+          fn(k,node)=fn(k,node)+flocal(6*(j-1)+k)
+        enddo
+      enddo
+      return
+      end

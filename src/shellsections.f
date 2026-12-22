@@ -94,6 +94,7 @@
       enddo
       if((formulation.ne.'EXPANDED').and.
      &   (formulation.ne.'MITC4+').and.
+     &   (formulation.ne.'MITC3+').and.
      &   (formulation.ne.'MITC')) then
         write(*,*) '*ERROR reading *SHELL SECTION: unsupported'
         write(*,*) '       FORM=',formulation
@@ -173,7 +174,8 @@ c      enddo
       iset=i
       mitcfallbackwarned=.false.
       if((formulation.eq.'MITC4+').or.
-     &   (formulation.eq.'MITC')) then
+     &   (formulation.eq.'MITC').or.
+     &   (formulation.eq.'MITC3+')) then
         if(composite) then
           write(*,*) '*ERROR reading *SHELL SECTION: MITC does'
           write(*,*) '       not support COMPOSITE sections yet.'
@@ -197,7 +199,8 @@ c      enddo
       endif
       npropstart=-1
       if((formulation.eq.'MITC4+').or.
-     &   (formulation.eq.'MITC')) then
+     &   (formulation.eq.'MITC').or.
+     &   (formulation.eq.'MITC3+')) then
         if(nprop+1.gt.nprop_) then
           write(*,*) '*ERROR reading *SHELL SECTION: increase nprop_'
           ier=1
@@ -278,6 +281,15 @@ c            enddo
 !             Zero selects legacy expansion; positive values select a
 !             direct formulation.  Keep the formulation id for dispatch.
               ielform(ialset(j))=1
+            elseif(formulation.eq.'MITC3+') then
+              if(lakon(ialset(j))(1:2).ne.'S3') then
+                write(*,*) '*ERROR reading *SHELL SECTION: MITC3+'
+                write(*,*) '       requires ordinary S3; element ',
+     &              ialset(j)
+                ier=1
+                return
+              endif
+              ielform(ialset(j))=2
             elseif(formulation.eq.'MITC') then
               if(lakon(ialset(j))(1:2).eq.'S4'.and.
      &           lakon(ialset(j))(1:3).ne.'S4R') then
@@ -295,7 +307,7 @@ c            enddo
             else
               ielform(ialset(j))=0
             endif
-            if((ielform(ialset(j)).eq.1).and.(npropstart.ge.0))
+            if((ielform(ialset(j)).gt.0).and.(npropstart.ge.0))
      &           ielprop(ialset(j))=npropstart
             ielmat(1,ialset(j))=imaterial
             ielorien(1,ialset(j))=iorientation
@@ -338,6 +350,14 @@ c              enddo
                   return
                 endif
                 ielform(k)=1
+              elseif(formulation.eq.'MITC3+') then
+                if(lakon(k)(1:2).ne.'S3') then
+                  write(*,*) '*ERROR reading *SHELL SECTION: MITC3+'
+                  write(*,*) '       requires ordinary S3; element ',k
+                  ier=1
+                  return
+                endif
+                ielform(k)=2
               elseif(formulation.eq.'MITC') then
                 if(lakon(k)(1:2).eq.'S4'.and.
      &             lakon(k)(1:3).ne.'S4R') then
@@ -355,7 +375,7 @@ c              enddo
               else
                 ielform(k)=0
               endif
-              if((ielform(k).eq.1).and.(npropstart.ge.0))
+              if((ielform(k).gt.0).and.(npropstart.ge.0))
      &             ielprop(k)=npropstart
               ielmat(1,k)=imaterial
               ielorien(1,k)=iorientation

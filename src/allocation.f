@@ -994,10 +994,14 @@ c     Bernhardi end
             elseif((label.eq.'CPE3    ').or.
      &             (label.eq.'CPS3    ').or.
      &             (label.eq.'CAX3    ').or.
-     &             (label.eq.'M3D3    ').or.
-     &             (label.eq.'S3      ')) then
+     &             (label.eq.'M3D3    ')) then
               mi(1)=max(mi(1),2)
               ipdyn=max(ipdyn,2)
+              nope=3
+              nopeexp=9
+            elseif(label.eq.'S3      ') then
+              mi(1)=max(mi(1),6)
+              ipdyn=max(ipdyn,6)
               nope=3
               nopeexp=9
             elseif((label.eq.'CPE4R   ').or.

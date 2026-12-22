@@ -73,11 +73,7 @@
      &     thicke(mi(3),*),emeini(6,mi(1),*),clearini(3,9,*),
      &     pslavsurf(3,*),pmastsurf(6,*),smscale(*),sum1,sum2,
      &     scal,enerscal,elineng(6),t0g(2,*),t1g(2,*),aut(*),
-     &     aute(96),shptil(4,20),xthi(3,3),vthj,
-     &     smitc(60,60),smmitc(60,60),ffmitc(60),omzero,bodyzero(3),
-     &     dlocal(24),flocal(24),xgmitc(4,3),qmitc(3,3),
-     &     aoffmitc(24,24),offsetmitc,
-     &     stmitc(6,8),epmitc(6,8),hmitc,emitc,numitc,gmitc
+     &     aute(96),shptil(4,20),xthi(3,3),vthj
 !     
       include "gauss.f"
 !
@@ -114,6 +110,15 @@
         if((ipkon(i).lt.0).or.(lakonl(1:1).eq.'F')) cycle
 !     
         if(lakonl(1:7).eq.'DCOUP3D') cycle
+        if(lakonl(1:2).eq.'S3') then
+          call resultsmech_mitc3p(co,kon,ipkon,i,v,stx,eme,elcon,
+     &         nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
+     &         ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
+     &         plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,
+     &         mi,dtime,matname,thicke,prop,ielprop,fn,calcul_fn,
+     &         nmethod)
+          cycle
+        endif
 !     
 !     user elements
 !     
@@ -133,67 +138,12 @@
 !     degrees of freedom. Recover its internal nodal force from the same
 !     element tangent used by assembly so RF can be formed consistently.
         if(lakonl(1:2).eq.'S4') then
-          indexe=ipkon(i)
-          imat=ielmat(1,i)
-          emitc=elcon(1,1,imat)
-          numitc=elcon(2,1,imat)
-          hmitc=0.d0
-          do j=1,4
-            node1=kon(indexe+j)
-            hmitc=hmitc+0.25d0*thicke(1,indexe+j)
-            do k=1,3
-              xgmitc(j,k)=co(k,node1)
-            enddo
-          enddo
-          if((emitc.le.0.d0).or.(numitc.le.-1.d0).or.
-     &       (numitc.ge.0.5d0).or.(hmitc.le.0.d0)) then
-            write(*,*) '*ERROR in resultsmech: invalid native S4'
-            write(*,*) '       material or thickness data'
-            call exit(201)
-          endif
-          gmitc=emitc/(2.d0*(1.d0+numitc))
-          qmitc=0.d0
-          qmitc(1,1)=emitc/(1.d0-numitc*numitc)
-          qmitc(1,2)=numitc*qmitc(1,1)
-          qmitc(2,1)=qmitc(1,2)
-          qmitc(2,2)=qmitc(1,1)
-          qmitc(3,3)=gmitc
-          dlocal=0.d0
-          do j=1,4
-            do k=1,6
-              dlocal(6*(j-1)+k)=v(k,kon(indexe+j))
-            enddo
-          enddo
-          offsetmitc=prop(ielprop(i)+1)
-          call mitc4p_offset_matrix(xgmitc,hmitc,offsetmitc,
-     &         aoffmitc)
-          dlocal=matmul(aoffmitc,dlocal)
-          call mitc4p_recover(xgmitc,qmitc,dlocal,hmitc,stmitc,
-     &         epmitc)
-          stx(1:6,1:8,i)=stmitc
-          eme(1:6,1:8,i)=epmitc
-          if(calcul_fn.eq.1) then
-            masszero=0
-            nloadzero=0
-            nbodyzero=0
-            omzero=0.d0
-            bodyzero=0.d0
-            call e_c3d_mitc4p(co,kon,ipkon(i),i,smitc,smmitc,ffmitc,
-     &           elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
-     &           ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
-     &           plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
-     &           dtime,matname,thicke,masszero,nmethod,0,stx,stx,
-     &           prop(ielprop(i)+1),nloadzero,neldummy,nbodyzero,
-     &           omzero,bodyzero,0,
-     &           bodyzero)
-            flocal=matmul(smitc(1:24,1:24),dlocal)
-            do j=1,4
-              do k=1,6
-                fn(k,kon(ipkon(i)+j))=fn(k,kon(ipkon(i)+j))+
-     &               flocal(6*(j-1)+k)
-              enddo
-            enddo
-          endif
+          call resultsmech_mitc4p(co,kon,ipkon,i,v,stx,eme,elcon,
+     &         nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
+     &         ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
+     &         plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,
+     &         mi,dtime,matname,thicke,prop,ielprop,fn,calcul_fn,
+     &         nmethod)
           cycle
         endif
 !     

@@ -9,7 +9,8 @@ shell formulations based on the Mixed Interpolation of Tensorial Components
 | Existing topology | Current `FORM=MITC` behavior | MITC target/status |
 | --- | --- | --- |
 | Ordinary S4 (4-node quadrilateral) | Native MITC4+ | Implemented |
-| S3, S4R, S6, S8, and other unsupported shell topologies | Existing expanded route, with a warning | Topology-specific MITC is not implemented; MITC6/MITC8 targets remain proposed |
+| Ordinary S3 (3-node triangle) | Existing expanded route, with a warning | MITC3+ (Lee, Lee, and Bathe 2014) selected; guarded linear-static element stiffness dispatch is in progress, output recovery is not yet integrated |
+| S4R, S6, S8, and other unsupported shell topologies | Existing expanded route, with a warning | MITC6/MITC8 targets remain proposed; other topologies are not implemented |
 
 `FORM=` is the sole formulation keyword; this functionality is not released,
 so all in-repository decks and tools use the new spelling directly.
@@ -183,6 +184,37 @@ deliberately changed.
   remain comparison/context references. Before coding, extract and document
   the 2009 paper's precise interpolation, tying scheme, quadrature, and
   kinematic assumptions; do not infer them from the generic MITC6 name.
+
+- **MITC3+:** The selected initial S3 target is the linear formulation in
+  Y. Lee, P.-S. Lee, and K.-J. Bathe, “The MITC3+ shell element and its
+  performance,” *Computers & Structures* 138 (2014), 12–23,
+  [doi:10.1016/j.compstruc.2014.02.005](https://doi.org/10.1016/j.compstruc.2014.02.005).
+  The local source PDF is retained at
+  `work/references/mitc-shell-papers/Lee_Lee_Bathe_2014_MITC3plus_shell_element_performance.pdf`.
+  This selection is specifically the 2014 linear MITC3+ element, not the
+  separate MITC3i element, later membrane interpolation-cover enrichments, or
+  the later geometric-nonlinear extension.
+
+  The paper's flat triangular reference coordinates are `h1=1-r-s`, `h2=r`,
+  `h3=s`. Its cubic bubble is `f4=27*r*s*(1-r-s)` and the corner interpolation
+  functions are `fi=hi-f4/3`, `i=1..3`. Two internal bubble rotations enrich
+  bending and transverse shear; they do not enrich midsurface translations and
+  are statically condensed at element level. The paper's assumed covariant
+  shear field uses interior ties A `(1/6,2/3)`, B `(2/3,1/6)`, and C
+  `(1/6,1/6)` for its constant part, and ties D `(1/3+d,1/3-2d)`, E
+  `(1/3-2d,1/3+d)`, F `(1/3+d,1/3+d)` for its twisting part, with the published
+  `d=1/10000`. The paper uses a seven-point triangle rule for stiffness
+  integration. These values must be transcribed into executable tests and
+  independently checked against the printed equations before the kernel is
+  accepted.
+
+  The paper formulation has two director rotations per vertex and no nodal
+  drilling rotation. CalculiX's direct-shell route uses six DOFs per vertex;
+  a separate S3 drilling treatment is therefore a project integration choice,
+  not part of the cited MITC3+ formulation. The MITC4+ Hughes–Brezzi drilling
+  term must not be copied without a triangle-specific derivation and tests.
+  Likewise, offset-aware mapping must be applied consistently to the three
+  corner nodes while the two internal bubble rotations are condensed locally.
 - **MITC8:** Bathe and Dvorkin, “A formulation of general shell elements—the
   use of mixed interpolation of tensorial components,” *International Journal
   for Numerical Methods in Engineering* 22 (1986), 697–722,
@@ -695,11 +727,12 @@ behind adapters and validated at each solver boundary.
 - Keep the legacy US45 route separate until a deliberate compatibility or
   replacement decision is made.
 
-### Phase 2 — MITC6 and MITC8
+### Phase 2 — MITC3+, MITC6, and MITC8
 
-- Add the S6/MITC6 and S8/MITC8 combinations through their own kernels and
-  topology adapters while reusing only validated shared services; do not add
-  new user-element labels.
+- Add S3/MITC3+, S6/MITC6, and S8/MITC8 through their own kernels and topology
+  adapters while reusing only validated shared services; do not add new
+  user-element labels. MITC3+ needs its two-rotation bubble condensation and
+  its own assumed-shear interpolation; it is not an MITC4+ kernel on a triangle.
 - Confirm mesh/node ordering, result recovery, integration-point storage, and
   supported analysis procedures for each element independently.
 

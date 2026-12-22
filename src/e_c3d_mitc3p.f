@@ -1,0 +1,135 @@
+      subroutine e_c3d_mitc3p(co,kon,indexe,nelem,s,sm,ff,elcon,
+     &     nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,
+     &     norien,orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,
+     &     plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,
+     &     thicke,mass,nmethod,buckling,stx,sti,offset1,nload,
+     &     nelemload,nbody,omx,p2,coriolis,bodyfx)
+      implicit none
+      integer mi(*)
+      integer indexe,nelem,kon(*),nelcon(2,*),nrhcon(*),nalcon(2,*),
+     &     ielmat(mi(3),*),ielorien(mi(3),*),norien,ntmat_,ithermal(*),
+     &     iperturb(*),nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,
+     &     ncmat_,mass,nmethod,buckling,coriolis,nload,nelemload(2,*),
+     &     nbody,imat,iorien,ihyper,istiff,mattyp,kode,iint,i,j,node
+      real*8 co(3,*),s(60,60),sm(60,60),ff(60),p2(3),
+     &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
+     &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
+     &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
+     &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),stx(6,mi(1),*),
+     &     sti(6,mi(1),*),offset1,omx,bodyfx(3),xg(3,3),dm(3,3),
+     &     db(3,3),ds(2,2),kg(18,18),q(3,3),stiff(21),rho,coords(3),
+     &     t0l,t1l,elconloc(ncmat_),eth(6),plconloc(802),h,e,un,g
+      character*80 matname(*),amat
+
+      if(nmethod.ne.1) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: only linear static is'
+        write(*,*) '       supported by the native S3 path'
+        call exit(201)
+      endif
+      if((mass.ne.0).or.(buckling.ne.0).or.(coriolis.ne.0)) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: mass, buckling, and'
+        write(*,*) '       Coriolis support is not implemented'
+        call exit(201)
+      endif
+      if(ithermal(1).ne.0) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: thermal coupling is not'
+        write(*,*) '       implemented for the native S3 path'
+        call exit(201)
+      endif
+      if((dabs(omx).gt.1.d-30).or.(dabs(bodyfx(1)).gt.1.d-30).or.
+     &   (dabs(bodyfx(2)).gt.1.d-30).or.
+     &   (dabs(bodyfx(3)).gt.1.d-30).or.(nbody.gt.0)) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: body loads are not'
+        write(*,*) '       implemented for the native S3 path'
+        call exit(201)
+      endif
+      do i=1,nload
+        if(nelemload(1,i).eq.nelem) then
+          write(*,*) '*ERROR in e_c3d_mitc3p: element loads are not'
+          write(*,*) '       implemented for the native S3 path'
+          call exit(201)
+        endif
+      enddo
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: prestress stiffness is'
+        write(*,*) '       not implemented for the native S3 path'
+        call exit(201)
+      endif
+
+      imat=ielmat(1,nelem)
+      if(imat.le.0) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: missing material'
+        call exit(201)
+      endif
+      iorien=0
+      if(norien.gt.0) iorien=max(0,ielorien(1,nelem))
+      if(iorien.ne.0) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: material orientations'
+        write(*,*) '       are not implemented for the native S3 path'
+        call exit(201)
+      endif
+      if(nelcon(1,imat).ne.2) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: only isotropic elastic'
+        write(*,*) '       materials are supported at this stage'
+        call exit(201)
+      endif
+
+      h=0.d0
+      coords=0.d0
+      t0l=0.d0
+      t1l=0.d0
+      do j=1,3
+        node=kon(indexe+j)
+        h=h+thicke(1,indexe+j)/3.d0
+        do i=1,3
+          xg(j,i)=co(i,node)
+          coords(i)=coords(i)+co(i,node)/3.d0
+        enddo
+      enddo
+      if(h.le.0.d0) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: nonpositive thickness'
+        call exit(201)
+      endif
+      do j=1,3
+        if(dabs(thicke(1,indexe+j)-h).gt.1.d-10*h) then
+          write(*,*) '*ERROR in e_c3d_mitc3p: nonuniform nodal'
+          write(*,*) '       thickness is not yet supported'
+          call exit(201)
+        endif
+      enddo
+      amat=matname(imat)
+      kode=nelcon(1,imat)
+      ihyper=0
+      istiff=0
+      iint=1
+      call materialdata_me(elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
+     &     imat,amat,iorien,coords,orab,ntmat_,stiff,rho,nelem,
+     &     ithermal,alzero,mattyp,t0l,t1l,ihyper,istiff,elconloc,
+     &     eth,kode,plicon,nplicon,plkcon,nplkcon,npmat_,plconloc,
+     &     mi(1),dtime,iint,xstiff,ncmat_,iperturb)
+      e=elconloc(1)
+      un=elconloc(2)
+      if((e.le.0.d0).or.(un.le.-1.d0).or.(un.ge.0.5d0)) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: invalid elastic constants'
+        call exit(201)
+      endif
+      g=e/(2.d0*(1.d0+un))
+      q=0.d0
+      q(1,1)=e/(1.d0-un*un)
+      q(1,2)=un*q(1,1)
+      q(2,1)=q(1,2)
+      q(2,2)=q(1,1)
+      q(3,3)=g
+      dm=h*q
+      db=(h**3/12.d0)*q
+      ds=0.d0
+      ds(1,1)=5.d0*g*h/6.d0
+      ds(2,2)=ds(1,1)
+      call mitc3p_kglobal(xg,dm,db,ds,g*h,kg)
+      call mitc3p_offset_transform(xg,h,offset1,kg)
+      s=0.d0
+      sm=0.d0
+      ff=0.d0
+      s(1:18,1:18)=kg
+      return
+      end

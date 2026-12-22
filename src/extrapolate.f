@@ -415,7 +415,20 @@
      &         ne,mi,ndim,orab,ielorien,co,iorienloc,cflag,
      &         vold,iforce,ielmat,thicke,ielprop,prop,i)
           cycle
-        elseif(lakonl(1:2).eq.'S4') then
+         elseif(lakonl(1:2).eq.'S3') then
+!     Native MITC3+ has three shell nodes and six section values
+!     (three points on each face).
+          nope=3
+          do j=1,nope
+            do k=1,nfield
+              field(k,j)=0.d0
+              do l=1,6
+                field(k,j)=field(k,j)+yi(k,l,i)/6.d0
+              enddo
+            enddo
+          enddo
+          goto 1020
+         elseif(lakonl(1:2).eq.'S4') then
 !     Native MITC4+ stores four midsurface nodes and eight surface
 !     integration-point values (four Gauss points on each face). Average
 !     these to the four shell nodes for standard nodal FRD output.

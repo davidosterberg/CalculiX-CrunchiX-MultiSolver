@@ -127,6 +127,10 @@ c     Bernhardi start
           if((lakon(i)(1:2).eq.'S4').and.(ielform(i).eq.1)) then
             nope=4
             ndof=6
+          elseif((lakon(i)(1:2).eq.'S3').and.
+     &           (ielform(i).eq.2)) then
+            nope=3
+            ndof=6
           elseif(lakon(i)(1:5).eq.'C3D8I') then
             nope=11
             ndof=3

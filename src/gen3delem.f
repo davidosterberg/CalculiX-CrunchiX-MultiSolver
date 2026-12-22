@@ -123,7 +123,16 @@
 !         nodal thickness here because the legacy map pass normally does it.
           if(ielform(i).gt.0) then
             indexe=ipkon(i)
-            do j=1,4
+            if(lakon(i)(1:2).eq.'S3') then
+              numnod=3
+            elseif(lakon(i)(1:2).eq.'S4') then
+              numnod=4
+            else
+              write(*,*) '*ERROR in gen3delem: unsupported native shell'
+              write(*,*) '       element ',i,' has label ',lakon(i)
+              call exit(201)
+            endif
+            do j=1,numnod
               node=kon(indexe+j)
               if(thicke(1,indexe+j).lt.-0.5d0) then
                 if(thickn(1,node).le.0.d0) then

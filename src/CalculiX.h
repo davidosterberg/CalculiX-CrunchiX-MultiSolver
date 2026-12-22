@@ -4249,6 +4249,7 @@ void results(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 	     ITG *jqt,ITG *mortartrafoflag,ITG *intscheme,
 	     double *physcon,double *dam,double *damn,ITG *iponoel);
 
+
 void FORTRAN(resultsem,(double *co,ITG *kon,ITG *ipkon,char *lakon,
              double *v,double *elcon,ITG *nelcon,ITG *ielmat,ITG *ntmat_,
              double *vold,double *dtime,char *matname,ITG *mi,ITG *ncmat_,
@@ -4317,7 +4318,7 @@ void FORTRAN(resultsmech,(double *co,ITG *kon,ITG *ipkon,char *lakon,ITG *ne,
           ITG *kscale,ITG *list,ITG *ilist,double *smscale,ITG *mscalmethod,
 	  double *enerscal,double *t0g,double *t1g,ITG *islavelinv,
 	  double *aut,ITG *irowt,ITG *jqt,ITG *mortartrafoflag,
-	  ITG *intscheme,double *physcon));
+          ITG *intscheme,double *physcon));
 
 void *resultsmechmt(ITG *i);
 

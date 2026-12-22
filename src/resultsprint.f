@@ -321,6 +321,18 @@ c     &       ne,cflag,co,vold,iforce,mi,ielprop,prop)
                 enddo
               endif
             enddo
+          elseif((ipkon(i).ge.0).and.(lakon(i)(1:2).eq.'S3')) then
+            do j=1,3
+              node=kon(ipkon(i)+j)
+              if(inum(node).gt.0) then
+                do k=1,6
+                  do l=1,6
+                    een(k,node)=een(k,node)+
+     &                  eme(k,l,i)/(6.d0*inum(node))
+                  enddo
+                enddo
+              endif
+            enddo
           endif
         enddo
         iextrapolate=1

@@ -265,6 +265,7 @@ e_c3d_cs_se.f \
 e_c3d_duds.f \
 e_c3d_em.f \
 e_c3d.f \
+e_c3d_mitc3p.f \
 e_c3d_mitc4p.f \
 e_c3d_plhs.f \
 e_c3d_prhs.f \
@@ -555,6 +556,7 @@ modf.f \
 modifympc.f \
 modifystressstiff.f \
 mitc4p_sub.f \
+mitc3p_sub.f \
 moehring.f \
 mohrcoulomb.f \
 mohrcoulombhardenings.f \
@@ -752,6 +754,7 @@ resultsini_em.f \
 resultsini_mortar.f \
 resultsk.f \
 resultsmech.f \
+resultsmech_mitc.f \
 resultsmech_matrix.f \
 resultsmech_se.f \
 resultsmech_u1.f \

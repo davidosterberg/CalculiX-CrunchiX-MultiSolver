@@ -365,12 +365,31 @@ suite or proof of finite-rotation objectivity.
 
 ## Shell formulation keywords
 
+## MITC3+ kernel prototype
+
+`run_mitc3p_kernel_tests.py` currently compiles the standalone MITC3+ kernel
+helpers and checks the published cubic bubble interpolation and assumed-shear
+field, a skew-triangle 20-DOF stiffness matrix, symmetry, six rigid-body modes,
+and the 18-DOF Schur-complement result after condensing the two bubble
+rotations. This is kernel-level verification only. A guarded linear-static
+stiffness path is connected to explicit `FORM=MITC3+` selection, but solver-level
+regression and result/stress recovery are not yet integrated. The drilling
+policy remains unqualified; mass, modal, buckling, stress-stiffening, and
+Coriolis support are not implemented.
+
+```bash
+python test_NewLib/native_shells/run_mitc3p_kernel_tests.py
+```
+
 `*SHELL SECTION` uses `FORM=` to select a formulation. `FORM=MITC4+` selects the native formulation for ordinary S4
 elements. `FORM=MITC` selects the native MITC4+ formulation for ordinary S4
 elements in the section ELSET and retains the expanded formulation for S3
 elements. All other topologies use the existing expanded route, with a warning;
 this permits a mixed S3/S4 section without implying that triangles use MITC.
 `FORM=MITC4+` is strict and rejects any element other than ordinary S4.
+`FORM=MITC3+` is strict and requires ordinary S3; its guarded linear-static
+stiffness route is under development. Do not treat it as production-ready until
+solver-level regression and stress/result recovery are complete.
 
 The focused regression checks `FORM=MITC4+` and `FORM=MITC` against the
 analytical S4 patch, verifies mixed S3/S4 fallback for `FORM=MITC`, and checks
