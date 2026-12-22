@@ -441,6 +441,30 @@ The probe checks the linear perturbation initial-stress stiffness and the
 linear Coriolis matrix; it does not validate nonlinear shell response or
 general rotating-shell load cases.
 
+## Linear capability comparison: US3 and native MITC4+
+
+The table records focused regression coverage, not certification of every
+load, mesh, or material combination.
+
+| Capability | US3 reference | Native MITC4+ |
+| --- | --- | --- |
+| Linear static response | Targeted displacement, membrane-patch, rigid-motion, gravity, and centrifugal probes pass in `run_us3_tests.py`. | Analytical static S4 patch passes in the native formulation regression. |
+| Modal frequency | Baseline and centrifugal-perturbation frequency probes pass in `run_us3_tests.py`. | Modal patch, free rigid modes, and density scaling pass in `run_mitc4p_modal_test.py`. |
+| Preload stress stiffening | Tensile preload raises the perturbation frequency in `run_us3_tests.py`. | Tensile-preload perturbation-frequency check passes in `run_mitc4p_stress_coriolis_test.py`. |
+| Linear buckling | US3 plate and beam reference decks are available; the plate reference factor is 3.633148. | Six-mode plate regression passes; first factor 3.617038 in `run_mitc4p_buckling_test.py`. |
+| Coriolis | Analytical complex-frequency whirl split and a rotating steady-state response comparison pass in `run_us3_tests.py`. | Analytical complex-frequency whirl split passes in `run_mitc4p_stress_coriolis_test.py`; broader rotating-shell cases and steady-state response are not yet validated. |
+| General loads | Gravity and centrifugal probes pass. A local nonlinear uniform-pressure membrane smoke case completed all 50 increments; the corrected rim-reaction balance matched the integrated pressure resultant within 4.1e-8 relative error. The coarse 4x16 mesh center displacement was about 6% below the reference, so this is routing/equilibrium evidence, not mesh-accuracy validation. | General body and element loads are not implemented in the native element path; Coriolis uses a dedicated assembly path. |
+
+The current native MITC4+ scope is ordinary four-node S4, isotropic linear
+elastic material, and uniform thickness. Thermal coupling, orientations,
+non-isotropic materials, nonuniform thickness, nonlinear geometry, and
+post-buckling are not supported. US3 is a three-node user element and has a
+broader material path (including isotropic rate-independent J2, without
+kinematic hardening). These differences mean that US3 is a reference for
+selected capabilities, not proof of equivalence between the formulations. The
+US3 pressure result is a focused smoke test only: broader mesh-convergence and
+pressure-response validation remain open.
+
 ## Out-of-plane cantilever bending
 
 `run_out_of_plane_bending.py` models a flat cantilever (length 10, width 2,
