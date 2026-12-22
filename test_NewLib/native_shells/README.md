@@ -388,10 +388,13 @@ frequency path on the same clamped 2-by-2 quadrilateral patch as expanded S4.
 It checks that twelve native modes are positive, verifies six near-zero rigid
 modes on free patches of both formulations, compares the first three elastic
 frequencies on those free patches, and checks that doubling density scales the
-first elastic frequency by `1/sqrt(2)`. Mode-shape correlation and modal
-mesh-convergence checks remain future work. The heavily constrained patch's
-higher frequencies differ substantially between formulations, so those values
-are printed as diagnostics rather than asserted equivalent.
+first elastic frequency by `1/sqrt(2)`. It also verifies that all requested
+native modes contain nodal displacement records in the FRD output. This
+focused small-patch runner does not assert mode-shape correlation or mesh
+refinement; those exploratory cantilever comparisons are kept in the workspace
+validation record. The heavily constrained patch's higher frequencies differ
+substantially between formulations, so those values are printed as diagnostics
+rather than asserted equivalent.
 
 ```bash
 python test_NewLib/native_shells/run_mitc4p_modal_test.py \

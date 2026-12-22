@@ -50,7 +50,7 @@ def modal_deck(*, native: bool, density: float, modes: int, free: bool) -> str:
             lines.extend((f"{node},1,2,0.", f"{node},6,6,0."))
             if x == 0.0:
                 lines.append(f"{node},3,5,0.")
-    lines.extend(("*STEP", "*FREQUENCY", str(modes), "*END STEP"))
+    lines.extend(("*STEP", "*FREQUENCY", str(modes), "*NODE FILE", "U", "*END STEP"))
     return "\n".join(lines) + "\n"
 
 
@@ -77,7 +77,36 @@ def read_frequencies(dat: str, expected: int) -> list[float]:
     return frequencies
 
 
-def run_case(executable: Path, work: Path, name: str, deck: str, modes: int) -> list[float]:
+def read_modal_displacement_counts(frd: str) -> list[int]:
+    counts: list[int] = []
+    mode_count: int | None = None
+    in_displacements = False
+    for line in frd.splitlines():
+        mode = re.match(r"^\s*1PMODE\s+(\d+)", line)
+        if mode:
+            mode_count = 0
+            in_displacements = False
+        elif mode_count is not None and re.match(r"^\s*-4\s+DISP\b", line):
+            in_displacements = True
+        elif mode_count is not None and line.strip() == "-3":
+            counts.append(mode_count)
+            mode_count = None
+            in_displacements = False
+        elif mode_count is not None and in_displacements and re.match(
+            r"^\s*-1\s+\d+", line
+        ):
+            mode_count += 1
+    return counts
+
+
+def run_case(
+    executable: Path,
+    work: Path,
+    name: str,
+    deck: str,
+    modes: int,
+    expected_mode_nodes: int = 0,
+) -> list[float]:
     (work / f"{name}.inp").write_text(deck)
     result = subprocess.run(
         [str(executable), name], cwd=work, capture_output=True, text=True, check=False
@@ -87,7 +116,19 @@ def run_case(executable: Path, work: Path, name: str, deck: str, modes: int) -> 
             f"{name}: CalculiX failed (exit {result.returncode})\n"
             f"{result.stdout}\n{result.stderr}"
         )
-    return read_frequencies((work / f"{name}.dat").read_text(errors="replace"), modes)
+    frequencies = read_frequencies(
+        (work / f"{name}.dat").read_text(errors="replace"), modes
+    )
+    if expected_mode_nodes:
+        counts = read_modal_displacement_counts(
+            (work / f"{name}.frd").read_text(errors="replace")
+        )
+        if len(counts) != modes or any(count != expected_mode_nodes for count in counts):
+            raise AssertionError(
+                f"{name}: expected {expected_mode_nodes} nodal displacement records "
+                f"for each of {modes} modes; got {counts}"
+            )
+    return frequencies
 
 
 def main() -> int:
@@ -115,6 +156,7 @@ def main() -> int:
                 "native_mitc4p_clamped",
                 modal_deck(native=True, density=density, modes=12, free=False),
                 12,
+                expected_mode_nodes=9,
             )
             if any(value <= 0.0 for value in native):
                 raise AssertionError("clamped native MITC4+ patch has a nonpositive mode")
@@ -175,6 +217,7 @@ def main() -> int:
         return 1
 
     print("PASS native MITC4+ modal assembly: 12 clamped modes are positive")
+    print("PASS native MITC4+ FRD: all 12 modes contain nodal displacement vectors")
     print(
         "  clamped-patch diagnostic, expanded S4 first six: "
         f"{expanded[:6]}"
