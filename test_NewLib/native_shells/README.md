@@ -427,6 +427,20 @@ material orientations, nonuniform thickness, and non-isotropic materials are
 not supported. This regression establishes the flat-plate linear buckling
 case; it does not validate nonlinear or post-buckling response.
 
+`run_mitc4p_stress_coriolis_test.py` follows the US3 preload and analytical
+whirl-split probes with native MITC4+. A tensile preload must raise the first
+perturbation frequency, and a symmetric two-coordinate rotor must reproduce
+the analytical Coriolis split. Run it with:
+
+```bash
+python test_NewLib/native_shells/run_mitc4p_stress_coriolis_test.py \
+  --ccx build/nldiag-dev/CalculiX.exe
+```
+
+The probe checks the linear perturbation initial-stress stiffness and the
+linear Coriolis matrix; it does not validate nonlinear shell response or
+general rotating-shell load cases.
+
 ## Out-of-plane cantilever bending
 
 `run_out_of_plane_bending.py` models a flat cantilever (length 10, width 2,

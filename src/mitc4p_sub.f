@@ -306,6 +306,58 @@ C     The drilling rotation has no independent rotary inertia.
       Mg=MATMUL(TRANSPOSE(tmg),MATMUL(Ml,tmg))
       RETURN
       END
+      SUBROUTINE mitc4p_coriolis(Xg,Rho,H,Omx,Axis,C)
+C     Consistent translational Coriolis matrix for a rotating shell.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3),Rho,H,Omx,Axis(3)
+      REAL*8, INTENT(INOUT) :: C(24,24)
+      REAL*8 :: X(4,3),xc(3),tm(3,3),tmg(24,24),N(4)
+      REAL*8 :: dNr(4),dNs(4),Jm(2,2),invJm(2,2),detJm
+      REAL*8 :: detinvJm,dx(4),dy(4),gp(2),r,s,weight,factor
+      REAL*8 :: spin(3,3)
+      INTEGER :: i,j,k,l,ii,jj
+      xc=0.d0
+      DO i=1,4
+        xc=xc+0.25d0*Xg(i,:)
+      ENDDO
+      CALL mitc4p_csys(Xg,tm,tmg)
+      DO i=1,4
+        X(i,:)=MATMUL(tm,Xg(i,:)-xc)
+      ENDDO
+      spin(1,1)=0.d0
+      spin(1,2)=-Axis(3)
+      spin(1,3)= Axis(2)
+      spin(2,1)= Axis(3)
+      spin(2,2)=0.d0
+      spin(2,3)=-Axis(1)
+      spin(3,1)=-Axis(2)
+      spin(3,2)= Axis(1)
+      spin(3,3)=0.d0
+      gp(1)=-1.d0/DSQRT(3.d0)
+      gp(2)= 1.d0/DSQRT(3.d0)
+      DO j=1,2
+        DO i=1,2
+          r=gp(i)
+          s=gp(j)
+          CALL mitc4p_parent(r,s,X,N,dNr,dNs,Jm,invJm,
+     &         detJm,detinvJm,dx,dy)
+          weight=ABS(detJm)
+          factor=2.d0*Rho*H*DSQRT(Omx)*weight
+          DO k=1,4
+            DO l=1,4
+              DO ii=1,3
+                DO jj=1,3
+                  C(6*(k-1)+ii,6*(l-1)+jj)=
+     &                 C(6*(k-1)+ii,6*(l-1)+jj)+
+     &                 factor*N(k)*N(l)*spin(ii,jj)
+                ENDDO
+              ENDDO
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
       SUBROUTINE mitc4p_k6(X,Dm,Db,Ds,K)
 C     Prototype local-frame six-DOF realization; see mitc4p_kglobal.
       IMPLICIT NONE

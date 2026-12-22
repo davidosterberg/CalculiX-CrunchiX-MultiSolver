@@ -26,7 +26,8 @@
      &  t0,t1,ithermal,prestr,
      &  iprestr,vold,iperturb,sti,nzs,stx,adb,aub,iexpl,plicon,
      &  nplicon,plkcon,nplkcon,xstiff,npmat_,dtime,
-     &  matname,mi,ncmat_,ttime,time,istep,iinc,ibody,ielprop,prop)
+     &  matname,thicke,mi,ncmat_,ttime,time,istep,iinc,ibody,ielprop,
+     &  prop)
 !
 !     filling the damping matrix in spare matrix format (sm)
 !
@@ -54,7 +55,8 @@
      &  vold(0:mi(2),*),s(60,60),ff(60),prop(*),dd,
      &  sti(6,mi(1),*),sm(60,60),stx(6,mi(1),*),adb(*),aub(*),
      &  elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
-     &  alcon(0:6,ntmat_,*),alzero(*),orab(7,*),xbody(7,*),cgr(4,*)
+     &  alcon(0:6,ntmat_,*),alzero(*),orab(7,*),xbody(7,*),cgr(4,*),
+     &  xgmitc(4,3),rho,h,cm(24,24),thicke(mi(3),*)
 !
       real*8 plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &  xstiff(27,mi(1),*)
@@ -90,11 +92,16 @@
         indexe=ipkon(i)
         ius3=0
 c     Bernhardi start
-        if(lakon(i)(1:3).eq.'US3') then
-           nope=3
-           ndpn=6
-           ndof=18
-           ius3=1
+         if(lakon(i)(1:3).eq.'US3') then
+            nope=3
+            ndpn=6
+            ndof=18
+            ius3=1
+         elseif(lakon(i)(1:2).eq.'S4') then
+            nope=4
+            ndpn=6
+            ndof=24
+            ius3=2
         elseif(lakon(i)(1:5).eq.'C3D8I') then
            nope=11
            ndpn=3
@@ -152,11 +159,25 @@ c     Bernhardi end
            if(index.eq.0) cycle loop
         enddo
 !     
-         if(ius3.eq.1) then
-            imat=ielmat(1,i)
-            call us3_corio(co,konl,p2,om,
+          if(ius3.eq.1) then
+             imat=ielmat(1,i)
+             call us3_corio(co,konl,p2,om,
      &           rhcon(1,1,imat),prop(ielprop(i)+1),s)
-         else
+          elseif(ius3.eq.2) then
+             imat=ielmat(1,i)
+             do j=1,4
+                xgmitc(j,:)=co(:,konl(j))
+             enddo
+             rho=rhcon(1,1,imat)
+             h=0.d0
+             do j=1,4
+                h=h+0.25d0*thicke(1,konl(j))
+             enddo
+             cm=0.d0
+             call mitc4p_coriolis(xgmitc,rho,h,om,p2,cm)
+             s=0.d0
+             s(1:24,1:24)=cm
+          else
          call e_corio(co,nk,konl,lakon(i),p1,p2,om,bodyf,nbody,s,sm,
      &          ff,i,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
      &          alzero,ielmat,ielorien,norien,orab,ntmat_,

@@ -137,7 +137,8 @@
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
-     &       mass,nmethod,buckling,stx,nload,nelemload,nbody,omx,bodyfx)
+     &       mass,nmethod,buckling,stx,sti,nload,nelemload,nbody,
+     &       omx,p2,coriolis,bodyfx)
         return
       endif
 c     Bernhardi start

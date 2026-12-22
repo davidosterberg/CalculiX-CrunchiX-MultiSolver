@@ -2356,7 +2356,8 @@ void FORTRAN(mafillcorio,(double *co,ITG *nk,ITG *kon,ITG *ipkon,
                double *adb,double *aub,ITG *iexpl,
                double *plicon,ITG *nplicon,double *plkcon,ITG *nplkcon,
                double *xstiff,
-               ITG *npmat_,double *dtime,char *matname,ITG *mi,
+               ITG *npmat_,double *dtime,char *matname,double *thicke,
+                ITG *mi,
                ITG *ncmat_,double *ttime,double *time,
                ITG *istep,ITG *kinc,ITG *ibody,ITG *ielprop,double *prop));
 
