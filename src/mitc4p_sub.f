@@ -306,10 +306,63 @@ C     The drilling rotation has no independent rotary inertia.
       Mg=MATMUL(TRANSPOSE(tmg),MATMUL(Ml,tmg))
       RETURN
       END
-      SUBROUTINE mitc4p_coriolis(Xg,Rho,H,Omx,Axis,C)
+      SUBROUTINE mitc4p_offset_matrix(Xg,H,Offset,Aoff)
+C     Map reference-surface shell DOFs to midsurface DOFs for a planar S4.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3),H,Offset
+      REAL*8, INTENT(OUT) :: Aoff(24,24)
+      REAL*8 :: tm(3,3),tmg(24,24),xc(3),normal(3),d(3)
+      REAL*8 :: scale,dist
+      INTEGER :: i,j,k,base
+      Aoff=0.d0
+      DO i=1,24
+        Aoff(i,i)=1.d0
+      ENDDO
+      IF(Offset.EQ.0.d0) RETURN
+      CALL mitc4p_csys(Xg,tm,tmg)
+      xc=0.d0
+      DO i=1,4
+        xc=xc+0.25d0*Xg(i,:)
+      ENDDO
+      normal=tm(3,:)
+      scale=0.d0
+      DO i=1,4
+        scale=MAX(scale,SQRT(DOT_PRODUCT(Xg(i,:)-xc,
+     &       Xg(i,:)-xc)))
+        dist=ABS(DOT_PRODUCT(Xg(i,:)-xc,normal))
+        IF(dist.GT.1.d-8*MAX(scale,1.d0)) THEN
+          WRITE(*,*) '*ERROR in mitc4p_offset_matrix: nonzero OFFSET'
+          WRITE(*,*) '       currently requires a planar S4 element'
+          CALL EXIT(201)
+        ENDIF
+      ENDDO
+      d=-Offset*H*normal
+      DO i=1,4
+        base=6*(i-1)
+C       u_mid = u_ref + theta cross d.
+        Aoff(base+1,base+5)= d(3)
+        Aoff(base+1,base+6)=-d(2)
+        Aoff(base+2,base+4)=-d(3)
+        Aoff(base+2,base+6)= d(1)
+        Aoff(base+3,base+4)= d(2)
+        Aoff(base+3,base+5)=-d(1)
+      ENDDO
+      RETURN
+      END
+      SUBROUTINE mitc4p_offset_transform(Xg,H,Offset,K)
+C     Transform a midsurface matrix to the shell reference-surface DOFs.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3),H,Offset
+      REAL*8, INTENT(INOUT) :: K(24,24)
+      REAL*8 :: Aoff(24,24)
+      CALL mitc4p_offset_matrix(Xg,H,Offset,Aoff)
+      K=MATMUL(TRANSPOSE(Aoff),MATMUL(K,Aoff))
+      RETURN
+      END
+      SUBROUTINE mitc4p_coriolis(Xg,Rho,H,Omx,Axis,Offset,C)
 C     Consistent translational Coriolis matrix for a rotating shell.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: Xg(4,3),Rho,H,Omx,Axis(3)
+      REAL*8, INTENT(IN) :: Xg(4,3),Rho,H,Omx,Axis(3),Offset
       REAL*8, INTENT(INOUT) :: C(24,24)
       REAL*8 :: X(4,3),xc(3),tm(3,3),tmg(24,24),N(4)
       REAL*8 :: dNr(4),dNs(4),Jm(2,2),invJm(2,2),detJm
@@ -356,6 +409,7 @@ C     Consistent translational Coriolis matrix for a rotating shell.
           ENDDO
         ENDDO
       ENDDO
+      CALL mitc4p_offset_transform(Xg,H,Offset,C)
       RETURN
       END
       SUBROUTINE mitc4p_k6(X,Dm,Db,Ds,K)

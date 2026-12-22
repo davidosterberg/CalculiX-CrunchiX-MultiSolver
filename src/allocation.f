@@ -2153,6 +2153,7 @@ c            nmpc_=nmpc_+3
             if((textpart(i)(6:11).eq.'MITC4+').or.
      &         (textpart(i)(6:9).eq.'MITC')) then
               mi(2)=max(mi(2),6)
+              nprop_=nprop_+1
             endif
           elseif(textpart(i)(1:9).eq.'COMPOSITE') then
             composite=.true.

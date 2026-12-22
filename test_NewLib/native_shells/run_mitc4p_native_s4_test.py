@@ -180,7 +180,68 @@ U
                 f"FORM=MITC4+ did not reject the S3 element\n{strict_output}"
             )
 
+        # A tensile force on the positive shell reference surface produces
+        # the same result as its force-plus-moment equivalent on the midsurface.
+        eccentric = """*HEADING
+MITC4+ eccentric reference-surface tensile load
+*NODE,NSET=ALLNODES
+1,0.,0.,0.
+2,1.,0.,0.
+3,1.,1.,0.
+4,0.,1.,0.
+*ELEMENT,TYPE=S4,ELSET=SHELL
+1,1,2,3,4
+*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT,FORM=MITC4+,OFFSET=0.5
+0.1
+*MATERIAL,NAME=MAT
+*ELASTIC
+210000.,0.3
+*BOUNDARY
+1,1,6,0.
+4,1,6,0.
+*STEP
+*STATIC
+1.,1.,1.e-6,1.
+*CLOAD
+2,1,50.
+3,1,50.
+*NODE FILE,OUTPUT=2D
+U
+*END STEP
+"""
+        equivalent = eccentric.replace(",OFFSET=0.5", "").replace(
+            "2,1,50.\n3,1,50.", "2,1,50.\n2,5,2.5\n3,1,50.\n3,5,2.5"
+        )
+        eccentric_results: dict[str, dict[int, list[float]]] = {}
+        for job, deck in (("eccentric_offset", eccentric),
+                          ("equivalent_midsurface", equivalent)):
+            (work / f"{job}.inp").write_text(deck)
+            run = subprocess.run(
+                [str(executable), job], cwd=work,
+                capture_output=True, text=True, check=False
+            )
+            if run.returncode != 0 or "Job finished" not in run.stdout:
+                raise AssertionError(
+                    f"{job} solver run failed\n{run.stdout}\n{run.stderr}"
+                )
+            eccentric_results[job] = field_values(
+                (work / f"{job}.frd").read_text(errors="replace"), 0, "DISP"
+            )
+        for node in range(1, 5):
+            offset_dofs = eccentric_results["eccentric_offset"][node]
+            midsurface_dofs = offset_dofs.copy()
+            midsurface_dofs[0] -= 0.05 * offset_dofs[4]
+            midsurface_dofs[1] += 0.05 * offset_dofs[3]
+            for dof in range(6):
+                close(
+                    midsurface_dofs[dof],
+                    eccentric_results["equivalent_midsurface"][node][dof],
+                    1.e-7,
+                    f"eccentric load equivalence node {node} DOF {dof + 1}",
+                )
+
         print("PASS native S4 formulation keyword and mixed S3/S4 dispatch")
+        print("PASS OFFSET=0.5 tensile load matches the equivalent midsurface moment")
         print("  FORM=MITC4+ and FORM=MITC match the analytical native patch")
         print("  FORM=MITC runs mixed S3/S4 and reports the expanded S3 fallback")
         print("  FORM=MITC4+ rejects a section that includes S3")

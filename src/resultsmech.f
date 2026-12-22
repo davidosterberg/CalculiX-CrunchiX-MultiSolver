@@ -76,6 +76,7 @@
      &     aute(96),shptil(4,20),xthi(3,3),vthj,
      &     smitc(60,60),smmitc(60,60),ffmitc(60),omzero,bodyzero(3),
      &     dlocal(24),flocal(24),xgmitc(4,3),qmitc(3,3),
+     &     aoffmitc(24,24),offsetmitc,
      &     stmitc(6,8),epmitc(6,8),hmitc,emitc,numitc,gmitc
 !     
       include "gauss.f"
@@ -163,6 +164,10 @@
               dlocal(6*(j-1)+k)=v(k,kon(indexe+j))
             enddo
           enddo
+          offsetmitc=prop(ielprop(i)+1)
+          call mitc4p_offset_matrix(xgmitc,hmitc,offsetmitc,
+     &         aoffmitc)
+          dlocal=matmul(aoffmitc,dlocal)
           call mitc4p_recover(xgmitc,qmitc,dlocal,hmitc,stmitc,
      &         epmitc)
           stx(1:6,1:8,i)=stmitc
@@ -178,7 +183,8 @@
      &           ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
      &           plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
      &           dtime,matname,thicke,masszero,nmethod,0,stx,stx,
-     &           nloadzero,neldummy,nbodyzero,omzero,bodyzero,0,
+     &           prop(ielprop(i)+1),nloadzero,neldummy,nbodyzero,
+     &           omzero,bodyzero,0,
      &           bodyzero)
             flocal=matmul(smitc(1:24,1:24),dlocal)
             do j=1,4

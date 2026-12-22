@@ -2,7 +2,8 @@
      &     nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,
      &     norien,orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,
      &     plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,
-     &     thicke,mass,nmethod,buckling,stx,sti,nload,nelemload,nbody,
+     &     thicke,mass,nmethod,buckling,stx,sti,offset1,nload,
+     &     nelemload,nbody,
      &     omx,p2,coriolis,bodyfx)
       implicit none
       integer mi(*)
@@ -17,7 +18,7 @@
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),stx(6,mi(1),*),
-     &     sti(6,mi(1),*),
+     &     sti(6,mi(1),*),offset1,
      &     omx,bodyfx(3),
      &     xg(4,3),dm(3,3),db(3,3),ds(2,2),kg(24,24),mg(24,24),
      &     q(3,3),
@@ -122,17 +123,20 @@
       ds(1,1)=5.d0*g*h/6.d0
       ds(2,2)=ds(1,1)
       call mitc4p_kglobal(xg,dm,db,ds,kg)
+      call mitc4p_offset_transform(xg,h,offset1,kg)
       s=0.d0
       sm=0.d0
       ff=0.d0
       if(buckling.eq.1) then
         call mitc4p_kg(xg,stx(1,1,nelem),h,kg)
+        call mitc4p_offset_transform(xg,h,offset1,kg)
         sm(1:24,1:24)=kg
         return
       endif
       s(1:24,1:24)=kg
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
         call mitc4p_kg(xg,sti(1,1,nelem),h,kg)
+        call mitc4p_offset_transform(xg,h,offset1,kg)
         s(1:24,1:24)=s(1:24,1:24)-kg
       endif
       if((mass.eq.1).or.(coriolis.eq.1)) then
@@ -142,9 +146,10 @@
           call exit(201)
         endif
         call mitc4p_mglobal(xg,rho,h,mg)
+        call mitc4p_offset_transform(xg,h,offset1,mg)
         sm(1:24,1:24)=mg
         if(coriolis.eq.1) then
-          call mitc4p_coriolis(xg,rho,h,omx,p2,sm)
+          call mitc4p_coriolis(xg,rho,h,omx,p2,offset1,sm)
         endif
       endif
       return

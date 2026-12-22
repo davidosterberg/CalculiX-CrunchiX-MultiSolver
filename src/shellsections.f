@@ -20,7 +20,8 @@
      &     ialset,nset,ielmat,ielform,matname,nmat,ielorien,orname,
      &     norien,
      &     thicke,kon,ipkon,offset,irstrt,istep,istat,n,iline,ipol,
-     &     inl,ipoinp,inp,lakon,iaxial,ipoinpc,mi,icomposite,nelcon,ier)
+     &     inl,ipoinp,inp,lakon,iaxial,ipoinpc,mi,icomposite,nelcon,
+     &     ielprop,nprop,nprop_,prop,ier)
 !     
 !     reading the input deck: *SHELL SECTION
 !     
@@ -39,9 +40,10 @@
      &     irstrt(*),nset,nmat,
      &     norien,nlayer,iset,icomposite,nelcon(2,*),ier,numnod,id,
      &     istep,istat,n,key,i,j,k,l,imaterial,iorientation,ipos,
-     &     iline,ipol,inl,ipoinp(2,*),inp(3,*),iaxial,ipoinpc(0:*)
+     &     iline,ipol,inl,ipoinp(2,*),inp(3,*),iaxial,ipoinpc(0:*),
+     &     ielprop(*),nprop,nprop_,npropstart
 !     
-      real*8 thicke(mi(3),*),thickness,offset(2,*),offset1
+      real*8 thicke(mi(3),*),thickness,offset(2,*),offset1,prop(*)
 !     
       if((istep.gt.0).and.(irstrt(1).ge.0)) then
         write(*,*) 
@@ -193,6 +195,18 @@ c      enddo
           endif
         enddo
       endif
+      npropstart=-1
+      if((formulation.eq.'MITC4+').or.
+     &   (formulation.eq.'MITC')) then
+        if(nprop+1.gt.nprop_) then
+          write(*,*) '*ERROR reading *SHELL SECTION: increase nprop_'
+          ier=1
+          return
+        endif
+        npropstart=nprop
+        prop(nprop+1)=offset1
+        nprop=nprop+1
+      endif
 !     
 c     if(.not.nodalthickness) then
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
@@ -281,6 +295,8 @@ c            enddo
             else
               ielform(ialset(j))=0
             endif
+            if((ielform(ialset(j)).eq.1).and.(npropstart.ge.0))
+     &           ielprop(ialset(j))=npropstart
             ielmat(1,ialset(j))=imaterial
             ielorien(1,ialset(j))=iorientation
 c            offset(1,ialset(j))=offset1
@@ -339,6 +355,8 @@ c              enddo
               else
                 ielform(k)=0
               endif
+              if((ielform(k).eq.1).and.(npropstart.ge.0))
+     &             ielprop(k)=npropstart
               ielmat(1,k)=imaterial
               ielorien(1,k)=iorientation
 c              offset(1,k)=offset1

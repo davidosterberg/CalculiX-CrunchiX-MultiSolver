@@ -174,7 +174,8 @@ c     Bernhardi end
                 h=h+0.25d0*thicke(1,konl(j))
              enddo
              cm=0.d0
-             call mitc4p_coriolis(xgmitc,rho,h,om,p2,cm)
+             call mitc4p_coriolis(xgmitc,rho,h,om,p2,
+     &            prop(ielprop(i)+1),cm)
              s=0.d0
              s(1:24,1:24)=cm
           else

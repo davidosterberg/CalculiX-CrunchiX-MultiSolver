@@ -1067,7 +1067,7 @@ c
      &       ialset,nset,ielmat,ielform,matname,nmat,ielorien,orname,
      &       norien,thicke,kon,ipkon,offset,irstrt,istep,istat,n,
      &       iline,ipol,inl,ipoinp,inp,lakon,iaxial,ipoinpc,mi,
-     &       icomposite,nelcon,ier)
+     &       icomposite,nelcon,ielprop,nprop,nprop_,prop,ier)
 !     
       elseif(textpart(1)(1:13).eq.'*SOLIDSECTION') then
         call solidsections(inpc,textpart,set,istartset,iendset,
