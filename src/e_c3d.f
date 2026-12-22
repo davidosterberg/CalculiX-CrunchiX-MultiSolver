@@ -137,8 +137,9 @@
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
-     &       mass,nmethod,buckling,stx,sti,prop(ielprop(nelem)+1),
-     &       nload,nelemload,nbody,omx,p2,coriolis,bodyfx)
+     &       mass,nmethod,buckling,rhsi,stx,sti,
+     &       prop(ielprop(nelem)+1),nload,nelemload,nbody,p1,omx,p2,
+     &       coriolis,bodyfx)
         return
       endif
       if(lakonl(1:2).eq.'S4') then

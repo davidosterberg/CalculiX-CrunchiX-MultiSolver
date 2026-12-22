@@ -9,7 +9,7 @@
      &     ntmat_,ithermal(*),iperturb(*),nplicon(0:ntmat_,*),
      &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
-     &     i,j,k,node,indexe
+     &     i,j,k,node,indexe,rhsizero
       character*80 matname(*)
       real*8 co(3,*),v(0:mi(2),*),stx(6,mi(1),*),eme(6,mi(1),*),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
@@ -60,6 +60,7 @@
       masszero=0
       nloadzero=0
       nbodyzero=0
+      rhsizero=0
       neldummy=0
       omzero=0.d0
       bodyzero=0.d0
@@ -71,8 +72,8 @@
      &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
-     &     masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
-     &     nbodyzero,omzero,p2,0,bodyzero)
+     &     masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
+     &     neldummy,nbodyzero,p2,omzero,p2,0,bodyzero)
       flocal=matmul(s(1:18,1:18),ul)
       do j=1,3
         node=kon(indexe+j)

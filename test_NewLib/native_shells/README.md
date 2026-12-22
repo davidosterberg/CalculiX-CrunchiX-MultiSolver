@@ -387,6 +387,11 @@ python test_NewLib/native_shells/run_mitc3p_dynamics_test.py \
   --ccx build/mitc3p/CalculiX.exe
 ```
 
+The MITC3+ Coriolis check adapts the US3 single-triangle spring rotor to a
+native S3 section. It compares both complex whirl frequencies against the
+analytical `sqrt(omega_0^2 + Omega^2) +/- Omega` pair using the consistent
+triangular nodal mass `rho * h * A / 6`.
+
 `*SHELL SECTION` uses `FORM=` to select a formulation. `FORM=MITC4+` selects the native formulation for ordinary S4
 elements. `FORM=MITC` selects native MITC4+ on ordinary S4 and native MITC3+
 on ordinary S3; other topologies use the existing expanded route, with a

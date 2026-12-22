@@ -82,15 +82,13 @@ def buckling_deck() -> str:
 
 def coriolis_deck() -> str:
     return """*HEADING
-MITC3+ two-coordinate rotor
+MITC3+ adaptation of the analytical US3 Coriolis rotor
 *NODE,NSET=ALLNODES
 1,0,0,0
 2,1,0,0
 3,0,1,0
-4,1,1,0
 *ELEMENT,TYPE=S3,ELSET=SHELL
-1,1,2,4
-2,1,4,3
+1,1,2,3
 *SHELL SECTION,ELSET=SHELL,MATERIAL=MAT,FORM=MITC3+
 1.
 *ELEMENT,TYPE=SPRING1,ELSET=SX
@@ -117,18 +115,17 @@ MITC3+ two-coordinate rotor
 ALLNODES,4,6,0.
 1,1,3,0.
 3,1,3,0.
-4,1,3,0.
 *STEP
 *STATIC
 1.,1.,1.e-6,1.
 *END STEP
 *STEP,PERTURBATION
 *FREQUENCY,STORAGE=YES
-2
+3
 *END STEP
 *STEP,PERTURBATION
 *COMPLEX FREQUENCY,CORIOLIS
-2
+3
 *DLOAD
 SHELL,CENTRIF,400.,0.,0.,0.,0.,0.,1.
 *END STEP
@@ -205,16 +202,26 @@ def main() -> int:
         unspun = rows_for_step(corio_dat, 2)
         spun = rows_for_step(corio_dat, 3)
         values = [row[1] for row in spun]
-        if len(unspun) < 2 or len(values) != 2 or abs(values[1] - values[0]) < 0.01 * values[0]:
-            raise AssertionError(f"Coriolis whirl split is missing: {unspun}, {spun}")
-        center = 0.5 * (values[0] + values[1])
-        if abs(center / unspun[0][2] - 1.0) > 0.02:
-            raise AssertionError(f"whirl pair is not centered on the unspun mode: {unspun}, {spun}")
+        area, density, thickness = 0.5, 1.0, 1.0
+        nodal_mass = density * thickness * area / 6.0
+        spring_stiffness, spin_speed = 1000.0, 20.0
+        zero_spin_frequency = math.sqrt(spring_stiffness / nodal_mass)
+        center = math.sqrt(zero_spin_frequency ** 2 + spin_speed ** 2)
+        expected = [center - spin_speed, center + spin_speed]
+        errors = [abs(actual - target) / target
+                  for actual, target in zip(values, expected)]
+        if len(unspun) != 2 or len(values) != 2 or max(errors) > 2.e-5:
+            raise AssertionError(
+                "MITC3+ analytical whirl split differs from the US3 result: "
+                f"unspun={unspun}, calculated={values}, expected={expected} rad/time"
+            )
 
     print("PASS MITC3+ ordinary and prestressed modal analyses")
     print("PASS MITC3+ NLGEOM second-order tangent path")
     print(f"PASS MITC3+ linear buckling: factors {factors[:2]}")
-    print(f"PASS MITC3+ Coriolis whirl split: {values[0]:.6g}, {values[1]:.6g} rad/time")
+    print(f"PASS MITC3+ analytical Coriolis whirl split: {values[0]:.6g}, "
+          f"{values[1]:.6g} rad/time; expected {expected[0]:.6g}, "
+          f"{expected[1]:.6g}")
     return 0
 
 
