@@ -65,7 +65,9 @@ def main() -> int:
         frds: dict[str, str] = {}
         for job, deck in (
             (CASE, native_input),
-            ("legacy_s4_reference", native_input.replace(",FORMULATION=MITC4+", "")),
+            ("form_mitc_s4", native_input.replace(
+                ",FORM=MITC4+", ",FORM=MITC")),
+            ("legacy_s4_reference", native_input.replace(",FORM=MITC4+", "")),
         ):
             (work / f"{job}.inp").write_text(deck)
             result = subprocess.run(
@@ -124,7 +126,64 @@ def main() -> int:
                 close(step1_force[node][0], -50.0, 0.1, f"{job} step 1 support node {node} FX")
                 close(step2_force[node][1], -50.0, 0.1, f"{job} step 2 support node {node} FY")
 
-        print("PASS two-step analytical native/default S4 patch")
+        mixed = """*HEADING
+FORM=MITC mixed S3/S4 section dispatch
+*NODE
+1,0.,0.,0.
+2,1.,0.,0.
+3,1.,1.,0.
+4,0.,1.,0.
+5,2.,0.,0.
+6,2.,1.,0.
+*ELEMENT,TYPE=S4,ELSET=MIXED
+1,1,2,3,4
+*ELEMENT,TYPE=S3,ELSET=MIXED
+2,2,5,3
+*SHELL SECTION,ELSET=MIXED,MATERIAL=MAT,FORM=MITC
+0.1
+*MATERIAL,NAME=MAT
+*ELASTIC
+210000.,0.3
+*BOUNDARY
+1,1,6,0.
+4,1,6,0.
+*STEP
+*STATIC
+*CLOAD
+5,1,1.
+*NODE FILE
+U
+*END STEP
+"""
+        mixed_job = "mixed_form_mitc"
+        (work / f"{mixed_job}.inp").write_text(mixed)
+        mixed_run = subprocess.run(
+            [str(executable), mixed_job], cwd=work,
+            capture_output=True, text=True, check=False
+        )
+        mixed_output = mixed_run.stdout + mixed_run.stderr
+        if mixed_run.returncode != 0 or "Job finished" not in mixed_run.stdout:
+            raise AssertionError(f"{mixed_job} solver run failed\n{mixed_output}")
+        if "FORM=MITC uses EXPANDED" not in mixed_output:
+            raise AssertionError("mixed FORM=MITC case did not report the S3 fallback")
+
+        strict_job = "strict_mitc4_rejects_s3"
+        strict_deck = mixed.replace("FORM=MITC\n", "FORM=MITC4+\n")
+        (work / f"{strict_job}.inp").write_text(strict_deck)
+        strict_run = subprocess.run(
+            [str(executable), strict_job], cwd=work,
+            capture_output=True, text=True, check=False
+        )
+        strict_output = strict_run.stdout + strict_run.stderr
+        if "requires ordinary S4" not in strict_output:
+            raise AssertionError(
+                f"FORM=MITC4+ did not reject the S3 element\n{strict_output}"
+            )
+
+        print("PASS native S4 formulation keyword and mixed S3/S4 dispatch")
+        print("  FORM=MITC4+ and FORM=MITC match the analytical native patch")
+        print("  FORM=MITC runs mixed S3/S4 and reports the expanded S3 fallback")
+        print("  FORM=MITC4+ rejects a section that includes S3")
         print("  step 1 uniform extension: U1=0.00433333 mm, SXX=1000 MPa, SYY=300 MPa")
         print("  step 2 uniform shear: U2=0.0123810 mm, SXY=1000 MPa")
         print("  DISP/FORC/STRESS/TOSTRAIN records are present at all four shell nodes")

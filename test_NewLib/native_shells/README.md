@@ -363,6 +363,24 @@ python test_NewLib/native_shells/run_s4_tests.py \
 These are focused linear single-element probes, not a complete S4 verification
 suite or proof of finite-rotation objectivity.
 
+## Shell formulation keywords
+
+`*SHELL SECTION` uses `FORM=` to select a formulation. `FORM=MITC4+` selects the native formulation for ordinary S4
+elements. `FORM=MITC` selects the native MITC4+ formulation for ordinary S4
+elements in the section ELSET and retains the expanded formulation for S3
+elements. All other topologies use the existing expanded route, with a warning;
+this permits a mixed S3/S4 section without implying that triangles use MITC.
+`FORM=MITC4+` is strict and rejects any element other than ordinary S4.
+
+The focused regression checks `FORM=MITC4+` and `FORM=MITC` against the
+analytical S4 patch, verifies mixed S3/S4 fallback for `FORM=MITC`, and checks
+that `FORM=MITC4+` rejects that mixed section:
+
+```bash
+python test_NewLib/native_shells/run_mitc4p_native_s4_test.py \
+  --ccx build/nldiag-dev/CalculiX.exe
+```
+
 ## Native MITC4+ modal probe
 
 `run_mitc4p_modal_test.py` exercises the supported native MITC4+ linear

@@ -2149,8 +2149,9 @@ c            nmpc_=nmpc_+3
       elseif(textpart(1)(1:13).eq.'*SHELLSECTION') then
         composite=.false.
         do i=2,n
-          if(textpart(i)(1:12).eq.'FORMULATION=') then
-            if(textpart(i)(13:18).eq.'MITC4+') then
+          if(textpart(i)(1:5).eq.'FORM=') then
+            if((textpart(i)(6:11).eq.'MITC4+').or.
+     &         (textpart(i)(6:9).eq.'MITC')) then
               mi(2)=max(mi(2),6)
             endif
           elseif(textpart(i)(1:9).eq.'COMPOSITE') then

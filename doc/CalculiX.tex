@@ -28899,6 +28899,15 @@ assigns material EL with orientation OR1 to all elements in (element)
 set Eall. The reference surface is the bottom surface of the shell and
 the shell thickness is 3 length units.
 
+The optional FORM parameter selects the shell formulation. FORM=EXPANDED
+selects the existing expanded-shell route. FORM=MITC4+ selects the native
+MITC4+ formulation and requires ordinary S4 elements only; other topologies
+are rejected. FORM=MITC selects by topology within the element set: ordinary
+S4 elements use native MITC4+, while all other topologies use the existing
+expanded formulation with a warning. Thus mixed S3/S4 sections can use MITC4+
+on their quadrilaterals while triangles and other unsupported topologies retain
+the default route. Composite sections are not supported with either MITC form.
+
 \bigskip
 Example files: shell1, shell2, shellbeam.
 

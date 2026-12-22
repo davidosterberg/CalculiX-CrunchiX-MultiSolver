@@ -2,16 +2,17 @@
 
 ## Purpose and status
 
-This note records the proposed architecture for selectable shell formulations
-based on the Mixed Interpolation of Tensorial Components (MITC) in CalculiX's
-existing shell topologies:
+This note records the architecture and implementation status for selectable
+shell formulations based on the Mixed Interpolation of Tensorial Components
+(MITC) in CalculiX's existing shell topologies:
 
-| Existing topology | Formulation option | Initial formulation target |
+| Existing topology | Current `FORM=MITC` behavior | MITC target/status |
 | --- | --- | --- |
-| S4 (4-node quadrilateral) | `FORMULATION=MITC4+` | MITC4+ |
-| S6 (6-node triangle) | `FORMULATION=MITC6` | Improved MITC6 (Kim–Lee–Bathe, 2009) |
-| S8 (8-node serendipity quadrilateral) | `FORMULATION=MITC8` | MITC8 |
-| S3 (3-node triangle) | unchanged initially | Existing CalculiX formulation |
+| Ordinary S4 (4-node quadrilateral) | Native MITC4+ | Implemented |
+| S3, S4R, S6, S8, and other unsupported shell topologies | Existing expanded route, with a warning | Topology-specific MITC is not implemented; MITC6/MITC8 targets remain proposed |
+
+`FORM=` is the sole formulation keyword; this functionality is not released,
+so all in-repository decks and tools use the new spelling directly.
 
 The exact published variants, interpolation rules, and conventions must be
 identified and documented before their implementation is treated as settled.
@@ -19,8 +20,8 @@ In particular, “MITC4+” must name a specific formulation, not just a generic
 enhancement of MITC4. This document proposes software boundaries; it is not a
 derivation or a claim that the three elements share identical kinematics.
 
-The formulation is selected per shell section and must be compatible with the
-section's element topology. Initially, omission must preserve the current
+The formulation is selected per shell section and resolved per element
+topology. Omission preserves the current
 CalculiX formulation and behavior. The target shell interface is
 six degrees of freedom per node, with the drilling-rotation treatment made
 explicit for each formulation. Existing user elements such as US3/US45 remain
@@ -54,8 +55,9 @@ formulations.
 
 ### 1. CalculiX formulation selection and topology adapters
 
-The input parser will associate a formulation identifier with each shell
-section using a common `FORMULATION` parameter. The proposed value `EXPANDED`
+The input parser associates a formulation identifier with each shell element
+from its section using the `FORM` parameter. The
+value `EXPANDED`
 names the existing shell behavior and its continuum-expansion route. Omitting
 the parameter selects the release's current default, which initially is the
 existing expanded behavior. Existing element labels such as S4, S6, and S8 remain
@@ -68,8 +70,11 @@ mechanics require a distinct formulation value rather than repurposing
 `EXPANDED`. An explicitly selected non-expanded formulation selects a direct
 pure-shell route by default; dispatch combines topology and formulation and
 rejects incompatible or unsupported combinations
-rather than silently falling back. A future hybrid policy may override direct
-routing only through explicit, audited conditions. Topology-specific adapters
+rather than silently falling back. The explicit `FORM=MITC` policy is a
+topology-aware exception: ordinary S4 elements use native MITC4+, while all
+other topologies use the existing expanded formulation with a warning.
+`FORM=MITC4+` is strict and rejects anything other than ordinary S4.
+Topology-specific adapters
 map connectivity, section/material data, solution state, loads, and analysis
 options to the common shell API.
 
@@ -357,7 +362,7 @@ test before the mapping is treated as complete.
 ### Expanded route, pure shells, and later hybrid routing
 
 Preserve the current expansion path for the initial omitted-option default and
-when `FORMULATION=EXPANDED` is specified. The explicit `EXPANDED` value
+when `FORM=EXPANDED` is specified. The explicit `EXPANDED` value
 continues to request that behavior even if a future release changes the
 omitted-option default. Every explicitly selected non-expanded formulation
 must use a **pure shell route with no continuum expansion** unless/until a later
@@ -664,7 +669,7 @@ behind adapters and validated at each solver boundary.
 
 ### Phase 0 — formulation and integration contract
 
-- Specify the section-level `FORMULATION` keyword and values (including
+- Specify the section-level `FORM` keyword and values (including
   `EXPANDED`), supported topology/formulation combinations, release-default
   behavior, routing behavior, and error handling.
 - Transcribe and cross-check implementation-ready tying-point and quadrature
@@ -683,8 +688,10 @@ behind adapters and validated at each solver boundary.
 - Add one S4/MITC4+ linear-elastic topology adapter and formulation kernel as a
   vertical slice through section parsing, dispatch, assembly, and output, with
   a direct pure-shell route that bypasses `gen3delem` expansion; keep the
-  default S4 route unchanged when `FORMULATION` is omitted. Do not add hybrid
-  selective-expansion policy in this phase.
+  default S4 route unchanged when `FORM` is omitted. The current
+  explicit mixed-topology policy is limited to `FORM=MITC`: ordinary S4 uses
+  MITC4+ and all other topologies stay expanded with a warning. This does not
+  imply support for additional MITC element formulations.
 - Keep the legacy US45 route separate until a deliberate compatibility or
   replacement decision is made.
 

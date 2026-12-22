@@ -30,7 +30,7 @@ def modal_deck(*, native: bool, density: float, modes: int, free: bool) -> str:
         for i in range(2):
             bl = j * 3 + i
             lines.append(f"{j * 2 + i + 1},{bl + 1},{bl + 2},{bl + 5},{bl + 4}")
-    formulation = ",FORMULATION=MITC4+" if native else ""
+    formulation = ",FORM=MITC4+" if native else ""
     lines.extend(
         [
             f"*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT{formulation}",

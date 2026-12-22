@@ -26,7 +26,7 @@
 !     
       implicit none
 !     
-      logical nodalthickness,composite
+      logical nodalthickness,composite,mitcfallbackwarned
 !     
       character*1 inpc(*)
       character*8 lakon(*)
@@ -79,16 +79,8 @@
           endif
         elseif(textpart(i)(1:9).eq.'COMPOSITE') then
           composite=.true.
-        elseif(textpart(i)(1:12).eq.'FORMULATION=') then
-          formulation=textpart(i)(13:92)
-          if((formulation.ne.'EXPANDED').and.
-     &       (formulation.ne.'MITC4+')) then
-            write(*,*) '*ERROR reading *SHELL SECTION: unsupported'
-            write(*,*) '       FORMULATION=',formulation
-            call inputerror(inpc,ipoinpc,iline,
-     &           "*SHELL SECTION%",ier)
-            return
-          endif
+        elseif(textpart(i)(1:5).eq.'FORM=') then
+          formulation=textpart(i)(6:85)
         else
           write(*,*) 
      &     '*WARNING reading *SHELL SECTION: parameter not recognized:'
@@ -98,6 +90,15 @@
      &         "*SHELL SECTION%")
         endif
       enddo
+      if((formulation.ne.'EXPANDED').and.
+     &   (formulation.ne.'MITC4+').and.
+     &   (formulation.ne.'MITC')) then
+        write(*,*) '*ERROR reading *SHELL SECTION: unsupported'
+        write(*,*) '       FORM=',formulation
+        call inputerror(inpc,ipoinpc,iline,
+     &       "*SHELL SECTION%",ier)
+        return
+      endif
 !     
 !     check for the existence of the material (not for composites)
 !     
@@ -168,13 +169,17 @@ c      enddo
         return
       endif
       iset=i
-      if(formulation.eq.'MITC4+') then
+      mitcfallbackwarned=.false.
+      if((formulation.eq.'MITC4+').or.
+     &   (formulation.eq.'MITC')) then
         if(composite) then
-          write(*,*) '*ERROR reading *SHELL SECTION: MITC4+ does'
+          write(*,*) '*ERROR reading *SHELL SECTION: MITC does'
           write(*,*) '       not support COMPOSITE sections yet.'
           ier=1
           return
         endif
+      endif
+      if(formulation.eq.'MITC4+') then
         do j=istartset(iset),iendset(iset)
           if(ialset(j).gt.0) then
             k=ialset(j)
@@ -259,6 +264,20 @@ c            enddo
 !             Zero selects legacy expansion; positive values select a
 !             direct formulation.  Keep the formulation id for dispatch.
               ielform(ialset(j))=1
+            elseif(formulation.eq.'MITC') then
+              if(lakon(ialset(j))(1:2).eq.'S4'.and.
+     &           lakon(ialset(j))(1:3).ne.'S4R') then
+                ielform(ialset(j))=1
+              else
+                ielform(ialset(j))=0
+                if(.not.mitcfallbackwarned) then
+                  write(*,*) '*WARNING: FORM=MITC uses EXPANDED for'
+                  write(*,*) '       unsupported shell topologies.'
+                  call inputwarning(inpc,ipoinpc,iline,
+     &                 "*SHELL SECTION%")
+                  mitcfallbackwarned=.true.
+                endif
+              endif
             else
               ielform(ialset(j))=0
             endif
@@ -303,6 +322,20 @@ c              enddo
                   return
                 endif
                 ielform(k)=1
+              elseif(formulation.eq.'MITC') then
+                if(lakon(k)(1:2).eq.'S4'.and.
+     &             lakon(k)(1:3).ne.'S4R') then
+                  ielform(k)=1
+                else
+                  ielform(k)=0
+                  if(.not.mitcfallbackwarned) then
+                    write(*,*) '*WARNING: FORM=MITC uses EXPANDED'
+                    write(*,*) '       for unsupported shell types.'
+                    call inputwarning(inpc,ipoinpc,iline,
+     &                   "*SHELL SECTION%")
+                    mitcfallbackwarned=.true.
+                  endif
+                endif
               else
                 ielform(k)=0
               endif
