@@ -15,19 +15,15 @@
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),omx,bodyfx(3),
-     &     xg(4,3),dm(3,3),db(3,3),ds(2,2),kg(24,24),q(3,3),
+     &     xg(4,3),dm(3,3),db(3,3),ds(2,2),kg(24,24),mg(24,24),
+     &     q(3,3),
      &     stiff(21),rho,coords(3),t0l,t1l,elconloc(ncmat_),eth(6),
      &     plconloc(802),h,e,un,g
       character*80 matname(*),amat
 
-      if(nmethod.ne.1) then
-        write(*,*) '*ERROR in e_c3d_mitc4p: only linear static'
-        write(*,*) '       analysis is supported at this stage'
-        call exit(201)
-      endif
-      if(mass.ne.0) then
-        write(*,*) '*ERROR in e_c3d_mitc4p: mass matrix is not'
-        write(*,*) '       implemented for the native S4 path'
+      if((nmethod.ne.1).and.(nmethod.ne.2)) then
+        write(*,*) '*ERROR in e_c3d_mitc4p: only linear static and'
+        write(*,*) '       linear frequency analysis are supported'
         call exit(201)
       endif
       if(ithermal(1).ne.0) then
@@ -103,6 +99,7 @@
      &     mi(1),dtime,iint,xstiff,ncmat_,iperturb)
       e=elconloc(1)
       un=elconloc(2)
+      if(ithermal(1).eq.0) rho=rhcon(1,1,imat)
       if((e.le.0.d0).or.(un.le.-1.d0).or.(un.ge.0.5d0)) then
         write(*,*) '*ERROR in e_c3d_mitc4p: invalid elastic constants'
         call exit(201)
@@ -124,5 +121,14 @@
       sm=0.d0
       ff=0.d0
       s(1:24,1:24)=kg
+      if(mass.eq.1) then
+        if(rho.le.0.d0) then
+          write(*,*) '*ERROR in e_c3d_mitc4p: positive density is'
+          write(*,*) '       required for modal analysis'
+          call exit(201)
+        endif
+        call mitc4p_mglobal(xg,rho,h,mg)
+        sm(1:24,1:24)=mg
+      endif
       return
       end

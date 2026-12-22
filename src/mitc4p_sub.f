@@ -173,6 +173,56 @@
       tri_area3=0.5d0*SQRT(DOT_PRODUCT(cr,cr))
       RETURN
       END
+      SUBROUTINE mitc4p_mglobal(Xg,Rho,H,Mg)
+C     Consistent translational and in-plane rotary shell mass matrix.
+C     The drilling rotation has no independent rotary inertia.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3),Rho,H
+      REAL*8, INTENT(OUT) :: Mg(24,24)
+      REAL*8 :: X(4,3),xc(3),tm(3,3),tmg(24,24),Ml(24,24)
+      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4),gp(2),r,s,weight
+      REAL*8 :: mtrans,mrot
+      INTEGER :: i,j,k,l,ii
+      xc=0.d0
+      DO i=1,4
+        xc=xc+0.25d0*Xg(i,:)
+      ENDDO
+      CALL mitc4p_csys(Xg,tm,tmg)
+      DO i=1,4
+        X(i,:)=MATMUL(tm,Xg(i,:)-xc)
+      ENDDO
+      Ml=0.d0
+      gp(1)=-1.d0/dsqrt(3.d0)
+      gp(2)= 1.d0/dsqrt(3.d0)
+      mtrans=Rho*H
+      mrot=Rho*H**3/12.d0
+      DO j=1,2
+        DO i=1,2
+          r=gp(i)
+          s=gp(j)
+          CALL mitc4p_parent(r,s,X,N,dNr,dNs,Jm,invJm,
+     &         detJm,detinvJm,dx,dy)
+          weight=detJm
+          DO k=1,4
+            DO l=1,4
+              DO ii=1,3
+                Ml(6*(k-1)+ii,6*(l-1)+ii)=
+     &              Ml(6*(k-1)+ii,6*(l-1)+ii)+
+     &              mtrans*N(k)*N(l)*weight
+              ENDDO
+              DO ii=4,5
+                Ml(6*(k-1)+ii,6*(l-1)+ii)=
+     &              Ml(6*(k-1)+ii,6*(l-1)+ii)+
+     &              mrot*N(k)*N(l)*weight
+              ENDDO
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      Mg=MATMUL(TRANSPOSE(tmg),MATMUL(Ml,tmg))
+      RETURN
+      END
       SUBROUTINE mitc4p_k6(X,Dm,Db,Ds,K)
 C     Prototype local-frame six-DOF realization; see mitc4p_kglobal.
       IMPLICIT NONE
