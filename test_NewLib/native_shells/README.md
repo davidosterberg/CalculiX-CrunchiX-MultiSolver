@@ -454,6 +454,7 @@ load, mesh, or material combination.
 | Linear buckling | US3 plate and beam reference decks are available; the plate reference factor is 3.633148. | Six-mode plate regression passes; first factor 3.617038 in `run_mitc4p_buckling_test.py`. |
 | Coriolis | Analytical complex-frequency whirl split and a rotating steady-state response comparison pass in `run_us3_tests.py`. | Analytical complex-frequency whirl split passes in `run_mitc4p_stress_coriolis_test.py`; broader rotating-shell cases and steady-state response are not yet validated. |
 | General loads | Gravity and centrifugal probes pass. A local nonlinear uniform-pressure membrane smoke case completed all 50 increments; the corrected rim-reaction balance matched the integrated pressure resultant within 4.1e-8 relative error. The coarse 4x16 mesh center displacement was about 6% below the reference, so this is routing/equilibrium evidence, not mesh-accuracy validation. | General body and element loads are not implemented in the native element path; Coriolis uses a dedicated assembly path. |
+| Shell offset / eccentric loading | No offset-aware kinematics are implemented. `*USER SECTION` does not provide an offset, and the US3 kernel uses the mesh nodal coordinates and section thickness directly. Do not rely on an offset to create eccentric force/moment coupling. | `OFFSET` is parsed by `*SHELL SECTION` but is not passed to the direct MITC4+ kernel, which has no eccentric kinematic mapping. Do not rely on it for offset-induced moments. |
 
 The current native MITC4+ scope is ordinary four-node S4, isotropic linear
 elastic material, and uniform thickness. Thermal coupling, orientations,
@@ -464,6 +465,11 @@ kinematic hardening). These differences mean that US3 is a reference for
 selected capabilities, not proof of equivalence between the formulations. The
 US3 pressure result is a focused smoke test only: broader mesh-convergence and
 pressure-response validation remain open.
+
+For comparison, the legacy expanded shell route does account for offsets. At
+shared nodes, differing offsets trigger CalculiX's knot construction; the
+manual warns that this can make the connection too stiff. That legacy behavior
+is not currently provided by either US3 or native MITC4+.
 
 ## Out-of-plane cantilever bending
 
