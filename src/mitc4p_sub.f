@@ -173,6 +173,89 @@
       tri_area3=0.5d0*SQRT(DOT_PRODUCT(cr,cr))
       RETURN
       END
+      SUBROUTINE mitc4p_kg(Xg,STRES,H,KG)
+C     Initial-stress stiffness for a four-node MITC4+ shell.  The stress
+C     samples are the four in-plane Gauss points on each shell surface.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3),STRES(6,8),H
+      REAL*8, INTENT(OUT) :: KG(24,24)
+      REAL*8 :: X(4,3),tm(3,3),tmg(24,24),xc(3),kl(24,24)
+      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4),gp(2),r,s,z
+      REAL*8 :: G(2,3,24),sigg(3,3),sigl(3,3),sig(2,2)
+      REAL*8 :: weight,value,fac
+      INTEGER :: i,j,k,node,p,q,ip,iside
+      xc=0.d0
+      DO i=1,4
+        xc=xc+0.25d0*Xg(i,:)
+      ENDDO
+      CALL mitc4p_csys(Xg,tm,tmg)
+      DO i=1,4
+        X(i,:)=MATMUL(tm,Xg(i,:)-xc)
+      ENDDO
+      gp(1)=-1.d0/DSQRT(3.d0)
+      gp(2)= 1.d0/DSQRT(3.d0)
+      kl=0.d0
+      DO j=1,2
+        DO i=1,2
+          ip=i+2*(j-1)
+          r=gp(i)
+          s=gp(j)
+          CALL mitc4p_parent(r,s,X,N,dNr,dNs,Jm,invJm,
+     &         detJm,detinvJm,dx,dy)
+          weight=ABS(detJm)
+          DO iside=1,2
+            z=-0.5d0*H
+            IF(iside.eq.2) z=0.5d0*H
+            k=2*(ip-1)+iside
+            sigg=0.d0
+            sigg(1,1)=STRES(1,k)
+            sigg(2,2)=STRES(2,k)
+            sigg(3,3)=STRES(3,k)
+            sigg(1,2)=STRES(4,k)
+            sigg(2,1)=STRES(4,k)
+            sigg(1,3)=STRES(5,k)
+            sigg(3,1)=STRES(5,k)
+            sigg(2,3)=STRES(6,k)
+            sigg(3,2)=STRES(6,k)
+            sigl=MATMUL(tm,MATMUL(sigg,TRANSPOSE(tm)))
+            sig(1,1)=sigl(1,1)
+            sig(2,2)=sigl(2,2)
+            sig(1,2)=sigl(1,2)
+            sig(2,1)=sigl(2,1)
+            G=0.d0
+            DO node=1,4
+              p=6*(node-1)
+              G(1,1,p+1)=dx(node)
+              G(2,1,p+1)=dy(node)
+              G(1,2,p+2)=dx(node)
+              G(2,2,p+2)=dy(node)
+              G(1,3,p+3)=dx(node)
+              G(2,3,p+3)=dy(node)
+              G(1,2,p+4)=-z*dx(node)
+              G(2,2,p+4)=-z*dy(node)
+              G(1,1,p+5)= z*dx(node)
+              G(2,1,p+5)= z*dy(node)
+            ENDDO
+            fac=weight*H*0.5d0
+            DO p=1,24
+              DO q=1,24
+                value=0.d0
+                DO node=1,3
+                  value=value+sig(1,1)*G(1,node,p)*G(1,node,q)
+     &                 +sig(2,2)*G(2,node,p)*G(2,node,q)
+     &                 +sig(1,2)*(G(1,node,p)*G(2,node,q)+
+     &                 G(2,node,p)*G(1,node,q))
+                ENDDO
+                kl(p,q)=kl(p,q)-fac*value
+              ENDDO
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      KG=MATMUL(TRANSPOSE(tmg),MATMUL(kl,tmg))
+      RETURN
+      END
       SUBROUTINE mitc4p_mglobal(Xg,Rho,H,Mg)
 C     Consistent translational and in-plane rotary shell mass matrix.
 C     The drilling rotation has no independent rotary inertia.

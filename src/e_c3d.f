@@ -136,8 +136,8 @@
         call e_c3d_mitc4p(co,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
-     &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,mass,
-     &       nmethod,nload,nelemload,nbody,omx,bodyfx)
+     &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
+     &       mass,nmethod,buckling,stx,nload,nelemload,nbody,omx,bodyfx)
         return
       endif
 c     Bernhardi start

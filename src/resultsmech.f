@@ -177,7 +177,7 @@
      &           elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
      &           ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
      &           plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
-     &           dtime,matname,thicke,masszero,nmethod,nloadzero,
+     &           dtime,matname,thicke,masszero,nmethod,0,stx,nloadzero,
      &           neldummy,nbodyzero,omzero,bodyzero)
             flocal=matmul(smitc(1:24,1:24),dlocal)
             do j=1,4

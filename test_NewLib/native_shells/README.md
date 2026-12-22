@@ -406,6 +406,27 @@ frequency analysis with uniform thickness and positive material density. It
 does not add thermal, body-load, orientation, or nonlinear/prestressed modal
 support.
 
+## Linear buckling
+
+`run_mitc4p_buckling_test.py` checks a 20-by-20 simply supported square S4
+plate under uniaxial compression. It runs both native MITC4+ and the default
+expanded S4 formulation, requests six factors, and checks the first factor
+against the approximately 3.61 plate reference and against the expanded-S4
+result. The current native result is 3.617038; expanded S4 gives 3.645400.
+The runner is invoked with:
+
+```bash
+python test_NewLib/native_shells/run_mitc4p_buckling_test.py \
+  --ccx build/nldiag-dev/CalculiX.exe
+```
+
+The buckling path uses reference-step shell stresses at four in-plane Gauss
+points on both thickness surfaces to form the MITC4+ initial-stress stiffness.
+As with the current native static/modal path, thermal coupling, body loads,
+material orientations, nonuniform thickness, and non-isotropic materials are
+not supported. This regression establishes the flat-plate linear buckling
+case; it does not validate nonlinear or post-buckling response.
+
 ## Out-of-plane cantilever bending
 
 `run_out_of_plane_bending.py` models a flat cantilever (length 10, width 2,
