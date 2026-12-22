@@ -367,33 +367,38 @@ suite or proof of finite-rotation objectivity.
 
 ## MITC3+ kernel prototype
 
-`run_mitc3p_kernel_tests.py` currently compiles the standalone MITC3+ kernel
-helpers and checks the published cubic bubble interpolation and assumed-shear
-field, a skew-triangle 20-DOF stiffness matrix, symmetry, six rigid-body modes,
-and the 18-DOF Schur-complement result after condensing the two bubble
-rotations. This is kernel-level verification only. A guarded linear-static
-stiffness path is connected to explicit `FORM=MITC3+` selection, but solver-level
-regression and result/stress recovery are not yet integrated. The drilling
-policy remains unqualified; mass, modal, buckling, stress-stiffening, and
-Coriolis support are not implemented.
+`run_mitc3p_kernel_tests.py` compiles the standalone MITC3+ helpers and checks
+the published cubic bubble interpolation and assumed-shear field, the 20-DOF
+stiffness and bubble condensation, six rigid-body modes, recovery, offset
+transforms, and the mass, initial-stress, and Coriolis operators. The solver
+regression below exercises ordinary modal, prestressed modal, linear buckling,
+and Coriolis whirl-splitting paths. MITC3+ remains limited to linear elastic,
+small-displacement use; the drilling policy and broader shell compatibility
+remain under qualification.
 
 ```bash
 python test_NewLib/native_shells/run_mitc3p_kernel_tests.py
 ```
 
+Run the solver-level dynamics and stability checks with:
+
+```bash
+python test_NewLib/native_shells/run_mitc3p_dynamics_test.py \
+  --ccx build/mitc3p/CalculiX.exe
+```
+
 `*SHELL SECTION` uses `FORM=` to select a formulation. `FORM=MITC4+` selects the native formulation for ordinary S4
-elements. `FORM=MITC` selects the native MITC4+ formulation for ordinary S4
-elements in the section ELSET and retains the expanded formulation for S3
-elements. All other topologies use the existing expanded route, with a warning;
-this permits a mixed S3/S4 section without implying that triangles use MITC.
-`FORM=MITC4+` is strict and rejects any element other than ordinary S4.
-`FORM=MITC3+` is strict and requires ordinary S3; its guarded linear-static
-stiffness route is under development. Do not treat it as production-ready until
-solver-level regression and stress/result recovery are complete.
+elements. `FORM=MITC` selects native MITC4+ on ordinary S4 and native MITC3+
+on ordinary S3; other topologies use the existing expanded route, with a
+warning. `FORM=MITC4+` and `FORM=MITC3+` are strict and reject incompatible
+topologies.
+`FORM=MITC3+` is strict and requires ordinary S3. Its current capability limits
+are summarized in `docs/MITC_SHELL_ARCHITECTURE.md`.
 
 The focused regression checks `FORM=MITC4+` and `FORM=MITC` against the
-analytical S4 patch, verifies mixed S3/S4 fallback for `FORM=MITC`, and checks
-that `FORM=MITC4+` rejects that mixed section:
+analytical S4 patch, verifies that `FORM=MITC` selects native MITC3+ for an S3
+and handles a mixed S3/S4 section, and checks that `FORM=MITC4+` rejects that
+mixed section:
 
 ```bash
 python test_NewLib/native_shells/run_mitc4p_native_s4_test.py \

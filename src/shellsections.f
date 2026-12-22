@@ -291,8 +291,10 @@ c            enddo
               endif
               ielform(ialset(j))=2
             elseif(formulation.eq.'MITC') then
-              if(lakon(ialset(j))(1:2).eq.'S4'.and.
-     &           lakon(ialset(j))(1:3).ne.'S4R') then
+              if(lakon(ialset(j))(1:2).eq.'S3') then
+                ielform(ialset(j))=2
+              elseif(lakon(ialset(j))(1:2).eq.'S4'.and.
+     &               lakon(ialset(j))(1:3).ne.'S4R') then
                 ielform(ialset(j))=1
               else
                 ielform(ialset(j))=0
@@ -359,8 +361,10 @@ c              enddo
                 endif
                 ielform(k)=2
               elseif(formulation.eq.'MITC') then
-                if(lakon(k)(1:2).eq.'S4'.and.
-     &             lakon(k)(1:3).ne.'S4R') then
+                if(lakon(k)(1:2).eq.'S3') then
+                  ielform(k)=2
+                elseif(lakon(k)(1:2).eq.'S4'.and.
+     &                 lakon(k)(1:3).ne.'S4R') then
                   ielform(k)=1
                 else
                   ielform(k)=0

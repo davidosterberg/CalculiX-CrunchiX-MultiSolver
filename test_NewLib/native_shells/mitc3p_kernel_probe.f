@@ -8,6 +8,7 @@
       REAL*8 ENERGY,EXACT
       REAL*8 XG(3,3),KG(18,18),KOFF(18,18)
       REAL*8 ST6(6,6),EP6(6,6)
+      REAL*8 MG(18,18),CG(18,18),SG(6,6)
       INTEGER I,J,IU
       D=1.D-4
       EPS=1.D-6
@@ -191,6 +192,42 @@ C     Global transform and reference-surface offset preserve rigid modes.
       CALL mitc3p_offset_transform(XG,0.1D0,0.5D0,KOFF)
       IF(MAXVAL(ABS(KOFF-TRANSPOSE(KOFF))).GT.1.D-10*SCALE)
      &     STOP 23
+C     Consistent mass must be symmetric, positive on physical DOFs, and
+C     integrate the total translational mass of the triangle exactly.
+      CALL mitc3p_mglobal(XG,2.D0,0.1D0,MG)
+      SCALE=MAXVAL(ABS(MG))
+      IF(MAXVAL(ABS(MG-TRANSPOSE(MG))).GT.1.D-12*SCALE) STOP 30
+      IF(MINVAL(MG(1:18:6,1:18:6)).LE.0.D0) STOP 31
+      IF(ABS(SUM(MG(1:18:6,1:18:6))-2.D0*0.1D0*1.5D0)
+     &     .GT.1.D-12) STOP 32
+      KOFF=MG
+      CALL mitc3p_offset_transform(XG,0.1D0,0.5D0,KOFF)
+      IF(MAXVAL(ABS(KOFF-TRANSPOSE(KOFF))).GT.1.D-12*SCALE)
+     &     STOP 33
+C     Initial-stress stiffness must be symmetric; zero stress gives zero.
+      SG=0.D0
+      CALL mitc3p_kg(XG,SG,0.1D0,KG)
+      IF(MAXVAL(ABS(KG)).GT.1.D-14) STOP 34
+      SG(1,:)=1.D0
+      SG(2,:)=0.5D0
+      CALL mitc3p_kg(XG,SG,0.1D0,KG)
+      SCALE=MAXVAL(ABS(KG))
+      IF(SCALE.LE.0.D0) STOP 35
+      IF(MAXVAL(ABS(KG-TRANSPOSE(KG))).GT.1.D-12*SCALE)
+     &     STOP 36
+C     Coriolis operator is skew-symmetric and remains so after offset map.
+      CG=0.D0
+      CALL mitc3p_coriolis(XG,2.D0,0.1D0,400.D0,
+     &     (/0.D0,0.D0,1.D0/),0.D0,CG)
+      SCALE=MAXVAL(ABS(CG))
+      IF(SCALE.LE.0.D0) STOP 37
+      IF(MAXVAL(ABS(CG+TRANSPOSE(CG))).GT.1.D-12*SCALE)
+     &     STOP 38
+      CG=0.D0
+      CALL mitc3p_coriolis(XG,2.D0,0.1D0,400.D0,
+     &     (/0.D0,0.D0,1.D0/),0.5D0,CG)
+      IF(MAXVAL(ABS(CG+TRANSPOSE(CG))).GT.1.D-12*SCALE)
+     &     STOP 39
 C     Recovery reproduces a uniform plane-stress extension at both faces.
       XG(1,:)=(/0.D0,0.D0,0.D0/)
       XG(2,:)=(/2.D0,0.D0,0.D0/)
@@ -222,4 +259,5 @@ C     Recovery reproduces a uniform plane-stress extension at both faces.
       IF(MAXVAL(ABS(ST6)).GT.1.D-10) STOP 29
       WRITE(*,*) 'PASS MITC3+ bubble interpolation and shear ties'
       WRITE(*,*) 'PASS MITC3+ stiffness, recovery, condensation, frame, offset'
+      WRITE(*,*) 'PASS MITC3+ mass, initial-stress, and Coriolis operators'
       END

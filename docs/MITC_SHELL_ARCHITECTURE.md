@@ -9,8 +9,38 @@ shell formulations based on the Mixed Interpolation of Tensorial Components
 | Existing topology | Current `FORM=MITC` behavior | MITC target/status |
 | --- | --- | --- |
 | Ordinary S4 (4-node quadrilateral) | Native MITC4+ | Implemented |
-| Ordinary S3 (3-node triangle) | Existing expanded route, with a warning | MITC3+ (Lee, Lee, and Bathe 2014) selected; guarded linear-static element stiffness dispatch is in progress, output recovery is not yet integrated |
+| Ordinary S3 (3-node triangle) | Native MITC3+ | Implemented for the documented linear and linear-perturbation paths; see the capability matrix below |
 | S4R, S6, S8, and other unsupported shell topologies | Existing expanded route, with a warning | MITC6/MITC8 targets remain proposed; other topologies are not implemented |
+
+### Native MITC3+ compatibility matrix
+
+This matrix describes the current `FORM=MITC3+` implementation, not general
+CalculiX support for these procedures with other element formulations. “Not
+supported” means the native element path rejects the request or lacks the
+required matrix/load contribution; it must not be inferred from input parsing
+alone.
+
+| Capability | MITC3+ status | Scope / reason |
+| --- | --- | --- |
+| Linear static | Supported | Small-displacement linear elastic response; isotropic material only. |
+| Stress and strain output | Supported | Native section recovery at three triangle points and two faces; nodal output includes the S3-specific averaging path. |
+| Section offset | Supported, constrained | Offset is included in stiffness and recovery. The current kernel requires a planar triangle and uniform positive nodal thickness. |
+| Ordinary modal / `*FREQUENCY` | Supported | Requires positive density; uses consistent translational and in-plane rotary inertia (no drilling rotary inertia). |
+| Prestressed / stress-stiffened modal analysis | Supported | Initial-stress stiffness is included for linear perturbation analysis; nonlinear preload analysis is not supported. |
+| Linear buckling / `*BUCKLE` | Supported | Linear initial-stress stiffness is returned for the buckling eigenproblem. |
+| Coriolis / complex-frequency rotation | Supported | Coriolis operator is assembled for rotating complex-frequency analysis; validated with a two-coordinate whirl-splitting probe. |
+| Perturbation geometric stiffness (`iperturb(1/2)`) | Supported | Initial-stress stiffness is added for both perturbation flags, matching the MITC4+ path; a small-load `NLGEOM=YES` regression exercises the second-order tangent. |
+| Large-rotation / materially nonlinear response | Not supported | The kernel remains linear elastic and is not qualified for large rotations or nonlinear material response. |
+| `*DLOAD` / element distributed loads | Not supported | Structural pressure and edge distributed loads on S3 are rejected. Rotating `CENTRIF` loading for the Coriolis complex-frequency path is handled separately. |
+| Body loads | Not supported | General body-force acceleration is rejected; rotating centrifugal terms are supported only in the Coriolis complex-frequency workflow. |
+| Thermal coupling | Not supported | Thermal coupling is explicitly rejected. |
+| Material orientation / anisotropy | Not supported | Only isotropic elastic material without a material orientation is accepted. |
+
+The element capability boundaries are enforced in `src/e_c3d_mitc3p.f`;
+complex-frequency Coriolis assembly also dispatches through `src/mafillcorio.f`.
+Offset-aware stiffness, mass, initial-stress stiffness, Coriolis, and recovery
+are implemented in `src/mitc3p_sub.f`. Solver-level coverage is provided by
+`test_NewLib/native_shells/run_mitc3p_dynamics_test.py`.
 
 `FORM=` is the sole formulation keyword; this functionality is not released,
 so all in-repository decks and tools use the new spelling directly.
@@ -71,10 +101,10 @@ mechanics require a distinct formulation value rather than repurposing
 `EXPANDED`. An explicitly selected non-expanded formulation selects a direct
 pure-shell route by default; dispatch combines topology and formulation and
 rejects incompatible or unsupported combinations
-rather than silently falling back. The explicit `FORM=MITC` policy is a
-topology-aware exception: ordinary S4 elements use native MITC4+, while all
-other topologies use the existing expanded formulation with a warning.
-`FORM=MITC4+` is strict and rejects anything other than ordinary S4.
+rather than silently falling back. `FORM=MITC` is topology-aware: ordinary S4
+elements use native MITC4+, ordinary S3 elements use native MITC3+, and other
+topologies use the existing expanded formulation with a warning. `FORM=MITC4+`
+and `FORM=MITC3+` are strict and reject incompatible topologies.
 Topology-specific adapters
 map connectivity, section/material data, solution state, loads, and analysis
 options to the common shell API.
@@ -722,7 +752,8 @@ behind adapters and validated at each solver boundary.
   a direct pure-shell route that bypasses `gen3delem` expansion; keep the
   default S4 route unchanged when `FORM` is omitted. The current
   explicit mixed-topology policy is limited to `FORM=MITC`: ordinary S4 uses
-  MITC4+ and all other topologies stay expanded with a warning. This does not
+  MITC4+, ordinary S3 uses MITC3+, and other topologies stay expanded with a
+  warning. This does not
   imply support for additional MITC element formulations.
 - Keep the legacy US45 route separate until a deliberate compatibility or
   replacement decision is made.

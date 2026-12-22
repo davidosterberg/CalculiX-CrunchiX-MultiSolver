@@ -164,8 +164,43 @@ U
         mixed_output = mixed_run.stdout + mixed_run.stderr
         if mixed_run.returncode != 0 or "Job finished" not in mixed_run.stdout:
             raise AssertionError(f"{mixed_job} solver run failed\n{mixed_output}")
-        if "FORM=MITC uses EXPANDED" not in mixed_output:
-            raise AssertionError("mixed FORM=MITC case did not report the S3 fallback")
+        if "FORM=MITC uses EXPANDED" in mixed_output:
+            raise AssertionError("FORM=MITC unexpectedly expanded an ordinary S3")
+
+        s3_alias = """*HEADING
+FORM=MITC native S3 alias
+*NODE,NSET=ALLNODES
+1,0.,0.,0.
+2,1.,0.,0.
+3,0.,1.,0.
+*ELEMENT,TYPE=S3,ELSET=SHELL
+1,1,2,3
+*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT,FORM=MITC
+0.1
+*MATERIAL,NAME=MAT
+*ELASTIC
+210000.,0.3
+*BOUNDARY
+1,1,6,0.
+2,1,6,0.
+3,1,2,0.
+*STEP
+*STATIC
+*CLOAD
+3,3,1.
+*END STEP
+"""
+        alias_job = "form_mitc_s3_native"
+        (work / f"{alias_job}.inp").write_text(s3_alias)
+        alias_run = subprocess.run(
+            [str(executable), alias_job], cwd=work,
+            capture_output=True, text=True, check=False
+        )
+        alias_output = alias_run.stdout + alias_run.stderr
+        if alias_run.returncode != 0 or "Job finished" not in alias_run.stdout:
+            raise AssertionError(f"{alias_job} solver run failed\n{alias_output}")
+        if not re.search(r"degrees of freedom per node:\s+6", alias_output):
+            raise AssertionError("FORM=MITC did not select native MITC3+ for S3")
 
         strict_job = "strict_mitc4_rejects_s3"
         strict_deck = mixed.replace("FORM=MITC\n", "FORM=MITC4+\n")
@@ -243,7 +278,7 @@ U
         print("PASS native S4 formulation keyword and mixed S3/S4 dispatch")
         print("PASS OFFSET=0.5 tensile load matches the equivalent midsurface moment")
         print("  FORM=MITC4+ and FORM=MITC match the analytical native patch")
-        print("  FORM=MITC runs mixed S3/S4 and reports the expanded S3 fallback")
+        print("  FORM=MITC selects native MITC3+ for ordinary S3, including mixed sections")
         print("  FORM=MITC4+ rejects a section that includes S3")
         print("  step 1 uniform extension: U1=0.00433333 mm, SXX=1000 MPa, SYY=300 MPa")
         print("  step 2 uniform shear: U2=0.0123810 mm, SXY=1000 MPa")

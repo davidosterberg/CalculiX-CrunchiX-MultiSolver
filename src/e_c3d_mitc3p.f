@@ -17,18 +17,14 @@
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),stx(6,mi(1),*),
      &     sti(6,mi(1),*),offset1,omx,bodyfx(3),xg(3,3),dm(3,3),
-     &     db(3,3),ds(2,2),kg(18,18),q(3,3),stiff(21),rho,coords(3),
-     &     t0l,t1l,elconloc(ncmat_),eth(6),plconloc(802),h,e,un,g
+     &     db(3,3),ds(2,2),kg(18,18),cg(18,18),q(3,3),stiff(21),rho,
+     &     coords(3),t0l,t1l,elconloc(ncmat_),eth(6),plconloc(802),
+     &     h,e,un,g
       character*80 matname(*),amat
 
-      if(nmethod.ne.1) then
-        write(*,*) '*ERROR in e_c3d_mitc3p: only linear static is'
-        write(*,*) '       supported by the native S3 path'
-        call exit(201)
-      endif
-      if((mass.ne.0).or.(buckling.ne.0).or.(coriolis.ne.0)) then
-        write(*,*) '*ERROR in e_c3d_mitc3p: mass, buckling, and'
-        write(*,*) '       Coriolis support is not implemented'
+      if((nmethod.ne.1).and.(nmethod.ne.2).and.(nmethod.ne.3)) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: only linear static,'
+        write(*,*) '       modal, and buckling analyses are supported'
         call exit(201)
       endif
       if(ithermal(1).ne.0) then
@@ -50,12 +46,6 @@
           call exit(201)
         endif
       enddo
-      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-        write(*,*) '*ERROR in e_c3d_mitc3p: prestress stiffness is'
-        write(*,*) '       not implemented for the native S3 path'
-        call exit(201)
-      endif
-
       imat=ielmat(1,nelem)
       if(imat.le.0) then
         write(*,*) '*ERROR in e_c3d_mitc3p: missing material'
@@ -107,6 +97,7 @@
      &     ithermal,alzero,mattyp,t0l,t1l,ihyper,istiff,elconloc,
      &     eth,kode,plicon,nplicon,plkcon,nplkcon,npmat_,plconloc,
      &     mi(1),dtime,iint,xstiff,ncmat_,iperturb)
+      if(ithermal(1).eq.0) rho=rhcon(1,1,imat)
       e=elconloc(1)
       un=elconloc(2)
       if((e.le.0.d0).or.(un.le.-1.d0).or.(un.ge.0.5d0)) then
@@ -130,6 +121,32 @@
       s=0.d0
       sm=0.d0
       ff=0.d0
+      if(buckling.eq.1) then
+        call mitc3p_kg(xg,stx(1,1,nelem),h,kg)
+        call mitc3p_offset_transform(xg,h,offset1,kg)
+        sm(1:18,1:18)=kg
+        return
+      endif
       s(1:18,1:18)=kg
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+        call mitc3p_kg(xg,sti(1,1,nelem),h,kg)
+        call mitc3p_offset_transform(xg,h,offset1,kg)
+        s(1:18,1:18)=s(1:18,1:18)-kg
+      endif
+      if((mass.eq.1).or.(coriolis.eq.1)) then
+        if(rho.le.0.d0) then
+          write(*,*) '*ERROR in e_c3d_mitc3p: positive density is'
+          write(*,*) '       required for modal analysis'
+          call exit(201)
+        endif
+        call mitc3p_mglobal(xg,rho,h,kg)
+        call mitc3p_offset_transform(xg,h,offset1,kg)
+        sm(1:18,1:18)=kg
+        if(coriolis.eq.1) then
+          cg=0.d0
+          call mitc3p_coriolis(xg,rho,h,omx,p2,offset1,cg)
+          sm(1:18,1:18)=sm(1:18,1:18)+cg
+        endif
+      endif
       return
       end

@@ -25,6 +25,182 @@ C     Corner and cubic-bubble interpolation from Lee, Lee, and Bathe (2014).
       RETURN
       END
 
+      SUBROUTINE mitc3p_mglobal(XG,RHO,H,MG)
+C     Consistent triangular shell mass: translation and in-plane rotary inertia.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),RHO,H
+      REAL*8, INTENT(OUT) :: MG(18,18)
+      REAL*8 :: TM(3,3),TMG(18,18),XL(3,3),XC(3),ML(18,18)
+      REAL*8 :: AREA,DET,N(3),DX(3),DY(3),W,MTR,MROT
+      INTEGER :: I,J,K,L,II,IP
+      XC=(XG(1,:)+XG(2,:)+XG(3,:))/3.D0
+      CALL mitc3p_csys(XG,TM,TMG)
+      DO I=1,3
+        XL(I,:)=MATMUL(TM,XG(I,:)-XC)
+      ENDDO
+      DET=(XL(2,1)-XL(1,1))*(XL(3,2)-XL(1,2))-
+     &    (XL(3,1)-XL(1,1))*(XL(2,2)-XL(1,2))
+      AREA=ABS(DET)/2.D0
+      DX(1)=(XL(2,2)-XL(3,2))/DET
+      DX(2)=(XL(3,2)-XL(1,2))/DET
+      DX(3)=(XL(1,2)-XL(2,2))/DET
+      DY(1)=(XL(3,1)-XL(2,1))/DET
+      DY(2)=(XL(1,1)-XL(3,1))/DET
+      DY(3)=(XL(2,1)-XL(1,1))/DET
+      ML=0.D0
+      MTR=RHO*H
+      MROT=RHO*H**3/12.D0
+      DO IP=1,3
+        N=1.D0/6.D0
+        N(IP)=2.D0/3.D0
+        W=AREA/3.D0
+        DO I=1,3
+          DO J=1,3
+            DO K=1,3
+              ML(6*(I-1)+K,6*(J-1)+K)=
+     &            ML(6*(I-1)+K,6*(J-1)+K)+
+     &            MTR*N(I)*N(J)*W
+            ENDDO
+            DO K=4,5
+              ML(6*(I-1)+K,6*(J-1)+K)=
+     &            ML(6*(I-1)+K,6*(J-1)+K)+
+     &            MROT*N(I)*N(J)*W
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      MG=MATMUL(TRANSPOSE(TMG),MATMUL(ML,TMG))
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_kg(XG,STRES,H,KG)
+C     Initial-stress stiffness from three bottom/top triangle stress pairs.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),STRES(6,6),H
+      REAL*8, INTENT(OUT) :: KG(18,18)
+      REAL*8 :: TM(3,3),TMG(18,18),XL(3,3),XC(3),KL(18,18)
+      REAL*8 :: DET,DX(3),DY(3),SIGG(3,3),SIGL(3,3),SIG(2,2)
+      REAL*8 :: G(2,3,18),Z,FAC,VAL,AREA
+      INTEGER :: I,J,K,IP,ISIDE,P,Q,NODE,BASE
+      XC=(XG(1,:)+XG(2,:)+XG(3,:))/3.D0
+      CALL mitc3p_csys(XG,TM,TMG)
+      DO I=1,3
+        XL(I,:)=MATMUL(TM,XG(I,:)-XC)
+      ENDDO
+      DET=(XL(2,1)-XL(1,1))*(XL(3,2)-XL(1,2))-
+     &    (XL(3,1)-XL(1,1))*(XL(2,2)-XL(1,2))
+      AREA=ABS(DET)/2.D0
+      DX(1)=(XL(2,2)-XL(3,2))/DET
+      DX(2)=(XL(3,2)-XL(1,2))/DET
+      DX(3)=(XL(1,2)-XL(2,2))/DET
+      DY(1)=(XL(3,1)-XL(2,1))/DET
+      DY(2)=(XL(1,1)-XL(3,1))/DET
+      DY(3)=(XL(2,1)-XL(1,1))/DET
+      KL=0.D0
+      DO IP=1,3
+        DO ISIDE=1,2
+          K=2*(IP-1)+ISIDE
+          SIGG=0.D0
+          SIGG(1,1)=STRES(1,K)
+          SIGG(2,2)=STRES(2,K)
+          SIGG(3,3)=STRES(3,K)
+          SIGG(1,2)=STRES(4,K)
+          SIGG(2,1)=STRES(4,K)
+          SIGG(1,3)=STRES(5,K)
+          SIGG(3,1)=STRES(5,K)
+          SIGG(2,3)=STRES(6,K)
+          SIGG(3,2)=STRES(6,K)
+          SIGL=MATMUL(TM,MATMUL(SIGG,TRANSPOSE(TM)))
+          SIG(1,1)=SIGL(1,1)
+          SIG(2,2)=SIGL(2,2)
+          SIG(1,2)=SIGL(1,2)
+          SIG(2,1)=SIGL(2,1)
+          Z=-H/2.D0
+          IF(ISIDE.EQ.2) Z=H/2.D0
+          G=0.D0
+          DO NODE=1,3
+            BASE=6*(NODE-1)
+            G(1,1,BASE+1)=DX(NODE)
+            G(2,1,BASE+1)=DY(NODE)
+            G(1,2,BASE+2)=DX(NODE)
+            G(2,2,BASE+2)=DY(NODE)
+            G(1,3,BASE+3)=DX(NODE)
+            G(2,3,BASE+3)=DY(NODE)
+            G(1,2,BASE+4)=-Z*DX(NODE)
+            G(2,2,BASE+4)=-Z*DY(NODE)
+            G(1,1,BASE+5)= Z*DX(NODE)
+            G(2,1,BASE+5)= Z*DY(NODE)
+          ENDDO
+          FAC=AREA*H/6.D0
+          DO P=1,18
+            DO Q=1,18
+              VAL=0.D0
+              DO NODE=1,3
+                VAL=VAL+SIG(1,1)*G(1,NODE,P)*G(1,NODE,Q)+
+     &              SIG(2,2)*G(2,NODE,P)*G(2,NODE,Q)+
+     &              SIG(1,2)*(G(1,NODE,P)*G(2,NODE,Q)+
+     &              G(2,NODE,P)*G(1,NODE,Q))
+              ENDDO
+              KL(P,Q)=KL(P,Q)-FAC*VAL
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      KG=MATMUL(TRANSPOSE(TMG),MATMUL(KL,TMG))
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_coriolis(XG,RHO,H,OMX,AXIS,OFFSET,C)
+C     Consistent translational Coriolis matrix for a rotating S3 shell.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),RHO,H,OMX,AXIS(3),OFFSET
+      REAL*8, INTENT(INOUT) :: C(18,18)
+      REAL*8 :: SPIN(3,3),DET,AREA,N(3),FACTOR,W
+      INTEGER :: I,J,K,L,IP,II,JJ
+      DET=(XG(2,1)-XG(1,1))*(XG(3,2)-XG(1,2))-
+     &    (XG(3,1)-XG(1,1))*(XG(2,2)-XG(1,2))
+C     Use the element frame area for arbitrarily oriented planar triangles.
+      BLOCK
+        REAL*8 TM(3,3),TMG(18,18),XL(3,3),XC(3)
+        XC=(XG(1,:)+XG(2,:)+XG(3,:))/3.D0
+        CALL mitc3p_csys(XG,TM,TMG)
+        DO I=1,3
+          XL(I,:)=MATMUL(TM,XG(I,:)-XC)
+        ENDDO
+        DET=(XL(2,1)-XL(1,1))*(XL(3,2)-XL(1,2))-
+     &      (XL(3,1)-XL(1,1))*(XL(2,2)-XL(1,2))
+      END BLOCK
+      AREA=ABS(DET)/2.D0
+      SPIN(1,1)=0.D0
+      SPIN(1,2)=-AXIS(3)
+      SPIN(1,3)= AXIS(2)
+      SPIN(2,1)= AXIS(3)
+      SPIN(2,2)=0.D0
+      SPIN(2,3)=-AXIS(1)
+      SPIN(3,1)=-AXIS(2)
+      SPIN(3,2)= AXIS(1)
+      SPIN(3,3)=0.D0
+      DO IP=1,3
+        N=1.D0/6.D0
+        N(IP)=2.D0/3.D0
+        W=AREA/3.D0
+        FACTOR=2.D0*RHO*H*DSQRT(OMX)*W
+        DO I=1,3
+          DO J=1,3
+            DO II=1,3
+              DO JJ=1,3
+                C(6*(I-1)+II,6*(J-1)+JJ)=
+     &              C(6*(I-1)+II,6*(J-1)+JJ)+
+     &              FACTOR*N(I)*N(J)*SPIN(II,JJ)
+              ENDDO
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      CALL mitc3p_offset_transform(XG,H,OFFSET,C)
+      RETURN
+      END
+
       SUBROUTINE mitc3p_shear_field(R,S,ERTA,ESTA,ERTB,ESTB,
      &     ERTC,ESTC,ERTD,ESTE,ERTF,ESTF,ERTR,ESTR)
 C     Published MITC3+ covariant assumed-shear interpolation, Eq. (17).
