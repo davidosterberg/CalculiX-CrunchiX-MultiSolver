@@ -1032,6 +1032,91 @@ C     VBOUT is the updated director and must be retained by the caller.
       RETURN
       END
 
+      SUBROUTINE mitc3p_tl_incremental_map(ROT,F18,K18)
+C     Map derivatives in total rotation-vector coordinates to the spatial
+C     rotational increments used by addshell: R_new=Exp(delta)*R_current.
+C     The force transform is exact to the numerical rotation-log accuracy;
+C     the second derivative of the retraction is evaluated centrally.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: ROT(3,3)
+      REAL*8, INTENT(INOUT) :: F18(18),K18(18,18)
+      REAL*8 :: T(18,18),KN(18,18),FN(18),HROT(3,3,3)
+      REAL*8 :: DEL(3),RP(3),RM(3),RPP(3),RPM(3),RMP(3),RMM(3)
+      REAL*8 :: EPS,C0(3,3),CD(3,3),CP(3,3),CM(3,3)
+      INTEGER :: I,J,K,A,B,BASE
+      EPS=1.D-4
+      T=0.D0
+      DO I=1,18
+        T(I,I)=1.D0
+      ENDDO
+      DO I=1,3
+        BASE=6*(I-1)+3
+        CALL rotationvectorinv(C0,ROT(:,I))
+        DO J=1,3
+          DEL=0.D0
+          DEL(J)=EPS
+          CALL rotationvectorinv(CD,DEL)
+          CP=MATMUL(CD,C0)
+          CALL rotationvector(CP,RP)
+          DEL(J)=-EPS
+          CALL rotationvectorinv(CD,DEL)
+          CM=MATMUL(CD,C0)
+          CALL rotationvector(CM,RM)
+          T(BASE+1:BASE+3,BASE+J)=
+     &         (RP- RM)/(2.D0*EPS)
+          HROT(:,J,J)=(RP-2.D0*ROT(:,I)+RM)/(EPS*EPS)
+          DO K=J+1,3
+            DEL=0.D0
+            DEL(J)= EPS
+            DEL(K)= EPS
+            CALL rotationvectorinv(CD,DEL)
+            CALL rotationvector(MATMUL(CD,C0),RPP)
+            DEL(K)=-EPS
+            CALL rotationvectorinv(CD,DEL)
+            CALL rotationvector(MATMUL(CD,C0),RPM)
+            DEL(J)=-EPS
+            DEL(K)= EPS
+            CALL rotationvectorinv(CD,DEL)
+            CALL rotationvector(MATMUL(CD,C0),RMP)
+            DEL(K)=-EPS
+            CALL rotationvectorinv(CD,DEL)
+            CALL rotationvector(MATMUL(CD,C0),RMM)
+            HROT(:,J,K)=(RPP-RPM-RMP+RMM)/(4.D0*EPS*EPS)
+            HROT(:,K,J)=HROT(:,J,K)
+          ENDDO
+        ENDDO
+      ENDDO
+      FN=MATMUL(TRANSPOSE(T),F18)
+      KN=MATMUL(TRANSPOSE(T),MATMUL(K18,T))
+      DO I=1,3
+        BASE=6*(I-1)+3
+        DO J=1,3
+          DO K=1,3
+            DO A=1,3
+              KN(BASE+J,BASE+K)=KN(BASE+J,BASE+K)+
+     &             F18(BASE+A)*HROT(A,J,K)
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      F18=FN
+      K18=KN
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_rotation_retract(ROT,DELTA,ROTNEW)
+C     Apply the same left-composed rotational increment as addshell.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: ROT(3),DELTA(3)
+      REAL*8, INTENT(OUT) :: ROTNEW(3)
+      REAL*8 :: C0(3,3),CD(3,3),CN(3,3)
+      CALL rotationvectorinv(C0,ROT)
+      CALL rotationvectorinv(CD,DELTA)
+      CN=MATMUL(CD,C0)
+      CALL rotationvector(CN,ROTNEW)
+      RETURN
+      END
+
       SUBROUTINE mitc3p_tl_increment(R,S,ZETA,H,G,DU,ALPHA,BETA,
      &     VN,V1,V2,ESTRAIN,BMAT)
 C     Covariant incremental Green-Lagrange strain for the MITC3+ shell
