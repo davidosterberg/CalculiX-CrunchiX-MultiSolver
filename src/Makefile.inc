@@ -991,9 +991,10 @@ zeta_calc.f \
 zienzhu.f 
 
 SCCXC = \
-accelerate_solver.c \
-add_rect.c \
-arpack.c \
+ accelerate_solver.c \
+ add_rect.c \
+ element_state.c \
+ arpack.c \
 arpackbu.c \
 arpackcs.c \
 bdfill.c \

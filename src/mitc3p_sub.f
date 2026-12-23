@@ -25,6 +25,1112 @@ C     Corner and cubic-bubble interpolation from Lee, Lee, and Bathe (2014).
       RETURN
       END
 
+      SUBROUTINE mitc3p_rotate_director(VN,V1,V2,ALPHA,BETA,VNEW)
+C     Apply one incremental finite rotation to a MITC3+ director.
+C     ALPHA and BETA are rotations about the current V1 and V2 axes,
+C     respectively, as in Jeon et al. (2015), Eqs. (10)-(14).
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: VN(3),V1(3),V2(3),ALPHA,BETA
+      REAL*8, INTENT(OUT) :: VNEW(3)
+      REAL*8 :: THETA,AXIS(3),C,S
+      THETA=SQRT(ALPHA*ALPHA+BETA*BETA)
+      IF(THETA.LE.1.D-14) THEN
+        VNEW=VN
+      ELSE
+        AXIS=(ALPHA*V1+BETA*V2)/THETA
+        C=COS(THETA)
+        S=SIN(THETA)
+        VNEW=C*VN+S*(/AXIS(2)*VN(3)-AXIS(3)*VN(2),
+     &       AXIS(3)*VN(1)-AXIS(1)*VN(3),
+     &       AXIS(1)*VN(2)-AXIS(2)*VN(1)/)+
+     &       (1.D0-C)*DOT_PRODUCT(AXIS,VN)*AXIS
+      ENDIF
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_bubble_frame(VN,V1,V2)
+C     Convected tangent frame from Jeon et al. (2015), Eq. (11).
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: VN(3)
+      REAL*8, INTENT(OUT) :: V1(3),V2(3)
+      REAL*8 :: E2(3),NORM
+      E2=(/0.D0,1.D0,0.D0/)
+      V1(1)=E2(2)*VN(3)-E2(3)*VN(2)
+      V1(2)=E2(3)*VN(1)-E2(1)*VN(3)
+      V1(3)=E2(1)*VN(2)-E2(2)*VN(1)
+      NORM=SQRT(DOT_PRODUCT(V1,V1))
+      IF(NORM.LE.1.D-10) THEN
+C       The reference convention is singular when VN is parallel to e2.
+C       Use the least-aligned Cartesian axis as a deterministic fallback.
+        IF(ABS(VN(1)).LE.ABS(VN(2)).AND.
+     &       ABS(VN(1)).LE.ABS(VN(3))) THEN
+          E2=(/1.D0,0.D0,0.D0/)
+        ELSEIF(ABS(VN(2)).LE.ABS(VN(3))) THEN
+          E2=(/0.D0,1.D0,0.D0/)
+        ELSE
+          E2=(/0.D0,0.D0,1.D0/)
+        ENDIF
+        V1(1)=E2(2)*VN(3)-E2(3)*VN(2)
+        V1(2)=E2(3)*VN(1)-E2(1)*VN(3)
+        V1(3)=E2(1)*VN(2)-E2(2)*VN(1)
+        NORM=SQRT(DOT_PRODUCT(V1,V1))
+      ENDIF
+      V1=V1/NORM
+      V2(1)=VN(2)*V1(3)-VN(3)*V1(2)
+      V2(2)=VN(3)*V1(1)-VN(1)*V1(3)
+      V2(3)=VN(1)*V1(2)-VN(2)*V1(1)
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_bubble_update(VN,ALPHA,BETA,VNEW)
+C     Update the stored internal bubble director by its two local finite
+C     rotation increments, using the current director's convected frame.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: VN(3),ALPHA,BETA
+      REAL*8, INTENT(OUT) :: VNEW(3)
+      REAL*8 :: V1(3),V2(3),NORM
+      NORM=SQRT(DOT_PRODUCT(VN,VN))
+      IF(NORM.LE.1.D-14) THEN
+        WRITE(*,*) '*ERROR in mitc3p_bubble_update: zero director'
+        CALL EXIT(201)
+      ENDIF
+      CALL mitc3p_bubble_frame(VN/NORM,V1,V2)
+      CALL mitc3p_rotate_director(VN/NORM,V1,V2,ALPHA,BETA,VNEW)
+      RETURN
+      END
+
+      SUBROUTINE mitc_state_begin(NCOMP,NELEM,COMMITTED,BASELINE,TRIAL)
+C     Start an element-state trial from the last accepted state. Records are
+C     formulation-owned; this routine only manages the transaction lifecycle.
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: NCOMP,NELEM
+      REAL*8, INTENT(IN) :: COMMITTED(NCOMP,NELEM)
+      REAL*8, INTENT(OUT) :: BASELINE(NCOMP,NELEM),TRIAL(NCOMP,NELEM)
+      IF(NCOMP.LE.0.OR.NELEM.LE.0) RETURN
+      BASELINE=COMMITTED
+      TRIAL=COMMITTED
+      RETURN
+      END
+
+      SUBROUTINE mitc_state_accept(NCOMP,NELEM,COMMITTED,
+     &     BASELINE,TRIAL)
+C     Commit the converged trial record and make it the new baseline.
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: NCOMP,NELEM
+      REAL*8, INTENT(OUT) :: COMMITTED(NCOMP,NELEM)
+      REAL*8, INTENT(OUT) :: BASELINE(NCOMP,NELEM)
+      REAL*8, INTENT(IN) :: TRIAL(NCOMP,NELEM)
+      IF(NCOMP.LE.0.OR.NELEM.LE.0) RETURN
+      COMMITTED=TRIAL
+      BASELINE=TRIAL
+      RETURN
+      END
+
+      SUBROUTINE mitc_state_reject(NCOMP,NELEM,COMMITTED,
+     &     BASELINE,TRIAL)
+C     Discard trial changes and restore the increment-start baseline.
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: NCOMP,NELEM
+      REAL*8, INTENT(OUT) :: COMMITTED(NCOMP,NELEM),TRIAL(NCOMP,NELEM)
+      REAL*8, INTENT(IN) :: BASELINE(NCOMP,NELEM)
+      IF(NCOMP.LE.0.OR.NELEM.LE.0) RETURN
+      COMMITTED=BASELINE
+      TRIAL=BASELINE
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_state_init(XG,VBUB,IFAIL)
+C     MITC3+ state schema v1 stores the unit bubble director in components
+C     1:3. Initialize it from the oriented reference triangle normal.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3)
+      REAL*8, INTENT(OUT) :: VBUB(3)
+      INTEGER, INTENT(OUT) :: IFAIL
+      REAL*8 :: V1(3),V2(3),VN(3),AREA
+      V1=XG(2,:)-XG(1,:)
+      V2=XG(3,:)-XG(1,:)
+      VN=(/V1(2)*V2(3)-V1(3)*V2(2),
+     &     V1(3)*V2(1)-V1(1)*V2(3),
+     &     V1(1)*V2(2)-V1(2)*V2(1)/)
+      AREA=SQRT(DOT_PRODUCT(VN,VN))
+      VBUB=0.D0
+      IFAIL=1
+      IF(AREA.LE.1.D-14) RETURN
+      VBUB=VN/AREA
+      IFAIL=0
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_director_state(V0,ROT,V,DV)
+C     Reconstruct a current director from CalculiX's total nodal rotation
+C     vector and return its exact first derivative with respect to ROT.
+C     The rotation matrix convention is shared with rotationvectorinv.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: V0(3),ROT(3)
+      REAL*8, INTENT(OUT) :: V(3),DV(3,3)
+      REAL*8 :: C(3,3),K(3,3),DK(3,3),K2(3,3),DC(3,3)
+      REAL*8 :: TH,TH2,A,B,DA,DB
+      INTEGER :: L
+      CALL rotationvectorinv(C,ROT)
+      V=MATMUL(C,V0)
+      TH2=DOT_PRODUCT(ROT,ROT)
+      TH=SQRT(TH2)
+      K(1,:)=(/0.D0,-ROT(3),ROT(2)/)
+      K(2,:)=(/ROT(3),0.D0,-ROT(1)/)
+      K(3,:)=(/-ROT(2),ROT(1),0.D0/)
+      K2=MATMUL(K,K)
+      IF(TH.LT.1.D-5) THEN
+        A=1.D0-TH2/6.D0+TH2*TH2/120.D0
+        B=0.5D0-TH2/24.D0+TH2*TH2/720.D0
+        DO L=1,3
+          DA=(-1.D0/3.D0+TH2/30.D0)*ROT(L)
+          DB=(-1.D0/12.D0+TH2/180.D0)*ROT(L)
+          DK=0.D0
+          IF(L.EQ.1) THEN
+            DK(2,3)=-1.D0
+            DK(3,2)=1.D0
+          ELSEIF(L.EQ.2) THEN
+            DK(1,3)=1.D0
+            DK(3,1)=-1.D0
+          ELSE
+            DK(1,2)=-1.D0
+            DK(2,1)=1.D0
+          ENDIF
+          DC=A*DK+DA*K+B*(MATMUL(DK,K)+MATMUL(K,DK))+DB*K2
+          DV(:,L)=MATMUL(DC,V0)
+        ENDDO
+      ELSE
+        A=SIN(TH)/TH
+        B=(1.D0-COS(TH))/TH2
+        DO L=1,3
+          DA=(TH*COS(TH)-SIN(TH))*ROT(L)/(TH**3)
+          DB=(TH*SIN(TH)-2.D0*(1.D0-COS(TH)))*ROT(L)/(TH**4)
+          DK=0.D0
+          IF(L.EQ.1) THEN
+            DK(2,3)=-1.D0
+            DK(3,2)=1.D0
+          ELSEIF(L.EQ.2) THEN
+            DK(1,3)=1.D0
+            DK(3,1)=-1.D0
+          ELSE
+            DK(1,2)=-1.D0
+            DK(2,1)=1.D0
+          ENDIF
+          DC=A*DK+DA*K+B*(MATMUL(DK,K)+MATMUL(K,DK))+DB*K2
+          DV(:,L)=MATMUL(DC,V0)
+        ENDDO
+      ENDIF
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_director_hessian(V0,ROT,HESS)
+C     Exact second derivative of exp(skew(ROT))*V0 with respect to the
+C     three components of CalculiX's total rotation vector.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: V0(3),ROT(3)
+      REAL*8, INTENT(OUT) :: HESS(3,3,3)
+      REAL*8 :: TH,TH2,B,A1,A2,B1,B2,K(3,3),DK(3,3,3)
+      REAL*8 :: D2C(3,3),AK,AL,AKL,BK,BL,BKL,DELTA
+      INTEGER :: K1,L
+      TH2=DOT_PRODUCT(ROT,ROT)
+      TH=SQRT(TH2)
+      K(1,:)=(/0.D0,-ROT(3),ROT(2)/)
+      K(2,:)=(/ROT(3),0.D0,-ROT(1)/)
+      K(3,:)=(/-ROT(2),ROT(1),0.D0/)
+      DK=0.D0
+      DK(2,3,1)=-1.D0
+      DK(3,2,1)=1.D0
+      DK(1,3,2)=1.D0
+      DK(3,1,2)=-1.D0
+      DK(1,2,3)=-1.D0
+      DK(2,1,3)=1.D0
+      IF(TH.LT.1.D-4) THEN
+        B=0.5D0-TH2/24.D0+TH2**2/720.D0-TH2**3/40320.D0
+        A1=-1.D0/3.D0+TH2/30.D0-TH2**2/840.D0
+        A2=1.D0/15.D0-TH2/210.D0
+        B1=-1.D0/12.D0+TH2/180.D0-TH2**2/6720.D0
+        B2=1.D0/90.D0-TH2/1680.D0
+      ELSE
+        B=(1.D0-COS(TH))/TH2
+        A1=(TH*COS(TH)-SIN(TH))/TH**3
+        B1=(TH*SIN(TH)-2.D0*(1.D0-COS(TH)))/TH**4
+        A2=-SIN(TH)/TH**3-
+     &       3.D0*(TH*COS(TH)-SIN(TH))/TH**5
+        B2=(TH*COS(TH)-SIN(TH))/TH**5-
+     &       4.D0*(TH*SIN(TH)-2.D0*(1.D0-COS(TH)))/TH**6
+      ENDIF
+      DO K1=1,3
+        DO L=1,3
+          DELTA=0.D0
+          IF(K1.EQ.L) DELTA=1.D0
+          AK=A1*ROT(K1)
+          AL=A1*ROT(L)
+          AKL=A1*DELTA+A2*ROT(K1)*ROT(L)
+          BK=B1*ROT(K1)
+          BL=B1*ROT(L)
+          BKL=B1*DELTA+B2*ROT(K1)*ROT(L)
+          D2C=AL*DK(:,:,K1)+AKL*K+AK*DK(:,:,L)+
+     &         BL*(MATMUL(DK(:,:,K1),K)+
+     &         MATMUL(K,DK(:,:,K1)))+
+     &         B*(MATMUL(DK(:,:,K1),DK(:,:,L))+
+     &         MATMUL(DK(:,:,L),DK(:,:,K1)))+
+     &         BKL*MATMUL(K,K)+BK*(MATMUL(DK(:,:,L),K)+
+     &         MATMUL(K,DK(:,:,L)))
+          HESS(:,K1,L)=MATMUL(D2C,V0)
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_current_strain(XG,DU,ROT,H,R,S,ZETA,
+     &     ESTRAIN,BMAT,VBUB)
+C     Total Green-Lagrange strain from the current nodal translations and
+C     total rotation vectors for a flat reference S3 shell. Raw covariant
+C     components are returned; MITC assumed-shear tying is applied outside.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),H,R,S,ZETA
+      REAL*8, INTENT(OUT) :: ESTRAIN(6),BMAT(6,20)
+      REAL*8, INTENT(IN) :: VBUB(3)
+      REAL*8 :: F(4),FR(4),FS(4),HR(3),HS(3),VN0(3),VN(3,4)
+      REAL*8 :: G0(3,3),G(3,3),XCUR(3,3),E(3,3),NORM
+      REAL*8 :: DVN(3,3,3),DG(3,3),UNIT(3)
+      REAL*8 :: V1B(3),V2B(3),DVB(3,2),BNORM
+      INTEGER :: I,J,K,IDOF,INODE,ICOMP
+      VN0(1)= (XG(2,2)-XG(1,2))*(XG(3,3)-XG(1,3))-
+     &        (XG(2,3)-XG(1,3))*(XG(3,2)-XG(1,2))
+      VN0(2)= (XG(2,3)-XG(1,3))*(XG(3,1)-XG(1,1))-
+     &        (XG(2,1)-XG(1,1))*(XG(3,3)-XG(1,3))
+      VN0(3)= (XG(2,1)-XG(1,1))*(XG(3,2)-XG(1,2))-
+     &        (XG(2,2)-XG(1,2))*(XG(3,1)-XG(1,1))
+      NORM=SQRT(DOT_PRODUCT(VN0,VN0))
+      IF(NORM.LE.1.D-14) THEN
+        ESTRAIN=0.D0
+        BMAT=0.D0
+        RETURN
+      ENDIF
+      VN0=VN0/NORM
+      DO I=1,3
+        CALL mitc3p_director_state(VN0,ROT(:,I),VN(:,I),DVN(:,:,I))
+        XCUR(:,I)=XG(:,I)+DU(:,I)
+      ENDDO
+      BNORM=SQRT(DOT_PRODUCT(VBUB,VBUB))
+      IF(BNORM.GT.1.D-14) THEN
+        IF(BNORM.LE.1.D-14) THEN
+          ESTRAIN=0.D0
+          BMAT=0.D0
+          RETURN
+        ENDIF
+        VN(:,4)=VBUB/BNORM
+        CALL mitc3p_bubble_frame(VN(:,4),V1B,V2B)
+        DVB(:,1)=-V2B
+        DVB(:,2)= V1B
+      ELSE
+        VN(:,4)=(VN(:,1)+VN(:,2)+VN(:,3))/3.D0
+      ENDIF
+      CALL mitc3p_shape(R,S,F,FR,FS)
+      HR=(/-1.D0,1.D0,0.D0/)
+      HS=(/-1.D0,0.D0,1.D0/)
+      G0=0.D0
+      G=0.D0
+      DO I=1,3
+        G0(:,1)=G0(:,1)+HR(I)*XG(:,I)+
+     &       0.5D0*ZETA*H*FR(I)*VN0
+        G0(:,2)=G0(:,2)+HS(I)*XG(:,I)+
+     &       0.5D0*ZETA*H*FS(I)*VN0
+        G0(:,3)=G0(:,3)+0.5D0*H*F(I)*VN0
+        G(:,1)=G(:,1)+HR(I)*XCUR(:,I)+
+     &       0.5D0*ZETA*H*FR(I)*VN(:,I)
+        G(:,2)=G(:,2)+HS(I)*XCUR(:,I)+
+     &       0.5D0*ZETA*H*FS(I)*VN(:,I)
+        G(:,3)=G(:,3)+0.5D0*H*F(I)*VN(:,I)
+      ENDDO
+      G0(:,1)=G0(:,1)+0.5D0*ZETA*H*FR(4)*VN0
+      G0(:,2)=G0(:,2)+0.5D0*ZETA*H*FS(4)*VN0
+      G0(:,3)=G0(:,3)+0.5D0*H*F(4)*VN0
+      G(:,1)=G(:,1)+0.5D0*ZETA*H*FR(4)*VN(:,4)
+      G(:,2)=G(:,2)+0.5D0*ZETA*H*FS(4)*VN(:,4)
+      G(:,3)=G(:,3)+0.5D0*H*F(4)*VN(:,4)
+      DO I=1,3
+        DO J=1,3
+          E(I,J)=0.5D0*(DOT_PRODUCT(G(:,I),G(:,J))-
+     &         DOT_PRODUCT(G0(:,I),G0(:,J)))
+        ENDDO
+      ENDDO
+      ESTRAIN(1)=E(1,1)
+      ESTRAIN(2)=E(2,2)
+      ESTRAIN(3)=E(3,3)
+      ESTRAIN(4)=E(1,2)
+      ESTRAIN(5)=E(1,3)
+      ESTRAIN(6)=E(2,3)
+C     Derivative for corner translations and total global rotation vectors.
+C     The last two columns are the formulation's internal bubble rotations;
+C     their total-state treatment is not represented by this geometry map.
+      BMAT=0.D0
+      DO IDOF=1,18
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        DG=0.D0
+        IF(ICOMP.LE.3) THEN
+          UNIT=0.D0
+          UNIT(ICOMP)=1.D0
+          DG(:,1)=HR(INODE)*UNIT
+          DG(:,2)=HS(INODE)*UNIT
+        ELSE
+          K=ICOMP-3
+          IF(BNORM.GT.1.D-14) THEN
+            DG(:,1)=0.5D0*ZETA*H*FR(INODE)*DVN(:,K,INODE)
+            DG(:,2)=0.5D0*ZETA*H*FS(INODE)*DVN(:,K,INODE)
+            DG(:,3)=0.5D0*H*F(INODE)*DVN(:,K,INODE)
+          ELSE
+            DG(:,1)=0.5D0*ZETA*H*(FR(INODE)+FR(4)/3.D0)*
+     &           DVN(:,K,INODE)
+            DG(:,2)=0.5D0*ZETA*H*(FS(INODE)+FS(4)/3.D0)*
+     &           DVN(:,K,INODE)
+            DG(:,3)=0.5D0*H*(F(INODE)+F(4)/3.D0)*DVN(:,K,INODE)
+          ENDIF
+        ENDIF
+        BMAT(1,IDOF)=DOT_PRODUCT(G(:,1),DG(:,1))
+        BMAT(2,IDOF)=DOT_PRODUCT(G(:,2),DG(:,2))
+        BMAT(3,IDOF)=DOT_PRODUCT(G(:,3),DG(:,3))
+        BMAT(4,IDOF)=0.5D0*(DOT_PRODUCT(G(:,2),DG(:,1))+
+     &       DOT_PRODUCT(G(:,1),DG(:,2)))
+        BMAT(5,IDOF)=0.5D0*(DOT_PRODUCT(G(:,3),DG(:,1))+
+     &       DOT_PRODUCT(G(:,1),DG(:,3)))
+        BMAT(6,IDOF)=0.5D0*(DOT_PRODUCT(G(:,3),DG(:,2))+
+     &       DOT_PRODUCT(G(:,2),DG(:,3)))
+      ENDDO
+      IF(BNORM.GT.1.D-14) THEN
+        DO K=1,2
+          IDOF=18+K
+          DG(:,1)=0.5D0*ZETA*H*FR(4)*DVB(:,K)
+          DG(:,2)=0.5D0*ZETA*H*FS(4)*DVB(:,K)
+          DG(:,3)=0.5D0*H*F(4)*DVB(:,K)
+          BMAT(1,IDOF)=DOT_PRODUCT(G(:,1),DG(:,1))
+          BMAT(2,IDOF)=DOT_PRODUCT(G(:,2),DG(:,2))
+          BMAT(3,IDOF)=DOT_PRODUCT(G(:,3),DG(:,3))
+          BMAT(4,IDOF)=0.5D0*(DOT_PRODUCT(G(:,2),DG(:,1))+
+     &         DOT_PRODUCT(G(:,1),DG(:,2)))
+          BMAT(5,IDOF)=0.5D0*(DOT_PRODUCT(G(:,3),DG(:,1))+
+     &         DOT_PRODUCT(G(:,1),DG(:,3)))
+          BMAT(6,IDOF)=0.5D0*(DOT_PRODUCT(G(:,3),DG(:,2))+
+     &         DOT_PRODUCT(G(:,2),DG(:,3)))
+        ENDDO
+      ENDIF
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_assumed_current(XG,DU,ROT,H,R,S,ZETA,
+     &     ESTRAIN,BMAT,VBUB)
+C     Total-current-state MITC3+ strain with the published nonlinear
+C     assumed-shear tying field (Jeon et al., Eqs. (29)-(31)).
+C     Bubble-rotation state is not represented by this prototype.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),H,R,S,ZETA
+      REAL*8, INTENT(OUT) :: ESTRAIN(6),BMAT(6,20)
+      REAL*8, INTENT(IN) :: VBUB(3)
+      REAL*8 :: RTIE(6),STIE(6),BRT(6,20),BST(6,20)
+      REAL*8 :: ET(6),BT(6,20),ER,ES,ERB,ESB
+      REAL*8 :: TR(6),TS(6),D
+      INTEGER :: I,J
+      D=1.D-4
+      RTIE=(/1.D0/6.D0,2.D0/3.D0,1.D0/6.D0,
+     &       1.D0/3.D0+D,1.D0/3.D0-2.D0*D,1.D0/3.D0+D/)
+      STIE=(/2.D0/3.D0,1.D0/6.D0,1.D0/6.D0,
+     &       1.D0/3.D0-2.D0*D,1.D0/3.D0+D,1.D0/3.D0+D/)
+      DO I=1,6
+        CALL mitc3p_tl_current_strain(XG,DU,ROT,H,RTIE(I),
+     &       STIE(I),ZETA,ET,BT,VBUB)
+        TR(I)=ET(5)
+        TS(I)=ET(6)
+        BRT(I,:)=BT(5,:)
+        BST(I,:)=BT(6,:)
+      ENDDO
+      CALL mitc3p_tl_current_strain(XG,DU,ROT,H,R,S,ZETA,
+     &     ESTRAIN,BMAT,VBUB)
+      CALL mitc3p_shear_field(R,S,TR(1),TS(1),TR(2),TS(2),
+     &     TR(3),TS(3),TR(4),TS(5),TR(6),TS(6),ER,ES)
+      ESTRAIN(5)=ER
+      ESTRAIN(6)=ES
+      DO J=1,20
+        CALL mitc3p_shear_field(R,S,BRT(1,J),BST(1,J),
+     &       BRT(2,J),BST(2,J),BRT(3,J),BST(3,J),
+     &       BRT(4,J),BST(5,J),BRT(6,J),BST(6,J),ERB,ESB)
+        BMAT(5,J)=ERB
+        BMAT(6,J)=ESB
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_current_hessian(XG,DU,ROT,H,R,S,ZETA,
+     &     HSTRAIN,VBUB)
+C     Analytical Hessian of raw covariant Green-Lagrange strain for the
+C     18 corner translation/rotation DOFs. Bubble DOFs remain unsupported.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),H,R,S,ZETA
+      REAL*8, INTENT(OUT) :: HSTRAIN(6,20,20)
+      REAL*8, INTENT(IN) :: VBUB(3)
+      REAL*8 :: F(4),FR(4),FS(4),HR(3),HS(3),VN0(3),VN(3,4)
+      REAL*8 :: G(3,3),XC(3,3),DVN(3,3,3),HVN(3,3,3,3)
+      REAL*8 :: DG(3,3,20),D2G(3,3,20,20),UNIT(3),T(3,3)
+      REAL*8 :: NORM
+      REAL*8 :: V1B(3),V2B(3),DVB(3,2),BNORM
+      INTEGER :: I,J,K,L,M,A,B
+      VN0(1)= (XG(2,2)-XG(1,2))*(XG(3,3)-XG(1,3))-
+     &        (XG(2,3)-XG(1,3))*(XG(3,2)-XG(1,2))
+      VN0(2)= (XG(2,3)-XG(1,3))*(XG(3,1)-XG(1,1))-
+     &        (XG(2,1)-XG(1,1))*(XG(3,3)-XG(1,3))
+      VN0(3)= (XG(2,1)-XG(1,1))*(XG(3,2)-XG(1,2))-
+     &        (XG(2,2)-XG(1,2))*(XG(3,1)-XG(1,1))
+      NORM=SQRT(DOT_PRODUCT(VN0,VN0))
+      VN0=VN0/NORM
+      DO I=1,3
+        CALL mitc3p_director_state(VN0,ROT(:,I),VN(:,I),DVN(:,:,I))
+        CALL mitc3p_director_hessian(VN0,ROT(:,I),HVN(:,:,:,I))
+        XC(:,I)=XG(:,I)+DU(:,I)
+      ENDDO
+      BNORM=SQRT(DOT_PRODUCT(VBUB,VBUB))
+      IF(BNORM.GT.1.D-14) THEN
+        VN(:,4)=VBUB/BNORM
+        CALL mitc3p_bubble_frame(VN(:,4),V1B,V2B)
+        DVB(:,1)=-V2B
+        DVB(:,2)= V1B
+      ELSE
+        VN(:,4)=SUM(VN(:,1:3),DIM=2)/3.D0
+      ENDIF
+      CALL mitc3p_shape(R,S,F,FR,FS)
+      HR=(/-1.D0,1.D0,0.D0/)
+      HS=(/-1.D0,0.D0,1.D0/)
+      G=0.D0
+      DO I=1,3
+        G(:,1)=G(:,1)+HR(I)*XC(:,I)+0.5D0*ZETA*H*FR(I)*VN(:,I)
+        G(:,2)=G(:,2)+HS(I)*XC(:,I)+0.5D0*ZETA*H*FS(I)*VN(:,I)
+        G(:,3)=G(:,3)+0.5D0*H*F(I)*VN(:,I)
+      ENDDO
+      G(:,1)=G(:,1)+0.5D0*ZETA*H*FR(4)*VN(:,4)
+      G(:,2)=G(:,2)+0.5D0*ZETA*H*FS(4)*VN(:,4)
+      G(:,3)=G(:,3)+0.5D0*H*F(4)*VN(:,4)
+      DG=0.D0
+      D2G=0.D0
+      DO K=1,18
+        I=(K-1)/6+1
+        J=MOD(K-1,6)+1
+        IF(J.LE.3) THEN
+          UNIT=0.D0
+          UNIT(J)=1.D0
+          DG(:,1,K)=HR(I)*UNIT
+          DG(:,2,K)=HS(I)*UNIT
+        ELSE
+          L=J-3
+          IF(BNORM.GT.1.D-14) THEN
+            DG(:,1,K)=0.5D0*ZETA*H*FR(I)*DVN(:,L,I)
+            DG(:,2,K)=0.5D0*ZETA*H*FS(I)*DVN(:,L,I)
+            DG(:,3,K)=0.5D0*H*F(I)*DVN(:,L,I)
+          ELSE
+            DG(:,1,K)=0.5D0*ZETA*H*(FR(I)+FR(4)/3.D0)*DVN(:,L,I)
+            DG(:,2,K)=0.5D0*ZETA*H*(FS(I)+FS(4)/3.D0)*DVN(:,L,I)
+            DG(:,3,K)=0.5D0*H*(F(I)+F(4)/3.D0)*DVN(:,L,I)
+          ENDIF
+        ENDIF
+      ENDDO
+      DO K=1,18
+        I=(K-1)/6+1
+        J=MOD(K-1,6)+1
+        IF(J.LE.3) CYCLE
+        L=J-3
+        DO M=1,18
+          A=(M-1)/6+1
+          B=MOD(M-1,6)+1
+          IF(B.LE.3.OR.A.NE.I) CYCLE
+          IF(BNORM.GT.1.D-14) THEN
+            D2G(:,1,K,M)=0.5D0*ZETA*H*FR(I)*HVN(:,L,B-3,I)
+            D2G(:,2,K,M)=0.5D0*ZETA*H*FS(I)*HVN(:,L,B-3,I)
+            D2G(:,3,K,M)=0.5D0*H*F(I)*HVN(:,L,B-3,I)
+          ELSE
+            D2G(:,1,K,M)=0.5D0*ZETA*H*(FR(I)+FR(4)/3.D0)*
+     &           HVN(:,L,B-3,I)
+            D2G(:,2,K,M)=0.5D0*ZETA*H*(FS(I)+FS(4)/3.D0)*
+     &           HVN(:,L,B-3,I)
+            D2G(:,3,K,M)=0.5D0*H*(F(I)+F(4)/3.D0)*HVN(:,L,B-3,I)
+          ENDIF
+        ENDDO
+      ENDDO
+      IF(BNORM.GT.1.D-14) THEN
+        DO K=1,2
+          I=18+K
+          DG(:,1,I)=0.5D0*ZETA*H*FR(4)*DVB(:,K)
+          DG(:,2,I)=0.5D0*ZETA*H*FS(4)*DVB(:,K)
+          DG(:,3,I)=0.5D0*H*F(4)*DVB(:,K)
+          DO M=1,2
+            J=18+M
+            IF(K.EQ.M) THEN
+              D2G(:,1,I,J)=-0.5D0*ZETA*H*FR(4)*VN(:,4)
+              D2G(:,2,I,J)=-0.5D0*ZETA*H*FS(4)*VN(:,4)
+              D2G(:,3,I,J)=-0.5D0*H*F(4)*VN(:,4)
+            ENDIF
+          ENDDO
+        ENDDO
+      ENDIF
+      HSTRAIN=0.D0
+      DO K=1,20
+        DO M=1,20
+          DO J=1,3
+            DO L=1,3
+              T(J,L)=0.5D0*(DOT_PRODUCT(DG(:,J,K),DG(:,L,M))+
+     &             DOT_PRODUCT(DG(:,J,M),DG(:,L,K))+
+     &             DOT_PRODUCT(G(:,J),D2G(:,L,K,M))+
+     &             DOT_PRODUCT(G(:,L),D2G(:,J,K,M)))
+            ENDDO
+          ENDDO
+          HSTRAIN(1,K,M)=T(1,1)
+          HSTRAIN(2,K,M)=T(2,2)
+          HSTRAIN(3,K,M)=T(3,3)
+          HSTRAIN(4,K,M)=T(1,2)
+          HSTRAIN(5,K,M)=T(1,3)
+          HSTRAIN(6,K,M)=T(2,3)
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_assumed_hessian(XG,DU,ROT,H,R,S,ZETA,
+     &     HSTRAIN,VBUB)
+C     Apply the MITC3+ tying interpolation to analytical strain Hessians.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),H,R,S,ZETA
+      REAL*8, INTENT(OUT) :: HSTRAIN(6,20,20)
+      REAL*8, INTENT(IN) :: VBUB(3)
+      REAL*8 :: RTIE(6),STIE(6),HTIE(6,6,20,20)
+      REAL*8 :: ET(6),BT(6,20),ER,ES
+      INTEGER :: I,J,K
+      RTIE=(/1.D0/6.D0,2.D0/3.D0,1.D0/6.D0,
+     &       1.D0/3.D0+1.D-4,1.D0/3.D0-2.D-4,1.D0/3.D0+1.D-4/)
+      STIE=(/2.D0/3.D0,1.D0/6.D0,1.D0/6.D0,
+     &       1.D0/3.D0-2.D-4,1.D0/3.D0+1.D-4,1.D0/3.D0+1.D-4/)
+      DO I=1,6
+        CALL mitc3p_tl_current_hessian(XG,DU,ROT,H,RTIE(I),
+     &       STIE(I),ZETA,HTIE(I,:,:,:),VBUB)
+      ENDDO
+      CALL mitc3p_tl_current_hessian(XG,DU,ROT,H,R,S,ZETA,
+     &     HSTRAIN,VBUB)
+      DO J=1,20
+        DO K=1,20
+          CALL mitc3p_shear_field(R,S,HTIE(1,5,J,K),
+     &         HTIE(1,6,J,K),HTIE(2,5,J,K),HTIE(2,6,J,K),
+     &         HTIE(3,5,J,K),HTIE(3,6,J,K),HTIE(4,5,J,K),
+     &         HTIE(5,6,J,K),HTIE(6,5,J,K),HTIE(6,6,J,K),ER,ES)
+          HSTRAIN(5,J,K)=ER
+          HSTRAIN(6,J,K)=ES
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_point_geometric(XG,HSTRAIN,STRESS,KGEO)
+C     Contract the analytical covariant strain Hessian with orthonormal
+C     plane-stress resultants to form the point geometric tangent.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),HSTRAIN(6,20,20),STRESS(5)
+      REAL*8, INTENT(OUT) :: KGEO(20,20)
+      REAL*8 :: TM(3,3),TMG(18,18),XL(3,3),A(2,2),AI(2,2)
+      REAL*8 :: P(5,5),EC(2,2),EP(2,2),SV(2),SP(2),EV,HV(5)
+      INTEGER :: I,J,K
+      CALL mitc3p_csys(XG,TM,TMG)
+      DO I=1,3
+        XL(I,:)=MATMUL(TM,XG(I,:))
+      ENDDO
+      A(1,1)=XL(2,1)-XL(1,1)
+      A(1,2)=XL(2,2)-XL(1,2)
+      A(2,1)=XL(3,1)-XL(1,1)
+      A(2,2)=XL(3,2)-XL(1,2)
+      EV=A(1,1)*A(2,2)-A(1,2)*A(2,1)
+      AI(1,1)= A(2,2)/EV
+      AI(1,2)=-A(1,2)/EV
+      AI(2,1)=-A(2,1)/EV
+      AI(2,2)= A(1,1)/EV
+      P=0.D0
+      DO K=1,5
+        EC=0.D0
+        IF(K.EQ.1) EC(1,1)=1.D0
+        IF(K.EQ.2) EC(2,2)=1.D0
+        IF(K.EQ.3) THEN
+          EC(1,2)=0.5D0
+          EC(2,1)=0.5D0
+        ENDIF
+        IF(K.EQ.4) THEN
+          SV=(/0.5D0,0.D0/)
+        ELSEIF(K.EQ.5) THEN
+          SV=(/0.D0,0.5D0/)
+        ENDIF
+        IF(K.LE.3) THEN
+          EP=MATMUL(AI,MATMUL(EC,TRANSPOSE(AI)))
+          P(1,K)=EP(1,1)
+          P(2,K)=EP(2,2)
+          P(3,K)=2.D0*EP(1,2)
+        ELSE
+          SP=MATMUL(AI,SV)
+          P(4,K)=2.D0*SP(1)
+          P(5,K)=2.D0*SP(2)
+        ENDIF
+      ENDDO
+      KGEO=0.D0
+      DO I=1,20
+        DO J=1,20
+          HV=(/HSTRAIN(1,I,J),HSTRAIN(2,I,J),
+     &         2.D0*HSTRAIN(4,I,J),2.D0*HSTRAIN(5,I,J),
+     &         2.D0*HSTRAIN(6,I,J)/)
+          KGEO(I,J)=DOT_PRODUCT(STRESS,MATMUL(P,HV))
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_point_material(XG,ESTRAIN,BMAT,E,NU,
+     &     GSHEAR,ENERGY,STRESS,FINT,KMAT)
+C     Plane-stress St. Venant-Kirchhoff material-point response for the
+C     current-state MITC3+ prototype. KMAT is the material tangent only;
+C     the stress-dependent geometric tangent is assembled separately.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),ESTRAIN(6),BMAT(6,20),E,NU,GSHEAR
+      REAL*8, INTENT(OUT) :: ENERGY,STRESS(5),FINT(20),KMAT(20,20)
+      REAL*8 :: D(5,5),BENG(5,20),EPSV(5),BCOV(5,20)
+      REAL*8 :: ECOV(5),TM(3,3),TMG(18,18),XL(3,3),A(2,2)
+      REAL*8 :: AI(2,2),EC(2,2),EP(2,2),P(5,5),SV(2),SP(2)
+      REAL*8 :: EV
+      INTEGER :: I,J,K
+      D=0.D0
+      D(1,1)=E/(1.D0-NU*NU)
+      D(1,2)=NU*D(1,1)
+      D(2,1)=D(1,2)
+      D(2,2)=D(1,1)
+      D(3,3)=E/(2.D0*(1.D0+NU))
+      D(4,4)=GSHEAR
+      D(5,5)=GSHEAR
+      CALL mitc3p_csys(XG,TM,TMG)
+      DO I=1,3
+        XL(I,:)=MATMUL(TM,XG(I,:))
+      ENDDO
+      A(1,1)=XL(2,1)-XL(1,1)
+      A(1,2)=XL(2,2)-XL(1,2)
+      A(2,1)=XL(3,1)-XL(1,1)
+      A(2,2)=XL(3,2)-XL(1,2)
+      EV=A(1,1)*A(2,2)-A(1,2)*A(2,1)
+      IF(ABS(EV).LE.1.D-14) THEN
+        WRITE(*,*) '*ERROR in mitc3p_tl_point_material:'
+        WRITE(*,*) '       singular reference metric'
+        CALL EXIT(201)
+      ENDIF
+      AI(1,1)= A(2,2)/EV
+      AI(1,2)=-A(1,2)/EV
+      AI(2,1)=-A(2,1)/EV
+      AI(2,2)= A(1,1)/EV
+      ECOV=(/ESTRAIN(1),ESTRAIN(2),2.D0*ESTRAIN(4),
+     &       2.D0*ESTRAIN(5),2.D0*ESTRAIN(6)/)
+      BCOV(1,:)=BMAT(1,:)
+      BCOV(2,:)=BMAT(2,:)
+      BCOV(3,:)=2.D0*BMAT(4,:)
+      BCOV(4,:)=2.D0*BMAT(5,:)
+      BCOV(5,:)=2.D0*BMAT(6,:)
+      P=0.D0
+      DO K=1,5
+        EC=0.D0
+        IF(K.EQ.1) EC(1,1)=1.D0
+        IF(K.EQ.2) EC(2,2)=1.D0
+        IF(K.EQ.3) THEN
+          EC(1,2)=0.5D0
+          EC(2,1)=0.5D0
+        ENDIF
+        IF(K.EQ.4) SV(1)=0.5D0
+        IF(K.EQ.5) SV(2)=0.5D0
+        IF(K.LE.3) THEN
+          EP=MATMUL(AI,MATMUL(EC,TRANSPOSE(AI)))
+          P(1,K)=EP(1,1)
+          P(2,K)=EP(2,2)
+          P(3,K)=2.D0*EP(1,2)
+        ELSE
+          SV=0.D0
+          IF(K.EQ.4) SV(1)=0.5D0
+          IF(K.EQ.5) SV(2)=0.5D0
+          SP=MATMUL(AI,SV)
+          P(4,K)=2.D0*SP(1)
+          P(5,K)=2.D0*SP(2)
+        ENDIF
+      ENDDO
+      EPSV=MATMUL(P,ECOV)
+      BENG=MATMUL(P,BCOV)
+      STRESS=MATMUL(D,EPSV)
+      ENERGY=0.5D0*DOT_PRODUCT(EPSV,STRESS)
+      FINT=MATMUL(TRANSPOSE(BENG),STRESS)
+      KMAT=MATMUL(TRANSPOSE(BENG),MATMUL(D,BENG))
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_material_integral(XG,DU,ROT,H,E,NU,
+     &     ENERGY,FINT,KMAT)
+C     Integrate the current-state StVK material response over a flat S3.
+C     Uses the paper's seven-point triangle rule and three thickness points.
+C     This returns only the material tangent; no bubble condensation or
+C     stress-dependent geometric tangent is included.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),H,E,NU
+      REAL*8, INTENT(OUT) :: ENERGY,FINT(20),KMAT(20,20)
+      REAL*8 :: RQ(7),SQ(7),WQ(7),ZQ(3),WZ(3),EST(6),BM(6,20)
+      REAL*8 :: ENPT,SPT(5),FPT(20),KPT(20,20),JAREA,FAC,G
+      REAL*8 :: V1(3),V2(3),VC(3)
+      REAL*8 :: VBZERO(3)
+      INTEGER :: I,J,K
+      RQ(1)=1.D0/3.D0
+      SQ(1)=1.D0/3.D0
+      WQ(1)=0.1125D0
+      RQ(2)=0.059715871789770D0
+      SQ(2)=0.470142064105115D0
+      RQ(3)=0.470142064105115D0
+      SQ(3)=0.059715871789770D0
+      RQ(4)=0.470142064105115D0
+      SQ(4)=0.470142064105115D0
+      WQ(2:4)=0.066197076394253D0
+      RQ(5)=0.797426985353087D0
+      SQ(5)=0.101286507323456D0
+      RQ(6)=0.101286507323456D0
+      SQ(6)=0.797426985353087D0
+      RQ(7)=0.101286507323456D0
+      SQ(7)=0.101286507323456D0
+      WQ(5:7)=0.062969590272414D0
+      ZQ(1)=-SQRT(3.D0/5.D0)
+      ZQ(2)=0.D0
+      ZQ(3)= SQRT(3.D0/5.D0)
+      WZ=(/5.D0/9.D0,8.D0/9.D0,5.D0/9.D0/)
+      V1=XG(2,:)-XG(1,:)
+      V2=XG(3,:)-XG(1,:)
+      VC(1)=V1(2)*V2(3)-V1(3)*V2(2)
+      VC(2)=V1(3)*V2(1)-V1(1)*V2(3)
+      VC(3)=V1(1)*V2(2)-V1(2)*V2(1)
+      JAREA=SQRT(DOT_PRODUCT(VC,VC))
+      IF(JAREA.LE.1.D-14.OR.H.LE.0.D0) THEN
+        WRITE(*,*) '*ERROR in mitc3p_tl_material_integral:'
+        WRITE(*,*) '       degenerate geometry or thickness'
+        CALL EXIT(201)
+      ENDIF
+      IF(E.LE.0.D0.OR.NU.LE.-1.D0.OR.NU.GE.0.5D0) THEN
+        WRITE(*,*) '*ERROR in mitc3p_tl_material_integral:'
+        WRITE(*,*) '       invalid isotropic elastic constants'
+        CALL EXIT(201)
+      ENDIF
+      G=E/(2.D0*(1.D0+NU))
+      VBZERO=0.D0
+      ENERGY=0.D0
+      FINT=0.D0
+      KMAT=0.D0
+      DO I=1,7
+        DO J=1,3
+          CALL mitc3p_tl_assumed_current(XG,DU,ROT,H,RQ(I),SQ(I),
+     &         ZQ(J),EST,BM,VBZERO)
+          CALL mitc3p_tl_point_material(XG,EST,BM,E,NU,
+     &         5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
+          FAC=JAREA*H*WQ(I)*WZ(J)/2.D0
+          ENERGY=ENERGY+FAC*ENPT
+          FINT=FINT+FAC*FPT
+          KMAT=KMAT+FAC*KPT
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_full_integral(XG,DU,ROT,H,E,NU,
+     &     ENERGY,FINT,KMAT,KFULL)
+C     Current-state S3 internal force and consistent 18-DOF tangent using
+C     the seven-point triangle and three-point thickness rules. The two
+C     internal bubble rotations are not included or statically condensed.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),H,E,NU
+      REAL*8, INTENT(OUT) :: ENERGY,FINT(20),KMAT(20,20),KFULL(20,20)
+      REAL*8 :: RQ(7),SQ(7),WQ(7),ZQ(3),WZ(3),EST(6),BM(6,20)
+      REAL*8 :: HS(6,20,20),ENPT,SPT(5),FPT(20),KPT(20,20)
+      REAL*8 :: KG(20,20),JAREA,FAC,G,V1(3),V2(3),VC(3)
+      REAL*8 :: VBZERO(3)
+      INTEGER :: I,J
+      RQ(1)=1.D0/3.D0
+      SQ(1)=1.D0/3.D0
+      WQ(1)=0.1125D0
+      RQ(2)=0.059715871789770D0
+      SQ(2)=0.470142064105115D0
+      RQ(3)=0.470142064105115D0
+      SQ(3)=0.059715871789770D0
+      RQ(4)=0.470142064105115D0
+      SQ(4)=0.470142064105115D0
+      WQ(2:4)=0.066197076394253D0
+      RQ(5)=0.797426985353087D0
+      SQ(5)=0.101286507323456D0
+      RQ(6)=0.101286507323456D0
+      SQ(6)=0.797426985353087D0
+      RQ(7)=0.101286507323456D0
+      SQ(7)=0.101286507323456D0
+      WQ(5:7)=0.062969590272414D0
+      ZQ(1)=-SQRT(3.D0/5.D0)
+      ZQ(2)=0.D0
+      ZQ(3)= SQRT(3.D0/5.D0)
+      WZ=(/5.D0/9.D0,8.D0/9.D0,5.D0/9.D0/)
+      V1=XG(2,:)-XG(1,:)
+      V2=XG(3,:)-XG(1,:)
+      VC(1)=V1(2)*V2(3)-V1(3)*V2(2)
+      VC(2)=V1(3)*V2(1)-V1(1)*V2(3)
+      VC(3)=V1(1)*V2(2)-V1(2)*V2(1)
+      JAREA=SQRT(DOT_PRODUCT(VC,VC))
+      IF(JAREA.LE.1.D-14.OR.H.LE.0.D0.OR.E.LE.0.D0.OR.
+     &     NU.LE.-1.D0.OR.NU.GE.0.5D0) THEN
+        WRITE(*,*) '*ERROR in mitc3p_tl_full_integral:'
+        WRITE(*,*) '       invalid geometry or elastic properties'
+        CALL EXIT(201)
+      ENDIF
+      G=E/(2.D0*(1.D0+NU))
+      VBZERO=0.D0
+      ENERGY=0.D0
+      FINT=0.D0
+      KMAT=0.D0
+      KFULL=0.D0
+      DO I=1,7
+        DO J=1,3
+          CALL mitc3p_tl_assumed_current(XG,DU,ROT,H,RQ(I),SQ(I),
+     &         ZQ(J),EST,BM,VBZERO)
+          CALL mitc3p_tl_point_material(XG,EST,BM,E,NU,
+     &         5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
+          CALL mitc3p_tl_assumed_hessian(XG,DU,ROT,H,RQ(I),SQ(I),
+     &         ZQ(J),HS,VBZERO)
+          CALL mitc3p_tl_point_geometric(XG,HS,SPT,KG)
+          FAC=JAREA*H*WQ(I)*WZ(J)/2.D0
+          ENERGY=ENERGY+FAC*ENPT
+          FINT=FINT+FAC*FPT
+          KMAT=KMAT+FAC*KPT
+          KFULL=KFULL+FAC*(KPT+KG)
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_full_integral_bubble(XG,DU,ROT,VBUB,
+     &     H,E,NU,ENERGY,FINT,KMAT,KFULL)
+C     Seven-point/three-thickness integration with an explicit current
+C     bubble director and all 20 element DOFs retained before condensation.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H,E,NU
+      REAL*8, INTENT(OUT) :: ENERGY,FINT(20),KMAT(20,20),KFULL(20,20)
+      REAL*8 :: RQ(7),SQ(7),WQ(7),ZQ(3),WZ(3),EST(6),BM(6,20)
+      REAL*8 :: HS(6,20,20),ENPT,SPT(5),FPT(20),KPT(20,20)
+      REAL*8 :: KG(20,20),JAREA,FAC,G,V1(3),V2(3),VC(3),BNORM
+      INTEGER :: I,J
+      RQ(1)=1.D0/3.D0
+      SQ(1)=1.D0/3.D0
+      WQ(1)=0.1125D0
+      RQ(2)=0.059715871789770D0
+      SQ(2)=0.470142064105115D0
+      RQ(3)=0.470142064105115D0
+      SQ(3)=0.059715871789770D0
+      RQ(4)=0.470142064105115D0
+      SQ(4)=0.470142064105115D0
+      WQ(2:4)=0.066197076394253D0
+      RQ(5)=0.797426985353087D0
+      SQ(5)=0.101286507323456D0
+      RQ(6)=0.101286507323456D0
+      SQ(6)=0.797426985353087D0
+      RQ(7)=0.101286507323456D0
+      SQ(7)=0.101286507323456D0
+      WQ(5:7)=0.062969590272414D0
+      ZQ(1)=-SQRT(3.D0/5.D0)
+      ZQ(2)=0.D0
+      ZQ(3)= SQRT(3.D0/5.D0)
+      WZ=(/5.D0/9.D0,8.D0/9.D0,5.D0/9.D0/)
+      V1=XG(2,:)-XG(1,:)
+      V2=XG(3,:)-XG(1,:)
+      VC(1)=V1(2)*V2(3)-V1(3)*V2(2)
+      VC(2)=V1(3)*V2(1)-V1(1)*V2(3)
+      VC(3)=V1(1)*V2(2)-V1(2)*V2(1)
+      JAREA=SQRT(DOT_PRODUCT(VC,VC))
+      BNORM=SQRT(DOT_PRODUCT(VBUB,VBUB))
+      IF(JAREA.LE.1.D-14.OR.H.LE.0.D0.OR.E.LE.0.D0.OR.
+     &     NU.LE.-1.D0.OR.NU.GE.0.5D0.OR.BNORM.LE.1.D-14) THEN
+        WRITE(*,*) '*ERROR in mitc3p_tl_full_integral_bubble:'
+        WRITE(*,*) '       invalid geometry, director, or material'
+        CALL EXIT(201)
+      ENDIF
+      G=E/(2.D0*(1.D0+NU))
+      ENERGY=0.D0
+      FINT=0.D0
+      KMAT=0.D0
+      KFULL=0.D0
+      DO I=1,7
+        DO J=1,3
+          CALL mitc3p_tl_assumed_current(XG,DU,ROT,H,RQ(I),SQ(I),
+     &         ZQ(J),EST,BM,VBUB)
+          CALL mitc3p_tl_point_material(XG,EST,BM,E,NU,
+     &         5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
+          CALL mitc3p_tl_assumed_hessian(XG,DU,ROT,H,RQ(I),SQ(I),
+     &         ZQ(J),HS,VBUB)
+          CALL mitc3p_tl_point_geometric(XG,HS,SPT,KG)
+          FAC=JAREA*H*WQ(I)*WZ(J)/2.D0
+          ENERGY=ENERGY+FAC*ENPT
+          FINT=FINT+FAC*FPT
+          KMAT=KMAT+FAC*KPT
+          KFULL=KFULL+FAC*(KPT+KG)
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_bubble_equilibrium(XG,DU,ROT,VBUB,H,E,NU,
+     &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL)
+C     Solve the two nonlinear internal bubble equilibrium equations by
+C     element-local Newton iterations, then return the condensed response.
+C     VBOUT is the updated director and must be retained by the caller.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H,E,NU,RTOL
+      INTEGER, INTENT(IN) :: MAXIT
+      REAL*8, INTENT(OUT) :: ENERGY,F18(18),K18(18,18),VBOUT(3)
+      INTEGER, INTENT(OUT) :: NITER,IFAIL
+      REAL*8 :: F20(20),KMAT(20,20),KFULL(20,20),RCOND(18)
+      REAL*8 :: DBUB(2),A(2,2),RB(2),DET,DNORM,FSCALE
+      REAL*8 :: VNEW(3),ENORM
+      INTEGER :: I
+      VBOUT=VBUB
+      ENORM=SQRT(DOT_PRODUCT(VBOUT,VBOUT))
+      IFAIL=1
+      NITER=0
+      F18=0.D0
+      K18=0.D0
+      IF(ENORM.LE.1.D-14.OR.RTOL.LE.0.D0.OR.MAXIT.LE.0) RETURN
+      VBOUT=VBOUT/ENORM
+      DO I=1,MAXIT
+        NITER=I
+        CALL mitc3p_tl_full_integral_bubble(XG,DU,ROT,VBOUT,H,E,NU,
+     &       ENERGY,F20,KMAT,KFULL)
+        RB=F20(19:20)
+        DNORM=SQRT(DOT_PRODUCT(RB,RB))
+        FSCALE=MAX(1.D0,SQRT(DOT_PRODUCT(F20(1:18),F20(1:18))))
+        IF(DNORM.LE.RTOL*FSCALE) THEN
+          IFAIL=0
+          EXIT
+        ENDIF
+        A=KFULL(19:20,19:20)
+        DET=A(1,1)*A(2,2)-A(1,2)*A(2,1)
+        IF(ABS(DET).LE.1.D-14*MAX(1.D0,MAXVAL(ABS(A))**2))
+     &       RETURN
+        DBUB(1)=-(A(2,2)*RB(1)-A(1,2)*RB(2))/DET
+        DBUB(2)=-(-A(2,1)*RB(1)+A(1,1)*RB(2))/DET
+        CALL mitc3p_bubble_update(VBOUT,DBUB(1),DBUB(2),VNEW)
+        VBOUT=VNEW
+      ENDDO
+      CALL mitc3p_tl_full_integral_bubble(XG,DU,ROT,VBOUT,H,E,NU,
+     &     ENERGY,F20,KMAT,KFULL)
+      RB=F20(19:20)
+      DNORM=SQRT(DOT_PRODUCT(RB,RB))
+      FSCALE=MAX(1.D0,SQRT(DOT_PRODUCT(F20(1:18),F20(1:18))))
+      IF(DNORM.GT.RTOL*FSCALE) THEN
+        IFAIL=1
+        RETURN
+      ENDIF
+      CALL mitc3p_condense_residual(KFULL,F20,RCOND,K18,DBUB)
+      F18=RCOND
+      IFAIL=0
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_increment(R,S,ZETA,H,G,DU,ALPHA,BETA,
+     &     VN,V1,V2,ESTRAIN,BMAT)
+C     Covariant incremental Green-Lagrange strain for the MITC3+ shell
+C     displacement increment, Jeon et al. (2015), Eqs. (18)-(28).
+C     G(:,1:3) are the current covariant base vectors; DU(:,1:3) are
+C     incremental corner translations; rotations are in the current
+C     director frame and include the condensed bubble rotation at node 4.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: R,S,ZETA,H,G(3,3),DU(3,3)
+      REAL*8, INTENT(IN) :: ALPHA(4),BETA(4),VN(3,4),V1(3,4),V2(3,4)
+      REAL*8, INTENT(OUT) :: ESTRAIN(6),BMAT(6,20)
+      REAL*8 :: F(4),FR(4),FS(4),HR(3),HS(3)
+      REAL*8 :: DD(3,4),UG(3,3),E(3,3),ROT2,DDD(3),DUG(3,3)
+      INTEGER :: I,J,IDOF,INODE,ICOMP,IA
+      CALL mitc3p_shape(R,S,F,FR,FS)
+      HR=(/-1.D0,1.D0,0.D0/)
+      HS=(/-1.D0,0.D0,1.D0/)
+      DD=0.D0
+      DO I=1,4
+        ROT2=ALPHA(I)*ALPHA(I)+BETA(I)*BETA(I)
+        DD(:,I)=-ALPHA(I)*V2(:,I)+BETA(I)*V1(:,I)-
+     &       0.5D0*ROT2*VN(:,I)
+      ENDDO
+      UG=0.D0
+      DO I=1,3
+        UG(:,1)=UG(:,1)+HR(I)*DU(:,I)+
+     &       0.5D0*ZETA*H*FR(I)*DD(:,I)
+        UG(:,2)=UG(:,2)+HS(I)*DU(:,I)+
+     &       0.5D0*ZETA*H*FS(I)*DD(:,I)
+      ENDDO
+      UG(:,1)=UG(:,1)+0.5D0*ZETA*H*FR(4)*DD(:,4)
+      UG(:,2)=UG(:,2)+0.5D0*ZETA*H*FS(4)*DD(:,4)
+      DO I=1,4
+        UG(:,3)=UG(:,3)+0.5D0*H*F(I)*DD(:,I)
+      ENDDO
+      DO I=1,3
+        DO J=1,3
+          E(I,J)=0.5D0*(DOT_PRODUCT(UG(:,I),G(:,J))+
+     &         DOT_PRODUCT(G(:,I),UG(:,J))+
+     &         DOT_PRODUCT(UG(:,I),UG(:,J)))
+        ENDDO
+      ENDDO
+      ESTRAIN(1)=E(1,1)
+      ESTRAIN(2)=E(2,2)
+      ESTRAIN(3)=E(3,3)
+      ESTRAIN(4)=E(1,2)
+      ESTRAIN(5)=E(1,3)
+      ESTRAIN(6)=E(2,3)
+C     Consistent derivative of the point strains with respect to the
+C     three corner translations/rotations and two bubble rotations.
+      BMAT=0.D0
+      DO IDOF=1,20
+        DUG=0.D0
+        IF(IDOF.LE.18) THEN
+          INODE=(IDOF-1)/6+1
+          ICOMP=MOD(IDOF-1,6)+1
+          IF(ICOMP.LE.3) THEN
+            DUG(ICOMP,1)=HR(INODE)
+            DUG(ICOMP,2)=HS(INODE)
+          ELSEIF(ICOMP.EQ.4) THEN
+            IA=INODE
+            DDD=-V2(:,IA)-ALPHA(IA)*VN(:,IA)
+            DUG(:,1)=0.5D0*ZETA*H*FR(IA)*DDD
+            DUG(:,2)=0.5D0*ZETA*H*FS(IA)*DDD
+            DUG(:,3)=0.5D0*H*F(IA)*DDD
+          ELSEIF(ICOMP.EQ.5) THEN
+            IA=INODE
+            DDD=V1(:,IA)-BETA(IA)*VN(:,IA)
+            DUG(:,1)=0.5D0*ZETA*H*FR(IA)*DDD
+            DUG(:,2)=0.5D0*ZETA*H*FS(IA)*DDD
+            DUG(:,3)=0.5D0*H*F(IA)*DDD
+          ENDIF
+        ELSE
+          IA=IDOF-18
+          IF(IA.EQ.1) THEN
+            DDD=-V2(:,4)-ALPHA(4)*VN(:,4)
+          ELSE
+            DDD=V1(:,4)-BETA(4)*VN(:,4)
+          ENDIF
+          DUG(:,1)=0.5D0*ZETA*H*FR(4)*DDD
+          DUG(:,2)=0.5D0*ZETA*H*FS(4)*DDD
+          DUG(:,3)=0.5D0*H*F(4)*DDD
+        ENDIF
+        BMAT(1,IDOF)=DOT_PRODUCT(G(:,1)+UG(:,1),DUG(:,1))
+        BMAT(2,IDOF)=DOT_PRODUCT(G(:,2)+UG(:,2),DUG(:,2))
+        BMAT(3,IDOF)=DOT_PRODUCT(G(:,3)+UG(:,3),DUG(:,3))
+        BMAT(4,IDOF)=0.5D0*(
+     &       DOT_PRODUCT(G(:,2)+UG(:,2),DUG(:,1))+
+     &       DOT_PRODUCT(G(:,1)+UG(:,1),DUG(:,2)))
+        BMAT(5,IDOF)=0.5D0*(
+     &       DOT_PRODUCT(G(:,3)+UG(:,3),DUG(:,1))+
+     &       DOT_PRODUCT(G(:,1)+UG(:,1),DUG(:,3)))
+        BMAT(6,IDOF)=0.5D0*(
+     &       DOT_PRODUCT(G(:,3)+UG(:,3),DUG(:,2))+
+     &       DOT_PRODUCT(G(:,2)+UG(:,2),DUG(:,3)))
+      ENDDO
+      RETURN
+      END
+
       SUBROUTINE mitc3p_mglobal(XG,RHO,H,MG)
 C     Consistent triangular shell mass: translation and in-plane rotary inertia.
       IMPLICIT NONE
@@ -418,6 +1524,37 @@ C     Static condensation of the two internal bubble rotations.
       AI(2,2)= A(1,1)/DET
       B=K20(1:18,19:20)
       C=K20(19:20,1:18)
+      K18=K20(1:18,1:18)-MATMUL(B,MATMUL(AI,C))
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_condense_residual(K20,R20,R18,K18,DBUB)
+C     Linearize local equilibrium in the two internal bubble rotations.
+C     Returns the Newton correction DBUB=-Kbb^-1*Rb, the condensed
+C     residual Rc-Kcb*Kbb^-1*Rb, and the consistent Schur tangent.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: K20(20,20),R20(20)
+      REAL*8, INTENT(OUT) :: R18(18),K18(18,18),DBUB(2)
+      REAL*8 :: A(2,2),AI(2,2),B(18,2),C(2,18),DET
+      REAL*8 :: RB(2),RC(18),WORK(2)
+      A=K20(19:20,19:20)
+      DET=A(1,1)*A(2,2)-A(1,2)*A(2,1)
+      IF(ABS(DET).LE.1.D-14*MAX(1.D0,MAXVAL(ABS(A))**2)) THEN
+        WRITE(*,*) '*ERROR in mitc3p_condense_residual:'
+        WRITE(*,*) '       singular bubble tangent block'
+        CALL EXIT(201)
+      ENDIF
+      AI(1,1)= A(2,2)/DET
+      AI(1,2)=-A(1,2)/DET
+      AI(2,1)=-A(2,1)/DET
+      AI(2,2)= A(1,1)/DET
+      B=K20(1:18,19:20)
+      C=K20(19:20,1:18)
+      RC=R20(1:18)
+      RB=R20(19:20)
+      WORK=MATMUL(AI,RB)
+      DBUB=-WORK
+      R18=RC-MATMUL(B,WORK)
       K18=K20(1:18,1:18)-MATMUL(B,MATMUL(AI,C))
       RETURN
       END

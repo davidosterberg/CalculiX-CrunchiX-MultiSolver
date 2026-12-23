@@ -246,7 +246,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 inoeln,
 		 &network,ntrans,inotr,trab,smscale,&mscalmethod,set,nset,
 		 islavquadel,aut,irowt,jqt,&mortartrafoflag,imastload,
-		 pmastload);
+		 pmastload,NULL);
   }
   else{
     mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
@@ -269,7 +269,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,NULL);
   }
 
   /* determining the right hand side */
@@ -504,7 +504,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,NULL);
   }
   else{
     mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
@@ -527,7 +527,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,NULL);
   }
 
   SFREE(stx);SFREE(fext);

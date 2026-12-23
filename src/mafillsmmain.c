@@ -22,6 +22,12 @@
 #include <pthread.h>
 #include "CalculiX.h"
 
+typedef struct {
+  ITG index;
+  ITG state_enabled;
+  CcxElementStateView state_view;
+} MafillsmThreadArg;
+
 static char *lakon1,*sideload1,*matname1,*tieset1,*set1;
 
 static ITG *nk1,*kon1,*ipkon1,*ielform1,*ne1,*nodeboun1,*ndirboun1,*nboun1,
@@ -82,7 +88,8 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 		  ITG *network,ITG *ntrans,ITG *inotr,double *trab,
 		  double *smscale,ITG *mscalmethod,char *set,ITG *nset,
 		  ITG *islavquadel,double *aut,ITG *irowt,ITG *jqt,
-		  ITG *mortartrafoflag,ITG *imastload,double *pmastload){
+	  ITG *mortartrafoflag,ITG *imastload,double *pmastload,
+          CcxElementState *element_state){
 
   /* mafillsmmain = main program for MAtrix FILLing of the Stiffnes
      Matrix */
@@ -91,7 +98,8 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
       
   /* variables for multithreading procedure */
     
-  ITG sys_cpus,*ithread=NULL;
+  ITG sys_cpus;
+  MafillsmThreadArg *thread_args=NULL;
   char *env,*envloc,*envsys;
     
   num_cpus = 0;
@@ -251,15 +259,19 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
     
   /* create threads and wait */
     
-  NNEW(ithread,ITG,num_cpus);
+  NNEW(thread_args,MafillsmThreadArg,num_cpus);
+  ccx_element_state_trial_view(element_state,&thread_args[0].state_view);
   for(i=0; i<num_cpus; i++)  {
-    ithread[i]=i;
-    pthread_create(&tid[i], NULL, (void *)mafillsmmt, (void *)&ithread[i]);
+    thread_args[i].index=i;
+    if(i>0) thread_args[i].state_view=thread_args[0].state_view;
+    thread_args[i].state_enabled=
+      thread_args[i].state_view.trial_values != NULL;
+    pthread_create(&tid[i], NULL, mafillsmmt, (void *)&thread_args[i]);
   }
   for(i=0; i<num_cpus; i++)
     pthread_join(tid[i], NULL);
     
-  SFREE(ithread);SFREE(neapar);SFREE(nebpar);
+  SFREE(thread_args);SFREE(neapar);SFREE(nebpar);
 
   /* copying and accumulating the stiffnes and/or mass matrix 
      for buckling the matrices have to be added*/
@@ -405,7 +417,10 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 
 /* subroutine for multithreading of mafillsm */
 
-void *mafillsmmt(ITG *i){
+void *mafillsmmt(void *thread_arg){
+
+  MafillsmThreadArg *thread=(MafillsmThreadArg *)thread_arg;
+  ITG *i=&thread->index;
 
   ITG indexad,indexfext,indexadb,nea,neb,indexfnext;
   long long indexau,indexaub;
@@ -459,7 +474,11 @@ void *mafillsmmt(ITG *i){
 		    pmastsurf1,mortar1,clearini1,ielprop1,prop1,ne01,
 		    &fnext1[indexfnext],&nea,&neb,kscale1,iponoeln1,inoeln1,
 		    network1,smscale1,mscalmethod1,set1,nset1,islavquadel1,
-		    aut1,irowt1,jqt1,mortartrafoflag1,imastload1,pmastload1));
+		    aut1,irowt1,jqt1,mortartrafoflag1,imastload1,pmastload1,
+                    thread->state_view.trial_values,
+                    thread->state_view.offset,thread->state_view.length,
+                    thread->state_view.schema,
+                    &thread->state_enabled));
 
   return NULL;
 }

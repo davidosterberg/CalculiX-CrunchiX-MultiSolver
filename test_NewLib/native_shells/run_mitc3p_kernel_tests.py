@@ -26,8 +26,10 @@ def main() -> int:
         exe = Path(temp) / "mitc3p_kernel_probe.exe"
         subprocess.run(
             [args.gfortran, "-ffixed-line-length-none", "-o", str(exe),
-             str(HERE / "mitc3p_kernel_probe.f"),
-             str(ROOT / "src" / "mitc3p_sub.f")],
+              str(HERE / "mitc3p_kernel_probe.f"),
+              str(ROOT / "src" / "mitc3p_sub.f"),
+              str(ROOT / "src" / "rotationvectorinv.f"),
+              str(ROOT / "src" / "rotationvector.f")],
             check=True,
         )
         subprocess.run([str(exe)], check=True)

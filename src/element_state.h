@@ -1,0 +1,62 @@
+#ifndef CCX_ELEMENT_STATE_H
+#define CCX_ELEMENT_STATE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* Optional per-element state, separate from material integration-point SDVs.
+ * A stateless service owns only its small handle, with no per-element arrays
+ * or record payload allocations.
+ */
+typedef struct CcxElementState CcxElementState;
+
+typedef int (*CcxElementStateInit)(size_t element, void *record,
+                                   size_t record_length, void *context);
+
+typedef struct {
+    const char *type;
+    unsigned int schema_version;
+    size_t record_length; /* number of double values */
+    CcxElementStateInit initialize;
+    void *context;
+} CcxElementStateType;
+
+/* Stable flat view for explicit C/Fortran assembly interfaces. Offsets and
+ * lengths are in double values; schema is an integer*8-compatible value.
+ */
+typedef struct {
+    double *trial_values;
+    const uint64_t *offset;
+    const uint64_t *length;
+    const uint64_t *schema;
+    size_t element_count;
+} CcxElementStateView;
+
+/* type_by_element has element_count entries; NULL entries are stateless.
+ * Registered type descriptors must outlive the returned service.
+ */
+CcxElementState *ccx_element_state_create(
+    size_t element_count, const char *const *type_by_element,
+    const CcxElementStateType *types, size_t type_count, int initialize);
+void ccx_element_state_destroy(CcxElementState *state);
+
+int ccx_element_state_has_records(const CcxElementState *state);
+size_t ccx_element_state_record_length(const CcxElementState *state,
+                                       size_t element);
+uint64_t ccx_element_state_schema(const CcxElementState *state,
+                                  size_t element);
+int ccx_element_state_trial_view(CcxElementState *state,
+                                 CcxElementStateView *view);
+void *ccx_element_state_committed(CcxElementState *state, size_t element);
+void *ccx_element_state_trial(CcxElementState *state, size_t element);
+
+/* begin snapshots committed state; reset_trial is called before each
+ * equilibrium evaluation; accept commits the converged trial; reject restores
+ * the increment baseline. Calls on an empty service are harmless.
+ */
+int ccx_element_state_begin(CcxElementState *state);
+int ccx_element_state_reset_trial(CcxElementState *state);
+int ccx_element_state_accept(CcxElementState *state);
+int ccx_element_state_reject(CcxElementState *state);
+
+#endif

@@ -17,6 +17,7 @@
 
 #include <pthread.h>
 #include <stdio.h>
+#include "element_state.h"
 
 #define Linux 1
 #define IRIX 2
@@ -509,7 +510,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
                   ITG *nboun,ITG **ikbounp,ITG **ilbounp,double **xbounp,
                   ITG *nmethod,char *externalfaces,double *delexternalwork,
                   ITG *inputsteps,ITG *iperturb,ITG *irstrt,char **filabp,
-                  ITG *nlabel);
+                  ITG *nlabel,CcxElementState **element_statep);
 
 void FORTRAN(calcvel,(ITG *ne,ITG *nactdoh,double *vel,double *b,
                       ITG *neq,ITG *nef));
@@ -2596,7 +2597,10 @@ void FORTRAN(mafillsm,(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
                ITG *inoeln,ITG *network,double *smscale,ITG *mscalmethod,
 	       char *set,ITG *nset,ITG *islavelinv,
 	       double *aut,ITG *irowt,ITG *jqt,ITG *mortartrafoflag,
-	       ITG *imastload,double *pmastload));
+	       ITG *imastload,double *pmastload,double *element_state_values,
+               const uint64_t *element_state_offset,
+               const uint64_t *element_state_length,
+               const uint64_t *element_state_schema,ITG *element_state_enabled));
 
 void FORTRAN(mafillsmcsse,(double *co,ITG *kon,ITG *ipkon,char *lakon,
                ITG *ne,ITG *ipompc,ITG *nodempc,double *coefmpc,
@@ -2660,7 +2664,7 @@ void FORTRAN(mafillsmse,(double *co,ITG *kon,ITG *ipkon,char *lakon,
                double *v,double *sigma,ITG *ieigenfrequency,char *set,
 	       ITG *nset,double *sigmak));
 
-void *mafillsmmt(ITG *i);
+void *mafillsmmt(void *thread_arg);
 
 void *mafillsmse2mt(ITG *i);
 
@@ -2704,7 +2708,8 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 	       double *smscale,ITG *mscalmethod,char *set,ITG *nset,
 	       ITG *islavelinv,
 	       double *aut,ITG *irowt,ITG *jqt,ITG *mortartrafoflag,
-	       ITG *imastload,double *pmastload);
+	       ITG *imastload,double *pmastload,
+               CcxElementState *element_state);
 
 void mafillsmmain_duds(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 	       ITG *ne,ITG *nodeboun,ITG *ndirboun,double *xboun,
@@ -3310,7 +3315,8 @@ void nonlingeo(double **co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	       ITG *iamt1,double *alpha,ITG *iexpl,
 	       ITG *iamboun,double *plicon,ITG *nplicon,double *plkcon,
 	       ITG *nplkcon,
-	       double **xstatep,ITG *npmat_,ITG *istep,double *ttime,
+	       double **xstatep,CcxElementState *element_state,
+	       ITG *npmat_,ITG *istep,double *ttime,
 	       char *matname,double *qaold,ITG *mi,
 	       ITG *isolver,ITG *ncmat_,ITG *nstate_,
 	       double *cs,ITG *mcs,ITG *nkon,double **ener,ITG *mpcinfo,

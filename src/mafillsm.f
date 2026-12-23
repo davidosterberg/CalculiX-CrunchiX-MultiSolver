@@ -34,7 +34,9 @@
      &     mortar,clearini,ielprop,prop,ne0,fnext,nea,neb,kscale,
      &     iponoeln,inoeln,network,smscale,mscalmethod,set,nset,
      &     islavquadel,aut,irowt,jqt,mortartrafoflag,imastload,
-     &     pmastload)
+     &     pmastload,element_state_values,element_state_offset,
+     &     element_state_length,element_state_schema,
+     &     element_state_enabled)
 !     
 !     filling the stiffness matrix in spare matrix format (sm)
 !     
@@ -79,7 +81,10 @@
      &     xstiff(27,mi(1),*),veold(0:mi(2),*),om,valu2,value,dtime,
      &     time,thicke(mi(3),*),doubleglob(*),clearini(3,9,*),ttime,
      &     pslavsurf(3,*),pmastsurf(6,*),smscale(*),aut(*),val,
-     &     aute(96)
+     &     aute(96),element_state_values(*)
+      integer*8 element_state_offset(*),element_state_length(*),
+     &     element_state_schema(*)
+      integer element_state_enabled
 !     
       kflag=2
       i0=0
@@ -278,7 +283,10 @@ c     mortar end
      &           iendset,ialset,ntie,nasym,pslavsurf,pmastsurf,mortar,
      &           clearini,ielprop,prop,kscale,smscale(i),mscalmethod,
      &           set,nset,islavquadel,aute,irowte,jqte,
-     &           mortartrafoflag,imastload,pmastload)
+     &           mortartrafoflag,imastload,pmastload,
+     &           element_state_values,element_state_offset,
+     &           element_state_length,element_state_schema,
+     &           element_state_enabled)
           else
             call e_c3d_u(co,kon,lakon(i),p1,p2,om,bodyf,nbody,s,sm,ff,i,
      &           nmethod,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,

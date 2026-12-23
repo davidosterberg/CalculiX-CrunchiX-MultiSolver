@@ -455,7 +455,7 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	       pmastsurf,mortar,clearini,ielprop,prop,&ne0,fnext,&kscale,
 	       iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,&mscalmethod,
 	       set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-	       imastload,pmastload);
+	       imastload,pmastload,NULL);
 
   /* check for negative Jacobians */
 

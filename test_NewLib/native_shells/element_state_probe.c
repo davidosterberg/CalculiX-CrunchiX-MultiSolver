@@ -1,0 +1,67 @@
+#include "element_state.h"
+
+#include <assert.h>
+#include <string.h>
+
+static int init_record(size_t element, void *record, size_t size, void *context)
+{
+    double *value = (double *)record;
+    (void)context;
+    if (size != (element == 1 ? 2 : 1)) return -1;
+    value[0] = 10.0 + (double)element;
+    if (size == 2) value[1] = 20.0 + (double)element;
+    return 0;
+}
+
+int main(void)
+{
+    const char *mixed[] = {"SHELL_A", "SHELL_B", "SOLID"};
+    const char *plain[] = {"SOLID", "BEAM"};
+    const CcxElementStateType types[] = {
+        {"SHELL_A", 3, 1, init_record, NULL},
+        {"SHELL_B", 8, 2, init_record, NULL}
+    };
+    CcxElementState *state;
+    CcxElementStateView view;
+    double *trial, *committed;
+
+    state = ccx_element_state_create(2, plain, types, 2, 1);
+    assert(state != NULL && !ccx_element_state_has_records(state));
+    assert(ccx_element_state_trial_view(state, &view) == 0);
+    assert(view.trial_values == NULL && view.offset == NULL &&
+           view.length == NULL && view.schema == NULL);
+    assert(ccx_element_state_begin(state) == 0);
+    assert(ccx_element_state_accept(state) == 0);
+    ccx_element_state_destroy(state);
+
+    state = ccx_element_state_create(3, mixed, types, 2, 1);
+    assert(state != NULL && ccx_element_state_has_records(state));
+    assert(ccx_element_state_record_length(state, 0) == 1);
+    assert(ccx_element_state_schema(state, 0) == 3);
+    assert(ccx_element_state_record_length(state, 1) == 2);
+    assert(ccx_element_state_schema(state, 1) == 8);
+    assert(ccx_element_state_record_length(state, 2) == 0);
+    assert(ccx_element_state_trial_view(state, &view) == 0);
+    assert(view.element_count == 3 && view.offset[0] == 0 &&
+           view.length[0] == 1 && view.schema[0] == 3 &&
+           view.offset[1] == 1 && view.length[1] == 2 &&
+           view.offset[2] == 3 && view.length[2] == 0);
+    trial = (double *)ccx_element_state_trial(state, 1);
+    committed = (double *)ccx_element_state_committed(state, 1);
+    assert(trial[0] == 11.0 && trial[1] == 21.0);
+
+    assert(ccx_element_state_begin(state) == 0);
+    trial[0] = 99.0;
+    assert(ccx_element_state_reset_trial(state) == 0);
+    assert(trial[0] == 11.0);
+    trial[0] = 42.0;
+    assert(ccx_element_state_reject(state) == 0);
+    assert(committed[0] == 11.0 && trial[0] == 11.0);
+
+    assert(ccx_element_state_begin(state) == 0);
+    trial[0] = 43.0;
+    assert(ccx_element_state_accept(state) == 0);
+    assert(committed[0] == 43.0);
+    ccx_element_state_destroy(state);
+    return 0;
+}

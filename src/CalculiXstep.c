@@ -48,7 +48,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
                   ITG *nboun,ITG **ikbounp,ITG **ilbounp,double **xbounp,
                   ITG *nmethod,char *externalfaces,double *delexternalwork,
                   ITG *inputsteps,ITG *iperturb,ITG *irstrt,char **filabp,
-                  ITG *nlabel)
+                  ITG *nlabel,CcxElementState **element_statep)
 {
 
   /* in FORTRAN convention:
@@ -242,6 +242,9 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
   static double fei[4],*xmodal=NULL,alpha[2],ttime,qaold[2],physcon[14];
 
   static double totalCalculixTime;
+
+  CcxElementState *element_state=NULL;
+  if(element_statep!=NULL) element_state=*element_statep;
 
   // end change DLR
 
@@ -1464,7 +1467,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 		    filab,&idrct,jmax,jout,timepar,eme,xbounold,xforcold,
 		    xloadold,veold,accold,amname,amta,namta,&nam,iamforc,
 		    &iamload,iamt1,alpha,&iexpl,iamboun,plicon,nplicon,plkcon,
-		    nplkcon,&xstate,&npmat_,&istep,&ttime,matname,qaold,mi,
+		    nplkcon,&xstate,element_state,&npmat_,&istep,&ttime,
+		    matname,qaold,mi,
 		    &isolver,&ncmat_,&nstate_,cs,&mcs,&nkon,&ener,
 		    mpcinfo,output,shcon,nshcon,cocon,ncocon,physcon,&nflow,
 		    ctrl,set,&nset,istartset,iendset,ialset,&nprint,prlab,

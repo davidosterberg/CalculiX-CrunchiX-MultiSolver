@@ -73,7 +73,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	       ITG *iamt1,double *alpha,ITG *iexpl,
 	       ITG *iamboun,double *plicon,ITG *nplicon,double *plkcon,
 	       ITG *nplkcon,
-	       double **xstatep,ITG *npmat_,ITG *istep,double *ttime,
+	       double **xstatep,CcxElementState *element_state,
+	       ITG *npmat_,ITG *istep,double *ttime,
 	       char *matname,double *qaold,ITG *mi,
 	       ITG *isolver,ITG *ncmat_,ITG *nstate_,
 	       double *cs,ITG *mcs,ITG *nkon,double **enerp,ITG *mpcinfo,
@@ -1111,7 +1112,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		 pmastsurf,mortar,clearini,ielprop,prop,&ne0,fnext,&kscale,
 		 iponoeln,inoeln,network,ntrans,inotr,trab,smscale,&mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-	         imastload,pmastload);
+	         imastload,pmastload,element_state);
     
     intscheme=0;
     
@@ -1725,6 +1726,11 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  isiz=*nstate_*mi[0]*(ne0+*nslavs);
 	  cpypardou(xstateini,xstate,&isiz,&num_cpus);
 	}
+      }
+
+      if(ccx_element_state_begin(element_state)!=0){
+        printf(" *ERROR in nonlingeo: element-state increment already open\n");
+        exit(201);
       }
 	
       if(*mortar>1){
@@ -2651,7 +2657,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		     pmastsurf,mortar,clearini,ielprop,prop,&ne0,fnext,&kscale,
 		     iponoeln,inoeln,network,ntrans,inotr,trab,smscale,
 		     &mscalmethod,set,nset,islavquadel,aut,irowt,jqt,
-		     &mortartrafoflag,imastload,pmastload);
+		     &mortartrafoflag,imastload,pmastload,element_state);
 
 	if(nasym==1){
 	  RENEW(au,double,2*nzs[1]);
@@ -3803,6 +3809,10 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     iit=0;
 
     if(icutb!=0){
+      if(ccx_element_state_reject(element_state)!=0){
+        printf(" *ERROR in nonlingeo: cannot reject element-state increment\n");
+        exit(201);
+      }
       isiz=mt**nk;cpypardou(vold,vini,&isiz,&num_cpus);
 
       isiz=*nboun;cpypardou(xbounact,xbounini,&isiz,&num_cpus);
@@ -3852,6 +3862,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  }    
 	} 
       }
+    }else if(ccx_element_state_accept(element_state)!=0){
+      printf(" *ERROR in nonlingeo: cannot accept element-state increment\n");
+      exit(201);
     }
     
     /* face-to-face penalty */

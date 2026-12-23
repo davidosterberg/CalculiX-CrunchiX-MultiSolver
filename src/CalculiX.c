@@ -1368,7 +1368,7 @@ int main(int argc,char *argv[])
 		    filab,&idrct,jmax,jout,timepar,eme,xbounold,xforcold,
 		    xloadold,veold,accold,amname,amta,namta,&nam,iamforc,
 		    &iamload,iamt1,alpha,&iexpl,iamboun,plicon,nplicon,plkcon,
-		    nplkcon,&xstate,&npmat_,&istep,&ttime,matname,qaold,mi,
+		    nplkcon,&xstate,NULL,&npmat_,&istep,&ttime,matname,qaold,mi,
 		    &isolver,&ncmat_,&nstate_,cs,&mcs,&nkon,&ener,
 		    mpcinfo,output,shcon,nshcon,cocon,ncocon,physcon,&nflow,
 		    ctrl,set,&nset,istartset,iendset,ialset,&nprint,prlab,

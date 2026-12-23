@@ -30,7 +30,8 @@ alone.
 | Linear buckling / `*BUCKLE` | Supported | Linear initial-stress stiffness is returned for the buckling eigenproblem. |
 | Coriolis / complex-frequency rotation | Supported | Coriolis operator is assembled for rotating complex-frequency analysis; validated with a two-coordinate whirl-splitting probe. |
 | Perturbation geometric stiffness (`iperturb(1/2)`) | Supported | Initial-stress stiffness is added for both perturbation flags, matching the MITC4+ path; a small-load `NLGEOM=YES` regression exercises the second-order tangent. |
-| Large-rotation / materially nonlinear response | Not supported | The kernel remains linear elastic and is not qualified for large rotations or nonlinear material response. |
+| Large-displacement / large-rotation response (`NLGEOM`) | Not supported | The kernel remains a small-displacement linear elastic element. The existing NLGEOM smoke case only exercises solver tangent assembly and does not qualify finite kinematics. |
+| Materially nonlinear response | Not supported | No nonlinear material update or persistent shell integration-point state is implemented. |
 | `*DLOAD` / element distributed loads | Not supported | Structural pressure and edge distributed loads on S3 are rejected. Rotating `CENTRIF` loading for the Coriolis complex-frequency path is handled separately. |
 | Body loads | Not supported | General body-force acceleration is rejected; rotating centrifugal terms are supported only in the Coriolis complex-frequency workflow. |
 | Thermal coupling | Not supported | Thermal coupling is explicitly rejected. |
@@ -135,6 +136,12 @@ Candidate shared services include:
 
 - reference and current element frames, local/global transformations, and
   geometry/Jacobian checks;
+- shared constitutive-point services for material data, stress/tangent calls,
+  state-variable transfer, and error handling, subject to a clearly defined
+  strain/stress-measure contract;
+- shared tensor conversion and assembly utilities only where the shell and
+  solid measures genuinely coincide; the solid continuum deformation-gradient
+  routines are references, not shell kinematics to call directly;
 - common nodal translation/rotation conventions and section kinematic helpers;
 - section-point and through-thickness quadrature management;
 - material response and state-variable handling through CalculiX-supported
@@ -147,6 +154,120 @@ Sharing is conditional: geometry interpolation, rotations, or section response
 must not be unified where the selected formulation requires a different
 mathematical treatment.
 
+The solid `NLGEOM` path is a useful integration reference, not a ready-made
+shell evaluator. `resultsmech` forms the displacement gradient from the
+reference-geometry shape derivatives, calls `calctotstrain` for Green--Lagrange
+strain, delegates material response to `materialdata_me`/`mechmodel`, and
+assembles internal force with both the stress-gradient term and its nonlinear
+geometric contribution. This makes its broad solver contract reusable in
+principle (material-point inputs/outputs, state handling, and force assembly
+conventions), but its three-dimensional continuum strain interpolation does
+not include shell directors, nodal rotations, MITC assumed shear, or bubble
+rotations. Those remain in each formulation kernel.
+
+For MITC3+, first establish an element-evaluation contract that supplies the
+formulation-specific generalized strain and its variation at each section
+point, and returns section stress/resultants plus a consistent material
+tangent. The kernel then forms the total-Lagrangian internal force and
+linearization, including geometric terms, and passes nodal force and tangent
+through the existing CalculiX assembly interface. Do not equate the current
+`vcur` plumbing with nonlinear support: it only makes nodal state available;
+the current MITC3+ stress recovery and `K*u` force path remain linear.
+
+The MITC3+ point kinematics prototype evaluates the paper's quadratic
+incremental director change, covariant Green--Lagrange strain, and point strain
+variation for three corner translations/rotations plus two bubble rotations.
+It also reconstructs directors from CalculiX's total nodal rotation vectors
+using `rotationvectorinv` and returns the derivative with respect to those
+vectors. A separate total-current-state evaluator forms reference/current
+covariant bases and total Green--Lagrange strain; its point B matrix is checked
+against finite differences. The current-state wrapper also evaluates raw
+nonlinear shear at the six published ties, applies the MITC3+ assumed-shear
+field, and interpolates its strain variation consistently. Kernel probes cover
+translation objectivity, a large rigid rotation, noncommuting rotation
+composition, and rotational derivatives.
+The isolated point material helper currently supplies a plane-stress
+St. Venant--Kirchhoff energy, internal-force contribution, and material tangent;
+it transforms covariant strains through the reference metric before applying
+the material law, and its energy gradient is checked by finite differences. A
+separate prototype integrates this material response with the seven-point
+triangle rule and three thickness points; a rigid-rotation test gives zero
+energy and force. Neither prototype is the CalculiX material/state interface.
+The probe also finite-differences all columns of the assumed-shear B matrix at
+a deformed state. An analytical strain Hessian propagates the director-map
+Hessian through the covariant basis and six tying points; its columns match
+centered differences of B. Contracting that Hessian with point stress gives a
+geometric tangent, and the material-plus-geometric point tangent matches the
+finite-difference force Hessian. The seven-point/three-point integration path
+also integrates material and geometric terms; its full tangent matches
+centered finite differences of integrated internal force at a deformed state.
+That prototype covers only the 18 physical corner DOFs; the separate
+20-DOF bubble integration described below is not yet checked against force
+finite differences or statically condensed.
+
+For eventual nonlinear bubble elimination, `mitc3p_condense_residual` now
+provides the local Newton algebra for a 20-DOF residual/tangent: it returns
+the bubble correction `-Kbb^-1 rb`, condensed residual
+`rc - Kcb Kbb^-1 rb`, and Schur tangent. The kernel probe checks these block
+identities and its agreement with the existing stiffness-only condensation.
+This utility does not solve the local equilibrium iteratively or define how
+its orientation is carried and rolled back between increments; the separate
+full-integral equilibrium routine described below does solve the local system.
+
+The paper's Eq. (10)--(14) bubble update is now captured by
+`mitc3p_bubble_update`: its input is the bubble director at the beginning of
+the increment, a convected tangent frame is reconstructed using Eq. (11), and
+the two incremental rotations update that director. The probe checks the frame,
+unit-length preservation, equivalence with the explicit director rotation,
+and noncommuting increment order. A unit director is sufficient kinematic
+history because rotation about the director does not change the shell director.
+Solver persistence and rollback of this per-element state are not yet wired;
+the helper is not called by element assembly. The lifecycle trace shows that
+CalculiX's existing `xstate` is serialized in restart files, while
+`xstateini` is the increment-baseline array used by stateful material routines
+to reconstruct trial state. That pair is the right lifecycle model (committed
+baseline plus trial value), but is not a safe storage location because its
+dimensions represent material SDVs and integration points. Reusing an SDV
+would collide with user data. A solver-level formulation-specific buffer was
+prototyped and then removed: generic solver entry points must not allocate or
+require MITC state when no such elements are present. State ownership must be
+exposed through a generic, optional element-state service instead.
+
+The point current-state strain, B matrix, and strain-Hessian routines now
+accept an explicit bubble director. In that mode the 20-column point B matrix
+includes the two bubble rotation increments in its convected frame. Probes
+check both bubble B columns by centered differences of strain, all 18 corner
+Hessian columns with a nontrivial bubble director, and the 2-by-2 bubble block
+and all corner/bubble mixed Hessian entries using fixed-base-frame second
+differences. The full 20-DOF point Hessian is symmetric. A separate
+seven-point/three-point integration path accepts the bubble director and
+returns pre-condensation energy, force, material tangent, and full 20-DOF
+tangent. Its reference state has zero energy and force; its deformed-state
+tangent is symmetric with positive bubble diagonal terms. Energy finite
+differences check the integrated bubble force, both bubble diagonal tangent
+terms, their cross term, all 36 corner/bubble mixed entries, and all 400
+entries of the full 20-DOF tangent against centered force differences. For
+bubble force comparisons, the local resultants are pulled back to the fixed
+base convected frame using the director-map Jacobian. A local Newton routine
+now iterates the two bubble equilibrium equations, updates the bubble director
+in its convected frame, and returns the condensed force/tangent; the probe
+checks convergence and the final bubble residual. The caller must retain and
+restore the returned director across accepted/rejected increments. This local
+routine is not connected to CalculiX assembly; the original 18-corner path
+remains unchanged. The element entry currently receives `vcur` and no
+`xstate`/`xstateini`; an assembly call alone would therefore lose the returned
+bubble director on every call. No lifecycle-safe persistence or rollback path
+has been selected, so nonlinear assembly integration remains blocked.
+
+The working kinematic contract uses the current total global nodal rotation
+vector provided at the element call to reconstruct each corner director and
+chains the MITC3+ current-frame incremental kinematics through the
+rotation-vector derivative. The independent bubble director is internal
+element state and must be carried between accepted increments. The integrated
+20-DOF local prototype now evolves and condenses that state, but it is not
+connected to CalculiX assembly or stress recovery. The `vcur` argument exposes
+the nodal state only; it does not provide storage for the bubble director.
+
 ### 3. Formulation-specific kernels
 
 Each target provides its own explicitly named routines for:
@@ -157,6 +278,13 @@ Each target provides its own explicitly named routines for:
 - assumed tensorial strain construction and tying-point interpolation;
 - drilling treatment and any stabilization or enhanced membrane modes;
 - formulation-specific checks and state/result recovery.
+
+Large-displacement work is intended to establish reusable solver-facing and
+material-facing services for MITC3+, MITC4+, MITC6, and MITC8. Sharing must not
+collapse their distinct finite-rotation shell kinematics, assumed-strain
+fields, tying schemes, or formulation-specific linearizations into a generic
+element kernel. MITC3+ should be the first consumer and should exercise the
+shared contract before it is treated as reusable infrastructure.
 
 Candidate routine families are `mitc4p_*`, `mitc6_*`, and `mitc8_*`. Names and
 interfaces are provisional. A dispatch by formulation is acceptable; hidden
@@ -170,11 +298,82 @@ CalculiX-facing wrapper. Conceptually it needs:
 
 **Inputs:** formulation identifier; reference geometry and nodal ordering;
 current nodal translations/rotations and any required previous state; section
-and material data; integration/analysis options; and state variables.
+and material data; integration/analysis options; material integration-point
+state; and a formulation-owned element-state record with its schema/version.
 
 **Outputs:** element internal force/residual; tangent matrix; mass matrix when
-requested; updated integration-point state; recoverable output quantities; and
-an explicit status/error code.
+requested; updated integration-point state; updated formulation-owned element
+state; recoverable output quantities; and an explicit status/error code. The
+evaluator should not commit state itself: it returns trial state, while the
+solver controls acceptance and rollback.
+
+### Formulation-owned element state lifecycle
+
+Do not store internal MITC variables in material `*DEPVAR` entries. The first
+implementation of the neutral service is in `src/element_state.[ch]`. It uses
+registered per-formulation record sizes and schema versions, rather than a
+fixed maximum MITC stride. Each element's record is independently addressable;
+stateless elements have no record. If no stateful types are present, the
+service allocates no payload arrays. Formulation initializers are callbacks
+and receive formulation-owned context for reference geometry or other input.
+The service owns committed, increment-baseline, and trial copies.
+
+The lifecycle is:
+
+1. On a new analysis, initialize the committed record for each MITC element.
+   For MITC3+, store the unit bubble director (three components); this is safer
+   than storing two frame coordinates whose meaning changes with the director.
+2. At increment start, snapshot committed state into the increment baseline.
+   Each equilibrium evaluation starts from that baseline and returns a trial
+   record; repeated Newton iterations must not cumulatively apply the same
+   bubble increments.
+3. On increment acceptance, copy converged trial state to committed state. On
+   cutback/rejection, discard trial state and restore the increment baseline.
+4. Restart files serialize committed state only. Trial state is reconstructed
+   from the committed record after restart. Extend the restart format with a
+   versioned optional section; old restart files initialize newly introduced
+   MITC state from reference geometry rather than reading absent records.
+
+The service implements begin, reset-trial, accept, and reject operations. Its
+probe covers an empty/stateless model, mixed variable-width schemas, initializer
+dispatch, trial reset between equilibrium evaluations, rejection, and
+acceptance. The older `mitc_state_*` Fortran helpers remain kernel probes; they
+are not the generic solver service. The optional generic handle is now threaded
+through `CalculiXstep` to `nonlingeo`. The implicit lifecycle calls begin at
+increment setup, reject on cutback, and accept on convergence; a null handle is
+a no-op. The service is not yet created by the native solver or passed to
+element assembly, and restart serialization/migration remain outstanding.
+Element evaluation must still reset trial state from its increment baseline
+before every equilibrium evaluation.
+
+MITC3+ now has the formulation initializer `mitc3p_state_init`, which stores
+the oriented unit reference normal as the three-component bubble-director
+record (schema v1). The probe checks initialization on a flat triangle. This
+hook can supply initial state for new analyses and is the proposed migration
+default when reading an older restart with no MITC state section.
+
+The existing CalculiX `xstate` array is restart-written, and `xstateini` is
+used as a baseline by material routines, but both are dimensioned as
+integration-point material state. `e_c3d_mitc3p` currently receives neither.
+The element-state service is optional and formulation-neutral: models without
+registered stateful element types allocate no record payload. The `CalculiXstep`
+interface accepts a nullable generic service pointer; the native executable
+currently passes `NULL` because no formulation registers state there yet. Each
+formulation can register its own schema and initializer with the generic
+service; no MITC-specific solver branch is required.
+The restart stream is sequential unformatted and currently writes a single
+`Version 2.24` tag; adding records therefore needs explicit version-aware read
+handling and compatibility tests, not just another unconditional write. No
+generic element-state service is currently wired into restart I/O. Before
+assembly work, `nonlingeo.c` provides a concrete implicit-solver lifecycle:
+it snapshots `xstate` to `xstateini` at increment setup (around lines
+1723--1727), and restores `xstate` from `xstateini` on cutback (around lines
+3838--3839). On acceptance, the converged `xstate` becomes the next baseline
+when the next increment snapshot is taken. A dedicated MITC field should mirror
+those boundaries rather than commit from inside element assembly. This is
+evidence for the implicit NLGEOM path only; the field is not yet allocated or
+passed through its element dispatch. Start there, then trace and test other
+solver paths separately before claiming dynamic or cross-formulation support.
 
 An internal evaluation API could be named `mitc_shell_eval`, with
 explicit helper contracts for geometry, formulation kinematics/assumed strains,
@@ -224,6 +423,24 @@ deliberately changed.
   This selection is specifically the 2014 linear MITC3+ element, not the
   separate MITC3i element, later membrane interpolation-cover enrichments, or
   the later geometric-nonlinear extension.
+
+  The planned large-displacement extension is the total-Lagrangian MITC3+
+  formulation in H.-M. Jeon, Y. Lee, P.-S. Lee, and K.-J. Bathe, “The MITC3+
+  shell element in geometric nonlinear analysis,” *Computers & Structures* 146
+  (2015), 91–104, doi:10.1016/j.compstruc.2014.09.004. It uses incremental
+  director rotations, Green–Lagrange strains, and the same assumed covariant
+  transverse-shear interpolation at the six MITC3+ tying points. This is a
+  geometric-nonlinearity extension only; it does not imply support for finite
+  material strains, plasticity, or other nonlinear constitutive laws.
+
+  Qualification must go beyond accepting `NLGEOM=YES`: the solver-facing path
+  must use the current solution state, produce consistent internal forces and
+  material/geometric tangent terms, and recover stresses from the same strain
+  measure. Regression coverage should include rigid-body rotation objectivity,
+  a nonlinear load–displacement benchmark with large rotation, and convergence
+  and equilibrium checks. The current second-order-tangent smoke test is not
+  evidence of large-displacement support and must not be used as the acceptance
+  test.
 
   The paper's flat triangular reference coordinates are `h1=1-r-s`, `h2=r`,
   `h3=s`. Its cubic bubble is `f4=27*r*s*(1-r-s)` and the corner interpolation

@@ -534,7 +534,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,NULL);
   }
   else{
     mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
@@ -557,7 +557,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,NULL);
 
     if(nasym==1){
       RENEW(au,double,nzs[2]+nzs[1]);

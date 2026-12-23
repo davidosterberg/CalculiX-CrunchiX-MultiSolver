@@ -5,12 +5,66 @@
       REAL*8 X(3,3),DM(3,3),DB(3,3),DS(2,2),K20(20,20)
       REAL*8 K18(18,18),V(20),RES(20),SCALE
       REAL*8 V18(18),RES18(18)
+      REAL*8 RCOND(18),DBUB(2),RTEST(20),KCOND(18,18)
       REAL*8 ENERGY,EXACT
       REAL*8 XG(3,3),KG(18,18),KOFF(18,18)
       REAL*8 ST6(6,6),EP6(6,6)
       REAL*8 MG(18,18),CG(18,18),SG(6,6)
-      INTEGER I,J,IU
+      REAL*8 VN(3),V1(3),V2(3),VNEW(3)
+      REAL*8 GCV(3,3),DU(3,3),ALPHA4(4),BETA4(4)
+      REAL*8 VN4(3,4),V14(3,4),V24(3,4),ESTRAIN(6)
+      REAL*8 BMAT(6,20),EPLUS(6),EMINUS(6),ALPHASAVE
+      REAL*8 BMAT0(6,20),U3SAVE,ROTSAVE
+      REAL*8 ENMAT,ENPLUS,ENMINUS,STRESS5(5),FINT20(20)
+      REAL*8 KMAT20(20,20),ROTBASE
+      REAL*8 FBASE(20)
+      REAL*8 HSTRAIN(6,20,20),BPLUS(6,20),BMINUS(6,20)
+      REAL*8 KGEO(20,20),KFULL(20,20)
+      REAL*8 STRESSBASE(5)
+      REAL*8 VBUB(3),VBPLUS(3),VBMINUS(3),VBSAVE(3),VZERO(3)
+      REAL*8 VB1(3),VB2(3),VBP(3),VBN(3),VBC(3)
+      REAL*8 EB0(6),EBAP(6),EBAM(6),EBBP(6),EBBM(6)
+      REAL*8 EBPP(6),EBPM(6),EBMP(6),EBMM(6),HBFD(6)
+      REAL*8 EPP(6),EPM(6),EMP(6),EMM(6)
+      REAL*8 XFLAT(3,3),UZERO(3,3),RZERO(3,3),EBUB
+      REAL*8 FBUB(20),KMBUB(20,20),KFBUB(20,20)
+      REAL*8 FBUB0(20)
+      REAL*8 KFBUB0(20,20),ENBASE
+      REAL*8 EPPB,EPMB,EMPB,EMMB
+      REAL*8 VNBASE(3),FBP(20),FBM(20),FDFB(20,20)
+      REAL*8 F18B(18),K18B(18,18),VBOUT(3)
+      REAL*8 SCOM(3,2),SBAS(3,2),STRIAL(3,2),SSAVE(3,2)
+      REAL*8 ENAP,ENAM,ENBP,ENBM,ENPP,ENPM,ENMP,ENMM
+      REAL*8 EFULL,FFULL(20),KINTMAT(20,20),KINTFULL(20,20)
+      REAL*8 KINTFD(20,20),FIP(20),FIM(20)
+      REAL*8 EINTEG,FEL(20),KEL(20,20)
+      REAL*8 KBASE(20,20),KFD(20,20),FPLUS20(20),FMINUS20(20)
+      REAL*8 ROTV(3),DV(3,3),VPLUS(3),VMINUS(3),VSTATE(3)
+      REAL*8 HESS3(3,3,3),DVP(3,3),DVM(3,3)
+      REAL*8 ROTA(3),ROTB(3),RVA(3),RVB(3),RVC(3)
+      REAL*8 CA(3,3),CB(3,3),CC(3,3),VC(3),VSEQ(3)
+      REAL*8 ROT3(3,3),U3(3,3),C3(3,3),E6(6),AXIS3(3)
+      INTEGER I,J,IU,IDOF,INODE,ICOMP,K,IBUB,LOC(2),NITER,IFAIL
       D=1.D-4
+      SCOM(:,1)=(/0.D0,0.D0,1.D0/)
+      SCOM(:,2)=(/1.D0,0.D0,0.D0/)
+      SSAVE=SCOM
+      CALL mitc_state_begin(3,2,SCOM,SBAS,STRIAL)
+      IF(MAXVAL(ABS(SBAS-SCOM)).GT.0.D0.OR.
+     &     MAXVAL(ABS(STRIAL-SCOM)).GT.0.D0) STOP 95
+      STRIAL(:,1)=(/0.1D0,0.D0,0.995D0/)
+      CALL mitc_state_reject(3,2,SCOM,SBAS,STRIAL)
+      IF(MAXVAL(ABS(SCOM-SSAVE)).GT.0.D0.OR.
+     &     MAXVAL(ABS(STRIAL-SSAVE)).GT.0.D0) STOP 96
+      CALL mitc_state_begin(3,2,SCOM,SBAS,STRIAL)
+      STRIAL(:,2)=(/0.D0,0.2D0,0.98D0/)
+      CALL mitc_state_accept(3,2,SCOM,SBAS,STRIAL)
+      IF(MAXVAL(ABS(SCOM-STRIAL)).GT.0.D0.OR.
+     &     MAXVAL(ABS(SBAS-STRIAL)).GT.0.D0) STOP 97
+      STRIAL=0.D0
+      CALL mitc_state_begin(3,2,SCOM,SBAS,STRIAL)
+      IF(MAXVAL(ABS(STRIAL-SCOM)).GT.0.D0) STOP 98
+      VZERO=0.D0
       EPS=1.D-6
 C     Partition of unity and zero derivative sums at interior points.
       DO I=1,7
@@ -43,6 +97,121 @@ C     Cubic bubble vanishes on all three edges; corner shapes interpolate.
      &     STOP 6
       CALL mitc3p_shape(1.D0/3.D0,1.D0/3.D0,F,FR,FS)
       IF(ABS(F(4)-1.D0).GT.1.D-14) STOP 7
+C     Incremental director rotations use the current director frame and
+C     preserve director length for finite rotations.
+      VN=(/0.D0,0.D0,1.D0/)
+      V1=(/1.D0,0.D0,0.D0/)
+      V2=(/0.D0,1.D0,0.D0/)
+      CALL mitc3p_rotate_director(VN,V1,V2,0.5D0*3.141592653589793D0,
+     &     0.D0,VNEW)
+      IF(MAXVAL(ABS(VNEW-(/0.D0,-1.D0,0.D0/))).GT.1.D-13)
+     &     STOP 40
+      CALL mitc3p_rotate_director(VN,V1,V2,0.D0,
+     &     0.5D0*3.141592653589793D0,VNEW)
+      IF(MAXVAL(ABS(VNEW-(/1.D0,0.D0,0.D0/))).GT.1.D-13)
+     &     STOP 41
+      CALL mitc3p_rotate_director(VN,V1,V2,0.7D0,-0.4D0,VNEW)
+      IF(ABS(DOT_PRODUCT(VNEW,VNEW)-1.D0).GT.1.D-13) STOP 42
+C     Total-rotation-vector reconstruction follows CalculiX's exp map;
+C     its analytical director derivative agrees with centered differences.
+      ROTV=(/0.31D0,-0.22D0,0.17D0/)
+      CALL mitc3p_director_state(VN,ROTV,VSTATE,DV)
+      IF(ABS(DOT_PRODUCT(VSTATE,VSTATE)-1.D0).GT.1.D-13) STOP 46
+      ROTV(2)=ROTV(2)+1.D-7
+      CALL mitc3p_director_state(VN,ROTV,VPLUS,DV)
+      ROTV(2)=ROTV(2)-2.D-7
+      CALL mitc3p_director_state(VN,ROTV,VMINUS,DV)
+      ROTV(2)=ROTV(2)+1.D-7
+      CALL mitc3p_director_state(VN,ROTV,VSTATE,DV)
+      IF(MAXVAL(ABS((VPLUS-VMINUS)/2.D-7-DV(:,2))).GT.2.D-9)
+     &     STOP 47
+      CALL mitc3p_director_hessian(VN,ROTV,HESS3)
+      DO I=1,3
+        ROTA=ROTV
+        ROTA(I)=ROTA(I)+1.D-6
+        CALL mitc3p_director_state(VN,ROTA,VPLUS,DVP)
+        ROTA(I)=ROTV(I)-1.D-6
+        CALL mitc3p_director_state(VN,ROTA,VMINUS,DVM)
+        DO J=1,3
+          IF(MAXVAL(ABS((DVP(:,J)-DVM(:,J))/2.D-6-
+     &         HESS3(:,J,I))).GT.2.D-8) STOP 58
+        ENDDO
+      ENDDO
+C     Two noncommuting increments collapse to the same director when
+C     represented by CalculiX's composed total rotation vector.
+      ROTA=(/0.43D0,-0.16D0,0.08D0/)
+      ROTB=(/-0.11D0,0.37D0,0.24D0/)
+      CALL rotationvectorinv(CA,ROTA)
+      CALL rotationvectorinv(CB,ROTB)
+      CC=MATMUL(CB,CA)
+      CALL rotationvector(CC,RVC)
+      CALL mitc3p_director_state(VN,ROTA,VSEQ,DV)
+      VSEQ=MATMUL(CB,VSEQ)
+      CALL mitc3p_director_state(VN,RVC,VC,DV)
+      IF(MAXVAL(ABS(VC-VSEQ)).GT.2.D-13) STOP 48
+C     The bubble's two local increments update its stored director in the
+C     convected frame; reversing noncommuting increments changes the state.
+      CALL mitc3p_bubble_frame(VN,V1,V2)
+      IF(ABS(DOT_PRODUCT(VN,V1)).GT.1.D-13.OR.
+     &     ABS(DOT_PRODUCT(VN,V2)).GT.1.D-13.OR.
+     &     ABS(DOT_PRODUCT(V1,V2)).GT.1.D-13) STOP 66
+      IF(ABS(DOT_PRODUCT(V1,V1)-1.D0).GT.1.D-13.OR.
+     &     ABS(DOT_PRODUCT(V2,V2)-1.D0).GT.1.D-13) STOP 67
+      CALL mitc3p_bubble_update(VN,0.31D0,-0.17D0,VPLUS)
+      CALL mitc3p_rotate_director(VN,V1,V2,0.31D0,-0.17D0,VMINUS)
+      IF(MAXVAL(ABS(VPLUS-VMINUS)).GT.1.D-14) STOP 68
+      CALL mitc3p_bubble_update(VPLUS,-0.22D0,0.28D0,VSEQ)
+      CALL mitc3p_bubble_update(VN,-0.22D0,0.28D0,VPLUS)
+      CALL mitc3p_bubble_update(VPLUS,0.31D0,-0.17D0,VMINUS)
+      IF(MAXVAL(ABS(VSEQ-VMINUS)).LT.1.D-5) STOP 69
+      IF(ABS(DOT_PRODUCT(VSEQ,VSEQ)-1.D0).GT.2.D-13.OR.
+     &     ABS(DOT_PRODUCT(VMINUS,VMINUS)-1.D0).GT.2.D-13)
+     &     STOP 70
+C     A uniform incremental translation has zero covariant strain.
+      GCV=0.D0
+      GCV(1,1)=1.D0
+      GCV(2,2)=1.D0
+      GCV(3,3)=0.05D0
+      DU(1,:)=0.12D0
+      DU(2,:)=-0.08D0
+      DU(3,:)=0.03D0
+      ALPHA4=0.D0
+      BETA4=0.D0
+      VN4(1,:)=0.D0
+      VN4(2,:)=0.D0
+      VN4(3,:)=1.D0
+      V14(1,:)=1.D0
+      V14(2:3,:)=0.D0
+      V24(1,:)=0.D0
+      V24(2,:)=1.D0
+      V24(3,:)=0.D0
+      CALL mitc3p_tl_increment(0.23D0,0.31D0,0.4D0,0.1D0,
+     &     GCV,DU,ALPHA4,BETA4,VN4,V14,V24,ESTRAIN,BMAT)
+      IF(MAXVAL(ABS(ESTRAIN)).GT.1.D-13) STOP 43
+C     A small rigid rotation about x is strain-free to the retained
+C     quadratic director-increment order.
+      EPS=1.D-4
+      DU=0.D0
+      DU(2,3)=COS(EPS)-1.D0
+      DU(3,3)=SIN(EPS)
+      ALPHA4=EPS
+      CALL mitc3p_tl_increment(0.23D0,0.31D0,0.4D0,0.1D0,
+     &     GCV,DU,ALPHA4,BETA4,VN4,V14,V24,ESTRAIN,BMAT)
+      IF(MAXVAL(ABS(ESTRAIN)).GT.2.D-12) STOP 44
+C     The analytical strain variation matches a centered difference for
+C     a corner director-rotation degree of freedom.
+      ALPHASAVE=ALPHA4(2)
+      ALPHA4(2)=ALPHASAVE+1.D-7
+      CALL mitc3p_tl_increment(0.23D0,0.31D0,0.4D0,0.1D0,
+     &     GCV,DU,ALPHA4,BETA4,VN4,V14,V24,EPLUS,BMAT)
+      ALPHA4(2)=ALPHASAVE-1.D-7
+      CALL mitc3p_tl_increment(0.23D0,0.31D0,0.4D0,0.1D0,
+     &     GCV,DU,ALPHA4,BETA4,VN4,V14,V24,EMINUS,BMAT)
+      ALPHA4(2)=ALPHASAVE
+      CALL mitc3p_tl_increment(0.23D0,0.31D0,0.4D0,0.1D0,
+     &     GCV,DU,ALPHA4,BETA4,VN4,V14,V24,ESTRAIN,BMAT)
+      IF(MAXVAL(ABS((EPLUS-EMINUS)/2.D-7-BMAT(:,10))).GT.2.D-9)
+     &     STOP 45
 C     Published tying points remain strictly inside the reference triangle.
       IF(.NOT.(1.D0/6.D0.GT.0.D0.AND.2.D0/3.D0.GT.0.D0.AND.
      &     1.D0/6.D0+2.D0/3.D0.LT.1.D0)) STOP 8
@@ -129,6 +298,15 @@ C     Uniform gamma_xz is reproduced exactly by the three-point tying field.
       CALL mitc3p_condense(K20,K18)
       IF(MAXVAL(ABS(K18-TRANSPOSE(K18))).GT.1.D-10*SCALE)
      &     STOP 18
+      RTEST=(/(0.03D0*DBLE(I),I=1,20)/)
+      CALL mitc3p_condense_residual(K20,RTEST,RCOND,KCOND,DBUB)
+      IF(MAXVAL(ABS(KCOND-K18)).GT.1.D-12*SCALE) STOP 63
+      IF(MAXVAL(ABS(RTEST(19:20)+
+     &     MATMUL(K20(19:20,19:20),DBUB))).GT.1.D-12*SCALE)
+     &     STOP 64
+      IF(MAXVAL(ABS(RCOND-(RTEST(1:18)+
+     &     MATMUL(K20(1:18,19:20),DBUB)))).GT.1.D-12*SCALE)
+     &     STOP 65
       DO I=1,6
         V=0.D0
         DO J=1,3
@@ -158,6 +336,527 @@ C     Global transform and reference-surface offset preserve rigid modes.
       XG(1,:)=(/1.D0,2.D0,3.D0/)
       XG(2,:)=(/1.D0,4.D0,4.D0/)
       XG(3,:)=(/0.D0,2.D0,4.D0/)
+C     Total-current-configuration strain is objective under a large rigid
+C     rotation of the flat element, including its director field.
+      AXIS3=(/0.3D0,-0.4D0,0.5D0/)
+      AXIS3=AXIS3/SQRT(DOT_PRODUCT(AXIS3,AXIS3))
+      ROTV=1.2D0*AXIS3
+      CALL rotationvectorinv(C3,ROTV)
+      DO I=1,3
+        ROT3(:,I)=ROTV
+        U3(:,I)=MATMUL(C3,XG(:,I))-XG(:,I)
+      ENDDO
+      DO I=1,3
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,-1.D0+DBLE(I-1),E6,BMAT,VZERO)
+        IF(MAXVAL(ABS(E6)).GT.2.D-13) STOP 49
+      ENDDO
+      ALPHASAVE=ROT3(1,1)
+      ROT3(1,1)=ALPHASAVE+1.D-6
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VZERO)
+      ROT3(1,1)=ALPHASAVE-1.D-6
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VZERO)
+      ROT3(1,1)=ALPHASAVE
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,E6,BMAT,VZERO)
+      IF(MAXVAL(ABS((EPLUS-EMINUS)/2.D-6-BMAT(:,4))).GT.2.D-9)
+     &     STOP 50
+      BMAT0=BMAT
+      DO IDOF=1,18
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        IF(ICOMP.LE.3) THEN
+          U3SAVE=U3(ICOMP,INODE)
+          U3(ICOMP,INODE)=U3SAVE+1.D-6
+        ELSE
+          K=ICOMP-3
+          ROTSAVE=ROT3(K,INODE)
+          ROT3(K,INODE)=ROTSAVE+1.D-6
+        ENDIF
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VZERO)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE-1.D-6
+        ELSE
+          ROT3(K,INODE)=ROTSAVE-1.D-6
+        ENDIF
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VZERO)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE
+        ELSE
+          ROT3(K,INODE)=ROTSAVE
+        ENDIF
+        IF(MAXVAL(ABS((EPLUS-EMINUS)/2.D-6-
+     &       BMAT0(:,IDOF))).GT.2.D-8) THEN
+          WRITE(*,*) 'assumed-current B column',IDOF
+          STOP 51
+        ENDIF
+      ENDDO
+      U3(1,2)=U3(1,2)+0.01D0
+      ROT3(:,1)=ROT3(:,1)+(/0.13D0,-0.09D0,0.07D0/)
+      CALL mitc3p_tl_assumed_hessian(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,HSTRAIN,VZERO)
+      DO IDOF=1,18
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        IF(ICOMP.LE.3) THEN
+          U3SAVE=U3(ICOMP,INODE)
+          U3(ICOMP,INODE)=U3SAVE+1.D-6
+        ELSE
+          K=ICOMP-3
+          ROTSAVE=ROT3(K,INODE)
+          ROT3(K,INODE)=ROTSAVE+1.D-6
+        ENDIF
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,0.25D0,EPLUS,BPLUS,VZERO)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE-1.D-6
+        ELSE
+          ROT3(K,INODE)=ROTSAVE-1.D-6
+        ENDIF
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,0.25D0,EMINUS,BMINUS,VZERO)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE
+        ELSE
+          ROT3(K,INODE)=ROTSAVE
+        ENDIF
+        IF(MAXVAL(ABS((BPLUS-BMINUS)/2.D-6-
+     &       HSTRAIN(:,:,IDOF))).GT.5.D-8) THEN
+          WRITE(*,*) 'assumed-current Hessian column',IDOF,
+     &         MAXVAL(ABS((BPLUS-BMINUS)/2.D-6-
+     &         HSTRAIN(:,:,IDOF)))
+          STOP 59
+        ENDIF
+      ENDDO
+      U3(1,2)=U3(1,2)-0.01D0
+      ROT3(:,1)=ROT3(:,1)-(/0.13D0,-0.09D0,0.07D0/)
+      CALL mitc3p_bubble_update(VN,0.19D0,-0.12D0,VBUB)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,E6,BMAT,VBUB)
+      CALL mitc3p_tl_assumed_hessian(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,HSTRAIN,VBUB)
+      BMAT0=BMAT
+      DO IDOF=1,18
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        IF(ICOMP.LE.3) THEN
+          U3SAVE=U3(ICOMP,INODE)
+          U3(ICOMP,INODE)=U3SAVE+1.D-6
+        ELSE
+          K=ICOMP-3
+          ROTSAVE=ROT3(K,INODE)
+          ROT3(K,INODE)=ROTSAVE+1.D-6
+        ENDIF
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,0.25D0,EPLUS,BPLUS,VBUB)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE-1.D-6
+        ELSE
+          ROT3(K,INODE)=ROTSAVE-1.D-6
+        ENDIF
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,0.25D0,EMINUS,BMINUS,VBUB)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE
+        ELSE
+          ROT3(K,INODE)=ROTSAVE
+        ENDIF
+        IF(MAXVAL(ABS((BPLUS-BMINUS)/2.D-6-
+     &       HSTRAIN(:,:,IDOF))).GT.7.D-8) THEN
+          WRITE(*,*) 'bubble-state corner Hessian column',IDOF,
+     &         MAXVAL(ABS((BPLUS-BMINUS)/2.D-6-
+     &         HSTRAIN(:,:,IDOF)))
+          STOP 71
+        ENDIF
+      ENDDO
+      CALL mitc3p_bubble_update(VBUB,1.D-6,0.D0,VBPLUS)
+      CALL mitc3p_bubble_update(VBUB,-1.D-6,0.D0,VBMINUS)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VBPLUS)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VBMINUS)
+      IF(MAXVAL(ABS((EPLUS-EMINUS)/2.D-6-BMAT0(:,19))).GT.2.D-8)
+     &     STOP 72
+      CALL mitc3p_bubble_update(VBUB,0.D0,1.D-6,VBPLUS)
+      CALL mitc3p_bubble_update(VBUB,0.D0,-1.D-6,VBMINUS)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VBPLUS)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VBMINUS)
+      IF(MAXVAL(ABS((EPLUS-EMINUS)/2.D-6-BMAT0(:,20))).GT.2.D-8)
+     &     STOP 73
+C     Bubble Hessian block: keep the base convected frame fixed while
+C     perturbing its two local incremental rotation coordinates.
+      CALL mitc3p_bubble_frame(VBUB,VB1,VB2)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EB0,BMAT,VBUB)
+      CALL mitc3p_rotate_director(VBUB,VB1,VB2,1.D-4,0.D0,VBP)
+      CALL mitc3p_rotate_director(VBUB,VB1,VB2,-1.D-4,0.D0,VBN)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EBAP,BMAT,VBP)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EBAM,BMAT,VBN)
+      HBFD=(EBAP-2.D0*EB0+EBAM)/(1.D-8)
+      IF(MAXVAL(ABS(HBFD-HSTRAIN(:,19,19))).GT.2.D-5) THEN
+        WRITE(*,*) 'bubble alpha-alpha Hessian',HBFD
+        WRITE(*,*) HSTRAIN(:,19,19)
+        STOP 74
+      ENDIF
+      CALL mitc3p_rotate_director(VBUB,VB1,VB2,0.D0,1.D-4,VBP)
+      CALL mitc3p_rotate_director(VBUB,VB1,VB2,0.D0,-1.D-4,VBN)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EBBP,BMAT,VBP)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EBBM,BMAT,VBN)
+      HBFD=(EBBP-2.D0*EB0+EBBM)/(1.D-8)
+      IF(MAXVAL(ABS(HBFD-HSTRAIN(:,20,20))).GT.2.D-5)
+     &     STOP 75
+      CALL mitc3p_rotate_director(VBUB,VB1,VB2,1.D-4,1.D-4,VBC)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EBPP,BMAT,VBC)
+      CALL mitc3p_rotate_director(VBUB,VB1,VB2,1.D-4,-1.D-4,VBC)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EBPM,BMAT,VBC)
+      CALL mitc3p_rotate_director(VBUB,VB1,VB2,-1.D-4,1.D-4,VBC)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EBMP,BMAT,VBC)
+      CALL mitc3p_rotate_director(VBUB,VB1,VB2,-1.D-4,-1.D-4,VBC)
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EBMM,BMAT,VBC)
+      HBFD=(EBPP-EBPM-EBMP+EBMM)/(4.D-8)
+      IF(MAXVAL(ABS(HBFD-HSTRAIN(:,19,20))).GT.2.D-5)
+     &     STOP 76
+      DO I=1,6
+        IF(MAXVAL(ABS(HSTRAIN(I,:,:)-
+     &       TRANSPOSE(HSTRAIN(I,:,:)))).GT.2.D-12) STOP 77
+      ENDDO
+      DO IBUB=19,20
+        DO IDOF=1,18
+          IF(IBUB.EQ.19) THEN
+            CALL probe_bubble_eval(XG,U3,ROT3,VBUB,VB1,VB2,IDOF,
+     &           1.D-4,1.D-4,0.D0,EPP)
+            CALL probe_bubble_eval(XG,U3,ROT3,VBUB,VB1,VB2,IDOF,
+     &           1.D-4,-1.D-4,0.D0,EPM)
+            CALL probe_bubble_eval(XG,U3,ROT3,VBUB,VB1,VB2,IDOF,
+     &           -1.D-4,1.D-4,0.D0,EMP)
+            CALL probe_bubble_eval(XG,U3,ROT3,VBUB,VB1,VB2,IDOF,
+     &           -1.D-4,-1.D-4,0.D0,EMM)
+          ELSE
+            CALL probe_bubble_eval(XG,U3,ROT3,VBUB,VB1,VB2,IDOF,
+     &           1.D-4,0.D0,1.D-4,EPP)
+            CALL probe_bubble_eval(XG,U3,ROT3,VBUB,VB1,VB2,IDOF,
+     &           1.D-4,0.D0,-1.D-4,EPM)
+            CALL probe_bubble_eval(XG,U3,ROT3,VBUB,VB1,VB2,IDOF,
+     &           -1.D-4,0.D0,1.D-4,EMP)
+            CALL probe_bubble_eval(XG,U3,ROT3,VBUB,VB1,VB2,IDOF,
+     &           -1.D-4,0.D0,-1.D-4,EMM)
+          ENDIF
+          HBFD=(EPP-EPM-EMP+EMM)/(4.D-8)
+          IF(MAXVAL(ABS(HBFD-HSTRAIN(:,IDOF,IBUB))).GT.2.D-5) THEN
+            WRITE(*,*) 'mixed bubble Hessian',IDOF,IBUB,
+     &           MAXVAL(ABS(HBFD-HSTRAIN(:,IDOF,IBUB)))
+            STOP 78
+          ENDIF
+        ENDDO
+      ENDDO
+      XFLAT(1,:)=(/0.D0,0.D0,0.D0/)
+      XFLAT(2,:)=(/2.D0,0.D0,0.D0/)
+      XFLAT(3,:)=(/0.D0,1.5D0,0.D0/)
+      CALL mitc3p_state_init(XFLAT,VBOUT,IFAIL)
+      IF(IFAIL.NE.0.OR.MAXVAL(ABS(VBOUT-
+     &     (/0.D0,0.D0,1.D0/))).GT.1.D-14) STOP 99
+      UZERO=0.D0
+      RZERO=0.D0
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,
+     &     (/0.D0,0.D0,1.D0/),0.1D0,210000.D0,0.3D0,
+     &     EBUB,FBUB,KMBUB,KFBUB)
+      IF(ABS(EBUB).GT.1.D-10) STOP 79
+      IF(MAXVAL(ABS(FBUB)).GT.1.D-7) STOP 80
+      SCALE=MAXVAL(ABS(KFBUB))
+      IF(MAXVAL(ABS(KFBUB-TRANSPOSE(KFBUB))).GT.
+     &     2.D-10*SCALE) STOP 81
+      UZERO(3,3)=0.025D0
+      RZERO(1,2)=0.08D0
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,
+     &     (/0.D0,0.D0,1.D0/),0.1D0,210000.D0,0.3D0,
+     &     EBUB,FBUB,KMBUB,KFBUB)
+      SCALE=MAXVAL(ABS(KFBUB))
+      IF(MAXVAL(ABS(KFBUB-TRANSPOSE(KFBUB))).GT.
+     &     2.D-10*SCALE) STOP 82
+      IF(MIN(KFBUB(19,19),KFBUB(20,20)).LE.0.D0) STOP 83
+      FBUB0=FBUB
+      KFBUB0=KFBUB
+      ENBASE=EBUB
+      VNBASE=(/0.D0,0.D0,1.D0/)
+      DO IDOF=1,20
+        IF(IDOF.LE.18) THEN
+          CALL probe_bubble_force(XFLAT,UZERO,RZERO,VNBASE,VB1,VB2,
+     &         IDOF,1.D-6,0.D0,0.D0,FBP)
+          CALL probe_bubble_force(XFLAT,UZERO,RZERO,VNBASE,VB1,VB2,
+     &         IDOF,-1.D-6,0.D0,0.D0,FBM)
+        ELSEIF(IDOF.EQ.19) THEN
+          CALL probe_bubble_force(XFLAT,UZERO,RZERO,VNBASE,VB1,VB2,
+     &         0,0.D0,1.D-6,0.D0,FBP)
+          CALL probe_bubble_force(XFLAT,UZERO,RZERO,VNBASE,VB1,VB2,
+     &         0,0.D0,-1.D-6,0.D0,FBM)
+        ELSE
+          CALL probe_bubble_force(XFLAT,UZERO,RZERO,VNBASE,VB1,VB2,
+     &         0,0.D0,0.D0,1.D-6,FBP)
+          CALL probe_bubble_force(XFLAT,UZERO,RZERO,VNBASE,VB1,VB2,
+     &         0,0.D0,0.D0,-1.D-6,FBM)
+        ENDIF
+        FDFB(:,IDOF)=(FBP-FBM)/2.D-6
+      ENDDO
+      SCALE=MAXVAL(ABS(KFBUB0))
+      ERR=MAXVAL(ABS(FDFB-KFBUB0))/SCALE
+      IF(ERR.GT.4.D-4) THEN
+        LOC=MAXLOC(ABS(FDFB-KFBUB0))
+        WRITE(*,*) 'integrated bubble force tangent relative error',ERR
+        WRITE(*,*) 'worst row/column/value',LOC,
+     &       FDFB(LOC(1),LOC(2)),KFBUB0(LOC(1),LOC(2))
+        STOP 91
+      ENDIF
+      CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VNBASE,
+     &     0.1D0,210000.D0,0.3D0,1.D-8,20,EBUB,F18B,K18B,
+     &     VBOUT,NITER,IFAIL)
+      IF(IFAIL.NE.0.OR.NITER.LE.0) STOP 92
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBOUT,
+     &     0.1D0,210000.D0,0.3D0,EBUB,FBUB,KMBUB,KFBUB)
+      IF(SQRT(DOT_PRODUCT(FBUB(19:20),FBUB(19:20))).GT.
+     &     1.D-8*MAX(1.D0,SQRT(DOT_PRODUCT(FBUB(1:18),
+     &     FBUB(1:18))))) STOP 93
+      IF(MAXVAL(ABS(K18B-TRANSPOSE(K18B))).GT.
+     &     2.D-10*MAXVAL(ABS(K18B))) STOP 94
+      CALL mitc3p_bubble_frame((/0.D0,0.D0,1.D0/),VB1,VB2)
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     1.D-4,0.D0,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENAP,FBUB,KMBUB,KFBUB)
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     -1.D-4,0.D0,VBN)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBN,
+     &     0.1D0,210000.D0,0.3D0,ENAM,FBUB,KMBUB,KFBUB)
+      IF(ABS((ENAP-ENAM)/2.D-4-FBUB0(19)).GT.
+     &     5.D-5*MAX(1.D0,ABS(FBUB0(19)))) STOP 84
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     0.D0,1.D-4,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENBP,FBUB,KMBUB,KFBUB)
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     0.D0,-1.D-4,VBN)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBN,
+     &     0.1D0,210000.D0,0.3D0,ENBM,FBUB,KMBUB,KFBUB)
+      IF(ABS((ENBP-ENBM)/2.D-4-FBUB0(20)).GT.
+     &     5.D-5*MAX(1.D0,ABS(FBUB0(20)))) STOP 85
+      IF(ABS((ENAP-2.D0*ENBASE+ENAM)/1.D-8-
+     &     KFBUB0(19,19)).GT.2.D-4*
+     &     MAX(1.D0,ABS(KFBUB0(19,19)))) STOP 86
+      IF(ABS((ENBP-2.D0*ENBASE+ENBM)/1.D-8-
+     &     KFBUB0(20,20)).GT.2.D-4*
+     &     MAX(1.D0,ABS(KFBUB0(20,20)))) STOP 87
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     1.D-4,1.D-4,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENPP,FBUB,KMBUB,KFBUB)
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     1.D-4,-1.D-4,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENPM,FBUB,KMBUB,KFBUB)
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     -1.D-4,1.D-4,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENMP,FBUB,KMBUB,KFBUB)
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     -1.D-4,-1.D-4,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENMM,FBUB,KMBUB,KFBUB)
+      IF(ABS((ENPP-ENPM-ENMP+ENMM)/4.D-8-
+     &     KFBUB0(19,20)).GT.3.D-4*
+     &     MAX(1.D0,ABS(KFBUB0(19,20)))) STOP 88
+      U3SAVE=UZERO(3,3)
+      UZERO(3,3)=U3SAVE+1.D-4
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     1.D-4,0.D0,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENPP,FBUB,KMBUB,KFBUB)
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     -1.D-4,0.D0,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENPM,FBUB,KMBUB,KFBUB)
+      UZERO(3,3)=U3SAVE-1.D-4
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     1.D-4,0.D0,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENMP,FBUB,KMBUB,KFBUB)
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
+     &     -1.D-4,0.D0,VBP)
+      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
+     &     0.1D0,210000.D0,0.3D0,ENMM,FBUB,KMBUB,KFBUB)
+      UZERO(3,3)=U3SAVE
+      IF(ABS((ENPP-ENPM-ENMP+ENMM)/4.D-8-
+     &     KFBUB0(15,19)).GT.3.D-4*
+     &     MAX(1.D0,ABS(KFBUB0(15,19)))) STOP 89
+      DO IBUB=19,20
+        DO IDOF=1,18
+          IF(IBUB.EQ.19) THEN
+            CALL probe_bubble_energy(XFLAT,UZERO,RZERO,VB1,VB2,
+     &           IDOF,1.D-4,1.D-4,0.D0,EPPB)
+            CALL probe_bubble_energy(XFLAT,UZERO,RZERO,VB1,VB2,
+     &           IDOF,1.D-4,-1.D-4,0.D0,EPMB)
+            CALL probe_bubble_energy(XFLAT,UZERO,RZERO,VB1,VB2,
+     &           IDOF,-1.D-4,1.D-4,0.D0,EMPB)
+            CALL probe_bubble_energy(XFLAT,UZERO,RZERO,VB1,VB2,
+     &           IDOF,-1.D-4,-1.D-4,0.D0,EMMB)
+          ELSE
+            CALL probe_bubble_energy(XFLAT,UZERO,RZERO,VB1,VB2,
+     &           IDOF,1.D-4,0.D0,1.D-4,EPPB)
+            CALL probe_bubble_energy(XFLAT,UZERO,RZERO,VB1,VB2,
+     &           IDOF,1.D-4,0.D0,-1.D-4,EPMB)
+            CALL probe_bubble_energy(XFLAT,UZERO,RZERO,VB1,VB2,
+     &           IDOF,-1.D-4,0.D0,1.D-4,EMPB)
+            CALL probe_bubble_energy(XFLAT,UZERO,RZERO,VB1,VB2,
+     &           IDOF,-1.D-4,0.D0,-1.D-4,EMMB)
+          ENDIF
+          ERR=ABS((EPPB-EPMB-EMPB+EMMB)/4.D-8-
+     &         KFBUB0(IDOF,IBUB))
+          IF(ERR.GT.4.D-4*MAX(1.D0,ABS(KFBUB0(IDOF,IBUB)))
+     &         ) THEN
+            WRITE(*,*) 'integrated corner-bubble Hessian',IDOF,IBUB,
+     &           ERR
+            STOP 90
+          ENDIF
+        ENDDO
+      ENDDO
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,E6,BMAT,VZERO)
+      CALL mitc3p_tl_point_material(XG,E6,BMAT,210000.D0,0.3D0,
+     &     5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,STRESS5,
+     &     FINT20,KMAT20)
+      FBASE=FINT20
+      ROTBASE=ROT3(1,1)
+      ROT3(1,1)=ROTBASE+1.D-6
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VZERO)
+      CALL mitc3p_tl_point_material(XG,EPLUS,BMAT,210000.D0,0.3D0,
+     &     5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENPLUS,STRESS5,
+     &     FINT20,KMAT20)
+      ROT3(1,1)=ROTBASE-1.D-6
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VZERO)
+      CALL mitc3p_tl_point_material(XG,EMINUS,BMAT,210000.D0,0.3D0,
+     &     5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMINUS,STRESS5,
+     &     FINT20,KMAT20)
+      ROT3(1,1)=ROTBASE
+      IF(ABS((ENPLUS-ENMINUS)/2.D-6-FBASE(4)).GT.
+     &     2.D-7*MAX(1.D0,ABS(FBASE(4)))) STOP 52
+C     The full point energy Hessian contains geometric terms beyond B^T*C*B.
+      U3(1,2)=U3(1,2)+0.01D0
+      CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,E6,BMAT,VZERO)
+      CALL mitc3p_tl_point_material(XG,E6,BMAT,210000.D0,0.3D0,
+     &     5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,STRESS5,
+     &     FINT20,KBASE)
+      STRESSBASE=STRESS5
+      KFD=0.D0
+      DO IDOF=1,18
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        IF(ICOMP.LE.3) THEN
+          U3SAVE=U3(ICOMP,INODE)
+          U3(ICOMP,INODE)=U3SAVE+1.D-6
+        ELSE
+          K=ICOMP-3
+          ROTSAVE=ROT3(K,INODE)
+          ROT3(K,INODE)=ROTSAVE+1.D-6
+        ENDIF
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VZERO)
+        CALL mitc3p_tl_point_material(XG,EPLUS,BMAT,210000.D0,
+     &       0.3D0,5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,
+     &       STRESS5,FPLUS20,KMAT20)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE-1.D-6
+        ELSE
+          ROT3(K,INODE)=ROTSAVE-1.D-6
+        ENDIF
+        CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
+     &       0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VZERO)
+        CALL mitc3p_tl_point_material(XG,EMINUS,BMAT,210000.D0,
+     &       0.3D0,5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,
+     &       STRESS5,FMINUS20,KMAT20)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE
+        ELSE
+          ROT3(K,INODE)=ROTSAVE
+        ENDIF
+        KFD(:,IDOF)=(FPLUS20-FMINUS20)/2.D-6
+      ENDDO
+      SCALE=MAXVAL(ABS(KFD))
+      IF(MAXVAL(ABS(KFD-TRANSPOSE(KFD))).GT.2.D-6*SCALE)
+     &     STOP 56
+      IF(MAXVAL(ABS(KFD-KBASE)).LT.1.D-8*SCALE) STOP 57
+      CALL mitc3p_tl_assumed_hessian(XG,U3,ROT3,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,HSTRAIN,VZERO)
+      CALL mitc3p_tl_point_geometric(XG,HSTRAIN,STRESSBASE,KGEO)
+      KFULL=KBASE+KGEO
+      IF(MAXVAL(ABS(KFD-KFULL)).GT.3.D-5*SCALE) THEN
+        WRITE(*,*) 'material+geometric tangent error',
+     &       MAXVAL(ABS(KFD-KFULL))/SCALE
+        STOP 60
+      ENDIF
+      U3(1,2)=U3(1,2)-0.01D0
+      U3(1,2)=U3(1,2)+0.01D0
+      ROT3(:,2)=ROT3(:,2)+(/0.04D0,0.02D0,-0.03D0/)
+      CALL mitc3p_tl_full_integral(XG,U3,ROT3,0.1D0,
+     &     210000.D0,0.3D0,EFULL,FFULL,KINTMAT,KINTFULL)
+      KINTFD=0.D0
+      DO IDOF=1,18
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        IF(ICOMP.LE.3) THEN
+          U3SAVE=U3(ICOMP,INODE)
+          U3(ICOMP,INODE)=U3SAVE+1.D-6
+        ELSE
+          K=ICOMP-3
+          ROTSAVE=ROT3(K,INODE)
+          ROT3(K,INODE)=ROTSAVE+1.D-6
+        ENDIF
+        CALL mitc3p_tl_material_integral(XG,U3,ROT3,0.1D0,
+     &       210000.D0,0.3D0,ENPLUS,FIP,KEL)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE-1.D-6
+        ELSE
+          ROT3(K,INODE)=ROTSAVE-1.D-6
+        ENDIF
+        CALL mitc3p_tl_material_integral(XG,U3,ROT3,0.1D0,
+     &       210000.D0,0.3D0,ENMINUS,FIM,KEL)
+        IF(ICOMP.LE.3) THEN
+          U3(ICOMP,INODE)=U3SAVE
+        ELSE
+          ROT3(K,INODE)=ROTSAVE
+        ENDIF
+        KINTFD(:,IDOF)=(FIP-FIM)/2.D-6
+      ENDDO
+      SCALE=MAXVAL(ABS(KINTFD))
+      IF(MAXVAL(ABS(KINTFD-KINTFULL)).GT.5.D-5*SCALE) THEN
+        WRITE(*,*) 'integrated full tangent error',
+     &       MAXVAL(ABS(KINTFD-KINTFULL))/SCALE
+        STOP 61
+      ENDIF
+      IF(MAXVAL(ABS(KINTFULL-TRANSPOSE(KINTFULL))).GT.
+     &     1.D-9*SCALE) STOP 62
+      U3(1,2)=U3(1,2)-0.01D0
+      ROT3(:,2)=ROT3(:,2)-(/0.04D0,0.02D0,-0.03D0/)
+      CALL mitc3p_tl_material_integral(XG,U3,ROT3,0.1D0,
+     &     210000.D0,0.3D0,EINTEG,FEL,KEL)
+      IF(ABS(EINTEG).GT.1.D-10) STOP 53
+      IF(MAXVAL(ABS(FEL)).GT.1.D-7) STOP 54
+      IF(MAXVAL(ABS(KEL-TRANSPOSE(KEL))).GT.
+     &     1.D-11*MAXVAL(ABS(KEL))) STOP 55
       CALL mitc3p_kglobal(XG,DM,DB,DS,8076.923076923D0,KG)
       SCALE=MAXVAL(ABS(KG))
       IF(MAXVAL(ABS(KG-TRANSPOSE(KG))).GT.1.D-10*SCALE)
@@ -260,4 +959,104 @@ C     Recovery reproduces a uniform plane-stress extension at both faces.
       WRITE(*,*) 'PASS MITC3+ bubble interpolation and shear ties'
       WRITE(*,*) 'PASS MITC3+ stiffness, recovery, condensation, frame, offset'
       WRITE(*,*) 'PASS MITC3+ mass, initial-stress, and Coriolis operators'
+      END
+
+      SUBROUTINE probe_bubble_eval(XG,DU0,ROT0,VBUB,V1B,V2B,IDOF,
+     &     DDOF,ALPHA,BETA,ESTRAIN)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU0(3,3),ROT0(3,3),VBUB(3)
+      REAL*8, INTENT(IN) :: V1B(3),V2B(3),DDOF,ALPHA,BETA
+      REAL*8, INTENT(OUT) :: ESTRAIN(6)
+      INTEGER, INTENT(IN) :: IDOF
+      REAL*8 :: DU(3,3),ROT(3,3),VNEW(3),BMAT(6,20)
+      INTEGER :: INODE,ICOMP,K
+      DU=DU0
+      ROT=ROT0
+      IF(IDOF.LE.3) THEN
+        DU(IDOF,1)=DU(IDOF,1)+DDOF
+      ELSEIF(IDOF.LE.6) THEN
+        ROT(IDOF-3,1)=ROT(IDOF-3,1)+DDOF
+      ELSEIF(IDOF.LE.9) THEN
+        DU(IDOF-6,2)=DU(IDOF-6,2)+DDOF
+      ELSEIF(IDOF.LE.12) THEN
+        ROT(IDOF-9,2)=ROT(IDOF-9,2)+DDOF
+      ELSEIF(IDOF.LE.15) THEN
+        DU(IDOF-12,3)=DU(IDOF-12,3)+DDOF
+      ELSE
+        ROT(IDOF-15,3)=ROT(IDOF-15,3)+DDOF
+      ENDIF
+      CALL mitc3p_rotate_director(VBUB,V1B,V2B,ALPHA,BETA,VNEW)
+      CALL mitc3p_tl_assumed_current(XG,DU,ROT,0.1D0,
+     &     0.21D0,0.32D0,0.25D0,ESTRAIN,BMAT,VNEW)
+      RETURN
+      END
+
+      SUBROUTINE probe_bubble_energy(XG,DU0,ROT0,V1B,V2B,IDOF,
+     &     DDOF,ALPHA,BETA,ENERGY)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU0(3,3),ROT0(3,3),V1B(3),V2B(3)
+      REAL*8, INTENT(IN) :: DDOF,ALPHA,BETA
+      REAL*8, INTENT(OUT) :: ENERGY
+      INTEGER, INTENT(IN) :: IDOF
+      REAL*8 :: DU(3,3),ROT(3,3),VN(3),FINT(20),KMAT(20,20)
+      REAL*8 :: KFULL(20,20)
+      INTEGER :: INODE,ICOMP
+      DU=DU0
+      ROT=ROT0
+      INODE=(IDOF-1)/6+1
+      ICOMP=MOD(IDOF-1,6)+1
+      IF(ICOMP.LE.3) THEN
+        DU(ICOMP,INODE)=DU(ICOMP,INODE)+DDOF
+      ELSE
+        ROT(ICOMP-3,INODE)=ROT(ICOMP-3,INODE)+DDOF
+      ENDIF
+      CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),V1B,V2B,
+     &     ALPHA,BETA,VN)
+      CALL mitc3p_tl_full_integral_bubble(XG,DU,ROT,VN,0.1D0,
+     &     210000.D0,0.3D0,ENERGY,FINT,KMAT,KFULL)
+      RETURN
+      END
+
+      SUBROUTINE probe_bubble_force(XG,DU0,ROT0,VN0,V1B,V2B,
+     &     IDOF,DDOF,ALPHA,BETA,FBASE)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU0(3,3),ROT0(3,3),VN0(3)
+      REAL*8, INTENT(IN) :: V1B(3),V2B(3),DDOF,ALPHA,BETA
+      REAL*8, INTENT(OUT) :: FBASE(20)
+      INTEGER, INTENT(IN) :: IDOF
+      REAL*8 :: DU(3,3),ROT(3,3),ROTV(3),VN(3),DV(3,3)
+      REAL*8 :: ENERGY,FINT(20),KMAT(20,20),KFULL(20,20)
+      REAL*8 :: V1C(3),V2C(3),DVA(3),DVB(3),QA(3),QB(3),MOM(3)
+      REAL*8 :: JMAP(2,2),FLOC(2)
+      INTEGER :: INODE,ICOMP
+      DU=DU0
+      ROT=ROT0
+      IF(IDOF.GE.1.AND.IDOF.LE.18) THEN
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        IF(ICOMP.LE.3) THEN
+          DU(ICOMP,INODE)=DU(ICOMP,INODE)+DDOF
+        ELSE
+          ROT(ICOMP-3,INODE)=ROT(ICOMP-3,INODE)+DDOF
+        ENDIF
+      ENDIF
+      ROTV=ALPHA*V1B+BETA*V2B
+      CALL mitc3p_director_state(VN0,ROTV,VN,DV)
+      CALL mitc3p_tl_full_integral_bubble(XG,DU,ROT,VN,0.1D0,
+     &     210000.D0,0.3D0,ENERGY,FINT,KMAT,KFULL)
+      CALL mitc3p_bubble_frame(VN,V1C,V2C)
+      DVA=MATMUL(DV,V1B)
+      DVB=MATMUL(DV,V2B)
+      QA=-V2C
+      QB= V1C
+      JMAP(1,1)=DOT_PRODUCT(QA,DVA)
+      JMAP(2,1)=DOT_PRODUCT(QB,DVA)
+      JMAP(1,2)=DOT_PRODUCT(QA,DVB)
+      JMAP(2,2)=DOT_PRODUCT(QB,DVB)
+      FLOC=FINT(19:20)
+      MOM=FLOC(1)*QA+FLOC(2)*QB
+      FBASE=FINT
+      FBASE(19)=DOT_PRODUCT(DVA,MOM)
+      FBASE(20)=DOT_PRODUCT(DVB,MOM)
+      RETURN
       END

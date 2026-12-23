@@ -1,18 +1,25 @@
-      subroutine e_c3d_mitc3p(co,kon,indexe,nelem,s,sm,ff,elcon,
+      subroutine e_c3d_mitc3p(co,vcur,kon,indexe,nelem,s,sm,ff,
+     &     elcon,
      &     nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,
      &     norien,orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,
      &     plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,
      &     thicke,mass,nmethod,buckling,rhsi,stx,sti,offset1,nload,
-     &     nelemload,nbody,p1,omx,p2,coriolis,bodyfx)
+     &     nelemload,nbody,p1,omx,p2,coriolis,bodyfx,
+     &     element_state_values,element_state_offset,
+     &     element_state_length,element_state_schema)
       implicit none
       integer mi(*)
+      integer*8 element_state_offset,element_state_length,
+     &     element_state_schema
       integer indexe,nelem,kon(*),nelcon(2,*),nrhcon(*),nalcon(2,*),
      &     ielmat(mi(3),*),ielorien(mi(3),*),norien,ntmat_,ithermal(*),
      &     iperturb(*),nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,
      &     ncmat_,mass,nmethod,buckling,rhsi,coriolis,nload,
      &     nelemload(2,*),nbody,imat,iorien,ihyper,istiff,mattyp,kode,
      &     iint,i,j,k,l,node
-      real*8 co(3,*),s(60,60),sm(60,60),ff(60),p1(3),p2(3),
+      real*8 co(3,*),element_state_values(*),vcur(0:mi(2),*),
+     &     s(60,60),sm(60,60),
+     &     ff(60),p1(3),p2(3),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
@@ -20,9 +27,18 @@
      &     sti(6,mi(1),*),offset1,omx,bodyfx(3),xg(3,3),dm(3,3),
      &     db(3,3),ds(2,2),kg(18,18),mg(18,18),cg(18,18),q(3,3),
      &     stiff(21),rho,accnod(18),const,axisproj,
-     &     coords(3),t0l,t1l,elconloc(ncmat_),eth(6),plconloc(802),
+     &     coords(3),ul(18),t0l,t1l,elconloc(ncmat_),eth(6),
+     &     plconloc(802),
      &     h,e,un,g
       character*80 matname(*),amat
+
+      if(element_state_length.gt.0) then
+        if(element_state_schema.ne.1.or.element_state_length.lt.3) then
+          write(*,*) '*ERROR in e_c3d_mitc3p: invalid element state'
+          write(*,*) ' element ',nelem
+          call exit(201)
+        endif
+      endif
 
       if((nmethod.ne.1).and.(nmethod.ne.2).and.(nmethod.ne.3)) then
         write(*,*) '*ERROR in e_c3d_mitc3p: only linear static,'
@@ -66,6 +82,9 @@
       do j=1,3
         node=kon(indexe+j)
         h=h+thicke(1,indexe+j)/3.d0
+        do i=1,6
+          ul(6*(j-1)+i)=vcur(i,node)
+        enddo
         do i=1,3
           xg(j,i)=co(i,node)
           coords(i)=coords(i)+co(i,node)/3.d0
