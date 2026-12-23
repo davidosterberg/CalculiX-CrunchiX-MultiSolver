@@ -25,6 +25,15 @@
 #include "json_export.h"
 
 static char *lakon1,*matname1,*sideload1;
+static ITG results_nlgeom_output=0;
+
+void ccx_results_set_nlgeom(ITG value){
+  results_nlgeom_output=value;
+}
+
+void FORTRAN(ccx_results_get_nlgeom,(ITG *value)){
+  *value=results_nlgeom_output;
+}
 
 static ITG *kon1,*ipkon1,*ne1,*nelcon1,*nrhcon1,*nalcon1,*ielmat1,*ielorien1,
   *norien1,*ntmat1_,*ithermal1,*iprestr1,*iperturb1,*iout1,*nmethod1,

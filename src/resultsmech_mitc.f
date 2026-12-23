@@ -9,8 +9,10 @@
      &     ntmat_,ithermal(*),iperturb(*),nplicon(0:ntmat_,*),
      &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
-     &     i,j,k,node,indexe,rhsizero
-       integer*8 state_offset,state_length,state_schema
+     &     i,j,k,node,indexe,rhsizero,nlgeom_mitc3p,state_capacity
+       integer*8 state_offset,state_length,state_schema,
+     &     state_schema_out
+       integer state_length_out
       character*80 matname(*)
       real*8 co(3,*),v(0:mi(2),*),stx(6,mi(1),*),eme(6,mi(1),*),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
@@ -18,16 +20,17 @@
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),prop(*),
      &     fn(0:mi(2),*),xg(3,3),q(3,3),st(6,6),ep(6,6),
-     &     ul(18),flocal(18),s(60,60),sm(60,60),ff(60),h,offset,
+     &     ul(18),flocal(18),s(60,60),sbase(18,18),sm(60,60),
+     &     ff(60),h,offset,
      &     emitc,numitc,gmitc,omzero,bodyzero(3),p2(3),
-     &     state_values(1)
+     &     state_values(3)
       indexe=ipkon(nelem)
       h=0.d0
       do j=1,3
         node=kon(indexe+j)
         h=h+thicke(1,indexe+j)/3.d0
         do k=1,3
-          xg(k,j)=co(k,node)
+          xg(j,k)=co(k,node)
         enddo
         do k=1,6
           ul(6*(j-1)+k)=v(k,node)
@@ -67,6 +70,7 @@
       omzero=0.d0
       bodyzero=0.d0
       p2=0.d0
+      call ccx_results_get_nlgeom(nlgeom_mitc3p)
       state_offset=0
       state_length=0
       state_schema=0
@@ -74,14 +78,55 @@
       s=0.d0
       sm=0.d0
       ff=0.d0
-       call e_c3d_mitc3p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+      if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
+C       Evaluate a linear baseline, then copy the solver's current trial
+C       state. The nonlinear evaluation below operates on this local copy.
+        call e_c3d_mitc3p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+     &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
+     &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
+     &       masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
+     &       neldummy,nbodyzero,p2,omzero,p2,0,bodyzero,state_values,
+     &       state_offset,state_length,state_schema)
+        sbase=s(1:18,1:18)
+        state_capacity=3
+        call ccx_element_state_get_trial(nelem,state_values,
+     &       state_capacity,state_length_out,state_schema_out)
+        if((state_length_out.ne.3).or.(state_schema_out.ne.1)) then
+          flocal=matmul(sbase,ul)
+          goto 100
+        endif
+        state_offset=1
+        state_length=3
+        state_schema=state_schema_out
+      else
+        state_offset=0
+        state_length=0
+        state_schema=0
+      endif
+      s=0.d0
+      sm=0.d0
+      ff=0.d0
+      if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
+        call e_c3d_mitc3p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &     masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
      &     neldummy,nbodyzero,p2,omzero,p2,0,bodyzero,state_values,
      &     state_offset,state_length,state_schema)
-      flocal=matmul(s(1:18,1:18),ul)
+        flocal=matmul(sbase,ul)-ff(1:18)
+      else
+        call e_c3d_mitc3p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+     &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
+     &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
+     &     masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
+     &     neldummy,nbodyzero,p2,omzero,p2,0,bodyzero,state_values,
+     &     state_offset,state_length,state_schema)
+        flocal=matmul(s(1:18,1:18),ul)
+      endif
+ 100  continue
       do j=1,3
         node=kon(indexe+j)
         do k=1,6

@@ -18,6 +18,10 @@ DISPLACEMENT_ROW = re.compile(
     re.MULTILINE,
 )
 FACTOR = re.compile(r"^\s*(\d+)\s+([-+\d.Ee]+)\s*$", re.MULTILINE)
+FORCE_ROW = re.compile(
+    r"^\s*(\d+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s*$",
+    re.MULTILINE,
+)
 
 
 def nodes_and_triangles(nx: int, ny: int) -> tuple[list[str], list[str]]:
@@ -146,7 +150,7 @@ def nlgeom_deck() -> str:
         "*MATERIAL,NAME=MAT", "*ELASTIC", "210000.,0.3",
         "*BOUNDARY", "1,1,6,0.", "2,1,6,0.", "3,1,2,0.", "4,1,2,0.",
         "*STEP,NLGEOM=YES", "*STATIC", "1.,1.,1.e-6,1.",
-        "*NODE PRINT,NSET=ALLNODES", "U",
+        "*NODE PRINT,NSET=ALLNODES", "U,RF",
         "*CLOAD", "3,3,0.001", "*END STEP",
     )) + "\n"
 
@@ -200,6 +204,18 @@ def main() -> int:
             raise AssertionError(
                 f"MITC3+ NLGEOM patch displacement is invalid: {displacements}"
             )
+        force_start = nlgeom_dat.find("forces (fx,fy,fz)")
+        force_rows = (
+            FORCE_ROW.findall(nlgeom_dat[force_start:]) if force_start >= 0 else []
+        )
+        node1_rf = next((row for row in force_rows if int(row[0]) == 1), None)
+        if node1_rf is None or not math.isclose(
+            float(node1_rf[1]), -163.4670, rel_tol=2.0e-5, abs_tol=1.0e-3
+        ):
+            raise AssertionError(
+                "nonlinear MITC3+ RF recovery did not use the converged element state: "
+                f"{node1_rf}"
+            )
 
         base = rows_for_step(run(executable, work, "prestress_base", modal_deck()), 1)
         loaded = rows_for_step(
@@ -234,6 +250,7 @@ def main() -> int:
 
     print("PASS MITC3+ ordinary and prestressed modal analyses")
     print("PASS MITC3+ NLGEOM second-order tangent path")
+    print(f"PASS MITC3+ nonlinear RF recovery: node 1 Fx={float(node1_rf[1]):.6g}")
     print(f"PASS MITC3+ linear buckling: factors {factors[:2]}")
     print(f"PASS MITC3+ analytical Coriolis whirl split: {values[0]:.6g}, "
           f"{values[1]:.6g} rad/time; expected {expected[0]:.6g}, "

@@ -4213,6 +4213,8 @@ void FORTRAN(resultnet,(ITG *itg,ITG *ieg,ITG *ntg,
                         double *cocon,ITG *ncocon,ITG *iponoel,ITG *inoel,
                         ITG *iplausi));
 
+void ccx_results_set_nlgeom(ITG value);
+
 void results(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
              ITG *ne,double *v,double *stn,ITG *inum,
              double *stx,

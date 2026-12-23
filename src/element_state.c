@@ -1,4 +1,4 @@
-#include "element_state.h"
+#include "CalculiX.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +20,33 @@ struct CcxElementState {
     size_t payload_size;
     int increment_open;
 };
+
+static CcxElementState *active_element_state=NULL;
+
+void ccx_element_state_set_active(CcxElementState *state)
+{
+    active_element_state=state;
+}
+
+void FORTRAN(ccx_element_state_get_trial,(ITG *element,double *values,
+                                          ITG *capacity,ITG *length,
+                                          uint64_t *schema))
+{
+    CcxElementStateView view;
+    size_t e,n;
+    *length=0;
+    *schema=0;
+    if(active_element_state==NULL || *element<=0 || *capacity<0) return;
+    e=(size_t)(*element-1);
+    if(ccx_element_state_trial_view(active_element_state,&view)!=0 ||
+       e>=view.element_count || view.length==NULL || view.offset==NULL ||
+       view.schema==NULL || view.trial_values==NULL ||
+       view.length[e]>(uint64_t)*capacity) return;
+    n=(size_t)view.length[e];
+    if(n>0) memcpy(values,view.trial_values+view.offset[e],n*sizeof(double));
+    *length=(ITG)n;
+    *schema=view.schema[e];
+}
 
 static int restart_path(char *path, size_t capacity, const char *jobname)
 {
