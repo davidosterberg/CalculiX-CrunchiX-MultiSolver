@@ -311,7 +311,7 @@ C     components are returned; MITC assumed-shear tying is applied outside.
       VN0=VN0/NORM
       DO I=1,3
         CALL mitc3p_director_state(VN0,ROT(:,I),VN(:,I),DVN(:,:,I))
-        XCUR(:,I)=XG(:,I)+DU(:,I)
+        XCUR(:,I)=XG(I,:)+DU(:,I)
       ENDDO
       BNORM=SQRT(DOT_PRODUCT(VBUB,VBUB))
       IF(BNORM.GT.1.D-14) THEN
@@ -333,9 +333,9 @@ C     components are returned; MITC assumed-shear tying is applied outside.
       G0=0.D0
       G=0.D0
       DO I=1,3
-        G0(:,1)=G0(:,1)+HR(I)*XG(:,I)+
+        G0(:,1)=G0(:,1)+HR(I)*XG(I,:)+
      &       0.5D0*ZETA*H*FR(I)*VN0
-        G0(:,2)=G0(:,2)+HS(I)*XG(:,I)+
+        G0(:,2)=G0(:,2)+HS(I)*XG(I,:)+
      &       0.5D0*ZETA*H*FS(I)*VN0
         G0(:,3)=G0(:,3)+0.5D0*H*F(I)*VN0
         G(:,1)=G(:,1)+HR(I)*XCUR(:,I)+
@@ -486,7 +486,7 @@ C     18 corner translation/rotation DOFs. Bubble DOFs remain unsupported.
       DO I=1,3
         CALL mitc3p_director_state(VN0,ROT(:,I),VN(:,I),DVN(:,:,I))
         CALL mitc3p_director_hessian(VN0,ROT(:,I),HVN(:,:,:,I))
-        XC(:,I)=XG(:,I)+DU(:,I)
+         XC(:,I)=XG(I,:)+DU(:,I)
       ENDDO
       BNORM=SQRT(DOT_PRODUCT(VBUB,VBUB))
       IF(BNORM.GT.1.D-14) THEN

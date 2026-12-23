@@ -344,7 +344,7 @@ C     rotation of the flat element, including its director field.
       CALL rotationvectorinv(C3,ROTV)
       DO I=1,3
         ROT3(:,I)=ROTV
-        U3(:,I)=MATMUL(C3,XG(:,I))-XG(:,I)
+        U3(:,I)=MATMUL(C3,XG(I,:))-XG(I,:)
       ENDDO
       DO I=1,3
         CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
