@@ -1035,15 +1035,17 @@ C     VBOUT is the updated director and must be retained by the caller.
       SUBROUTINE mitc3p_tl_incremental_map(ROT,F18,K18)
 C     Map derivatives in total rotation-vector coordinates to the spatial
 C     rotational increments used by addshell: R_new=Exp(delta)*R_current.
-C     The force transform is exact to the numerical rotation-log accuracy;
-C     the second derivative of the retraction is evaluated centrally.
+C     For each node, T=dr/ddelta is the Jacobian of log(Exp(delta)*C).
+C     Differentiating the mapped force along the same left update needs
+C     dT/ddelta = H + T*(e_j x e_k)/2, where H is the symmetric second
+C     derivative of r(delta), evaluated centrally per node.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: ROT(3,3)
       REAL*8, INTENT(INOUT) :: F18(18),K18(18,18)
-      REAL*8 :: T(18,18),KN(18,18),FN(18),HROT(3,3,3)
+      REAL*8 :: T(18,18),KN(18,18),FN(18),HROT(3,3,3,3)
       REAL*8 :: DEL(3),RP(3),RM(3),RPP(3),RPM(3),RMP(3),RMM(3)
-      REAL*8 :: EPS,C0(3,3),CD(3,3),CP(3,3),CM(3,3)
-      INTEGER :: I,J,K,A,B,BASE
+      REAL*8 :: CROSS(3),EPS,C0(3,3),CD(3,3),CP(3,3),CM(3,3)
+      INTEGER :: I,J,K,A,BASE
       EPS=1.D-4
       T=0.D0
       DO I=1,18
@@ -1064,7 +1066,7 @@ C     the second derivative of the retraction is evaluated centrally.
           CALL rotationvector(CM,RM)
           T(BASE+1:BASE+3,BASE+J)=
      &         (RP- RM)/(2.D0*EPS)
-          HROT(:,J,J)=(RP-2.D0*ROT(:,I)+RM)/(EPS*EPS)
+          HROT(:,J,J,I)=(RP-2.D0*ROT(:,I)+RM)/(EPS*EPS)
           DO K=J+1,3
             DEL=0.D0
             DEL(J)= EPS
@@ -1081,8 +1083,8 @@ C     the second derivative of the retraction is evaluated centrally.
             DEL(K)=-EPS
             CALL rotationvectorinv(CD,DEL)
             CALL rotationvector(MATMUL(CD,C0),RMM)
-            HROT(:,J,K)=(RPP-RPM-RMP+RMM)/(4.D0*EPS*EPS)
-            HROT(:,K,J)=HROT(:,J,K)
+            HROT(:,J,K,I)=(RPP-RPM-RMP+RMM)/(4.D0*EPS*EPS)
+            HROT(:,K,J,I)=HROT(:,J,K,I)
           ENDDO
         ENDDO
       ENDDO
@@ -1092,9 +1094,19 @@ C     the second derivative of the retraction is evaluated centrally.
         BASE=6*(I-1)+3
         DO J=1,3
           DO K=1,3
+            CROSS=0.D0
+            IF(J.EQ.2.AND.K.EQ.3) CROSS(1)=1.D0
+            IF(J.EQ.3.AND.K.EQ.2) CROSS(1)=-1.D0
+            IF(J.EQ.3.AND.K.EQ.1) CROSS(2)=1.D0
+            IF(J.EQ.1.AND.K.EQ.3) CROSS(2)=-1.D0
+            IF(J.EQ.1.AND.K.EQ.2) CROSS(3)=1.D0
+            IF(J.EQ.2.AND.K.EQ.1) CROSS(3)=-1.D0
             DO A=1,3
               KN(BASE+J,BASE+K)=KN(BASE+J,BASE+K)+
-     &             F18(BASE+A)*HROT(A,J,K)
+     &             F18(BASE+A)*(HROT(A,J,K,I)+0.5D0*
+     &             (T(BASE+A,BASE+1)*CROSS(1)+
+     &              T(BASE+A,BASE+2)*CROSS(2)+
+     &              T(BASE+A,BASE+3)*CROSS(3)))
             ENDDO
           ENDDO
         ENDDO

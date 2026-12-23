@@ -44,6 +44,9 @@
       REAL*8 ROTA(3),ROTB(3),RVA(3),RVB(3),RVC(3)
       REAL*8 CA(3,3),CB(3,3),CC(3,3),VC(3),VSEQ(3)
       REAL*8 ROT3(3,3),U3(3,3),C3(3,3),E6(6),AXIS3(3)
+      REAL*8 FMAP18(18),KMAP18(18,18),FAP18(18),FAM18(18)
+      REAL*8 KTMP18(18,18),ROTSAV3(3,3),ROTPERT3(3,3),DUSAV3(3,3)
+      REAL*8 DELT3(3),ROTNEW3(3),VBASE3(3),VOUT3(3)
       INTEGER I,J,IU,IDOF,INODE,ICOMP,K,IBUB,LOC(2),NITER,IFAIL
       D=1.D-4
       SCOM(:,1)=(/0.D0,0.D0,1.D0/)
@@ -1009,6 +1012,65 @@ C     undeformed state used by the initial bubble checks.
           WRITE(*,*) 'patch bubble condensed tangent column/error',
      &         IDOF,ERR
           STOP 104
+        ENDIF
+      ENDDO
+C     Finite-angle rotation-increment mapping must reproduce centered
+C     differences of the mapped force under the same left-composed update
+C     used by addshell. This catches both per-node retraction Hessians and
+C     the noncommutative derivative of the increment Jacobian.
+      UZERO=0.D0
+      UZERO(3,3)=1.D-3
+      ROT3=0.D0
+      ROT3(:,1)=(/0.20D0,-0.13D0,0.07D0/)
+      ROT3(:,2)=(/-0.11D0,0.23D0,0.15D0/)
+      ROT3(:,3)=(/0.09D0,0.16D0,-0.21D0/)
+      VBUB=(/0.D0,0.D0,1.D0/)
+      CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,ROT3,VBUB,
+     &     0.1D0,210000.D0,0.3D0,1.D-12,50,EBUB,FMAP18,KMAP18,
+     &     VBASE3,NITER,IFAIL)
+      IF(IFAIL.NE.0) STOP 105
+      ROTSAV3=ROT3
+      DUSAV3=UZERO
+      CALL mitc3p_tl_incremental_map(ROT3,FMAP18,KMAP18)
+      DO IDOF=1,18
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        DO J=1,2
+          IF(J.EQ.1) THEN
+            D=1.D-6
+          ELSE
+            D=-1.D-6
+          ENDIF
+          UZERO=DUSAV3
+          ROTPERT3=ROTSAV3
+          IF(ICOMP.LE.3) THEN
+            UZERO(ICOMP,INODE)=UZERO(ICOMP,INODE)+D
+          ELSE
+            DELT3=0.D0
+            DELT3(ICOMP-3)=D
+            CALL mitc3p_rotation_retract(ROTSAV3(:,INODE),DELT3,
+     &           ROTNEW3)
+            ROTPERT3(:,INODE)=ROTNEW3
+          ENDIF
+          CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,ROTPERT3,
+     &         VBASE3,0.1D0,210000.D0,0.3D0,1.D-12,50,EBUB,
+     &         F18B,K18B,VOUT3,NITER,IFAIL)
+          IF(IFAIL.NE.0) STOP 106
+          FAP18=F18B
+          KTMP18=0.D0
+          CALL mitc3p_tl_incremental_map(ROTPERT3,FAP18,KTMP18)
+          IF(J.EQ.1) THEN
+            FAM18=FAP18
+          ELSE
+            FAM18=(FAM18-FAP18)/2.D-6
+          ENDIF
+        ENDDO
+        ERR=MAXVAL(ABS(FAM18-KMAP18(:,IDOF)))/
+     &       MAX(1.D-8,MAXVAL(ABS(KMAP18(:,IDOF))))
+        IF(ERR.GT.5.D-4) THEN
+          WRITE(*,*) 'finite-angle increment mapping column/error',
+     &         IDOF,ERR
+          STOP 107
         ENDIF
       ENDDO
       WRITE(*,*) 'PASS MITC3+ bubble interpolation and shear ties'
