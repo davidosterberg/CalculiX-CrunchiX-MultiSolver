@@ -973,25 +973,44 @@ C     undeformed state used by the initial bubble checks.
       IF(MAXVAL(ABS(K18B-TRANSPOSE(K18B))).GT.
      &     2.D-9*MAXVAL(ABS(K18B))) STOP 101
       VBSAVE=VBOUT
-      KBASE(1:18,15)=K18B(:,15)
-      UZERO(3,3)=UZERO(3,3)+1.D-6
-      CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VBSAVE,
-     &     0.1D0,210000.D0,0.3D0,1.D-9,30,EBUB,F18B,K18B,
-     &     VBOUT,NITER,IFAIL)
-      IF(IFAIL.NE.0) STOP 102
-      FIP(1:18)=F18B
-      UZERO(3,3)=UZERO(3,3)-2.D-6
-      CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VBSAVE,
-     &     0.1D0,210000.D0,0.3D0,1.D-9,30,EBUB,F18B,K18B,
-     &     VBOUT,NITER,IFAIL)
-      IF(IFAIL.NE.0) STOP 103
-      FIM(1:18)=F18B
-      ERR=MAXVAL(ABS((FIP(1:18)-FIM(1:18))/2.D-6-
-     &     KBASE(1:18,15)))/MAX(1.D0,MAXVAL(ABS(KBASE(1:18,15))))
-      IF(ERR.GT.2.D-3) THEN
-        WRITE(*,*) 'patch bubble condensed tangent relative error',ERR
-        STOP 104
-      ENDIF
+      KBASE(1:18,1:18)=K18B
+      DO IDOF=1,18
+        INODE=(IDOF-1)/6+1
+        ICOMP=MOD(IDOF-1,6)+1
+        IF(ICOMP.LE.3) THEN
+          UZERO(ICOMP,INODE)=UZERO(ICOMP,INODE)+1.D-6
+        ELSE
+          RZERO(ICOMP-3,INODE)=RZERO(ICOMP-3,INODE)+1.D-6
+        ENDIF
+        CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VBSAVE,
+     &       0.1D0,210000.D0,0.3D0,1.D-11,30,EBUB,F18B,K18B,
+     &       VBOUT,NITER,IFAIL)
+        IF(IFAIL.NE.0) STOP 102
+        FIP(1:18)=F18B
+        IF(ICOMP.LE.3) THEN
+          UZERO(ICOMP,INODE)=UZERO(ICOMP,INODE)-2.D-6
+        ELSE
+          RZERO(ICOMP-3,INODE)=RZERO(ICOMP-3,INODE)-2.D-6
+        ENDIF
+        CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VBSAVE,
+     &       0.1D0,210000.D0,0.3D0,1.D-11,30,EBUB,F18B,K18B,
+     &       VBOUT,NITER,IFAIL)
+        IF(IFAIL.NE.0) STOP 103
+        FIM(1:18)=F18B
+        IF(ICOMP.LE.3) THEN
+          UZERO(ICOMP,INODE)=UZERO(ICOMP,INODE)+1.D-6
+        ELSE
+          RZERO(ICOMP-3,INODE)=RZERO(ICOMP-3,INODE)+1.D-6
+        ENDIF
+        ERR=MAXVAL(ABS((FIP(1:18)-FIM(1:18))/2.D-6-
+     &       KBASE(1:18,IDOF)))/MAX(1.D0,
+     &       MAXVAL(ABS(KBASE(1:18,IDOF))))
+        IF(ERR.GT.2.D-3) THEN
+          WRITE(*,*) 'patch bubble condensed tangent column/error',
+     &         IDOF,ERR
+          STOP 104
+        ENDIF
+      ENDDO
       WRITE(*,*) 'PASS MITC3+ bubble interpolation and shear ties'
       WRITE(*,*) 'PASS MITC3+ stiffness, recovery, condensation, frame, offset'
       WRITE(*,*) 'PASS MITC3+ mass, initial-stress, and Coriolis operators'

@@ -3809,8 +3809,10 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     iit=0;
 
     if(icutb!=0){
-      if(ccx_element_state_reject(element_state)!=0){
-        printf(" *ERROR in nonlingeo: cannot reject element-state increment\n");
+      /* A cutback retries this increment; restore its trial baseline but
+         keep the state increment open until the retry is accepted. */
+      if(ccx_element_state_reset_trial(element_state)!=0){
+        printf(" *ERROR in nonlingeo: cannot reset element-state trial\n");
         exit(201);
       }
       isiz=mt**nk;cpypardou(vold,vini,&isiz,&num_cpus);

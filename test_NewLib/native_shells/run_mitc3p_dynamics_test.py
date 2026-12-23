@@ -12,6 +12,11 @@ from pathlib import Path
 
 
 ROW = re.compile(r"^\s*(\d+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)")
+DISPLACEMENT_ROW = re.compile(
+    r"^\s*(\d+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)"
+    r"\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s+([-+\d.Ee]+)\s*$",
+    re.MULTILINE,
+)
 FACTOR = re.compile(r"^\s*(\d+)\s+([-+\d.Ee]+)\s*$", re.MULTILINE)
 
 
@@ -136,11 +141,12 @@ def nlgeom_deck() -> str:
     nodes, elements = nodes_and_triangles(1, 1)
     return "\n".join((
         "*HEADING", "MITC3+ second-order geometric tangent smoke",
-        "*NODE", *nodes, "*ELEMENT,TYPE=S3,ELSET=SHELL", *elements,
+        "*NODE,NSET=ALLNODES", *nodes, "*ELEMENT,TYPE=S3,ELSET=SHELL", *elements,
         "*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT,FORM=MITC3+", "0.1",
         "*MATERIAL,NAME=MAT", "*ELASTIC", "210000.,0.3",
         "*BOUNDARY", "1,1,6,0.", "2,1,6,0.", "3,1,2,0.", "4,1,2,0.",
         "*STEP,NLGEOM=YES", "*STATIC", "1.,1.,1.e-6,1.",
+        "*NODE PRINT,NSET=ALLNODES", "U",
         "*CLOAD", "3,3,0.001", "*END STEP",
     )) + "\n"
 
@@ -183,7 +189,17 @@ def main() -> int:
         if len(modal) != 1 or modal[0][2] <= 0.0 or not math.isfinite(modal[0][2]):
             raise AssertionError(f"ordinary modal result is invalid: {modal}")
 
-        run(executable, work, "second_order_tangent", nlgeom_deck())
+        nlgeom_dat = run(executable, work, "second_order_tangent", nlgeom_deck())
+        displacements = {
+            int(match.group(1)): tuple(float(match.group(i)) for i in range(2, 8))
+            for match in DISPLACEMENT_ROW.finditer(nlgeom_dat)
+        }
+        if (3 not in displacements or
+                not all(math.isfinite(value) for value in displacements[3]) or
+                displacements[3][2] <= 0.0):
+            raise AssertionError(
+                f"MITC3+ NLGEOM patch displacement is invalid: {displacements}"
+            )
 
         base = rows_for_step(run(executable, work, "prestress_base", modal_deck()), 1)
         loaded = rows_for_step(

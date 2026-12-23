@@ -61,6 +61,10 @@ int main(void)
     assert(committed[0] == 11.0 && trial[0] == 11.0);
 
     assert(ccx_element_state_begin(state) == 0);
+    trial[0] = 44.0;
+    assert(ccx_element_state_reset_trial(state) == 0);
+    assert(ccx_element_state_increment_is_open(state));
+    assert(trial[0] == 11.0);
     trial[0] = 43.0;
     assert(ccx_element_state_accept(state) == 0);
     assert(!ccx_element_state_increment_is_open(state));

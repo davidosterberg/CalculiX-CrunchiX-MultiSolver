@@ -609,7 +609,9 @@ c     mortar end
 !     
 !     distributed forces
 !     
-              if(idist.ne.0) then
+!     state-aware element corrections also use ff, even without a
+!     distributed load; element_state_enabled is false outside increments.
+              if((idist.ne.0).or.(element_state_enabled.ne.0)) then
 !     
 !     updating the external force vector for dynamic
 !     calculations

@@ -29,7 +29,10 @@
      &     stiff(21),rho,accnod(18),const,axisproj,
      &     coords(3),ul(18),t0l,t1l,elconloc(ncmat_),eth(6),
      &     plconloc(802),
-     &     h,e,un,g
+     &     h,e,un,g,du(3,3),rot(3,3),vbub(3),vbout(3),
+     &     uoff(18),aoff(18,18),f18(18),ktl(18,18),
+     &     kbase(18,18),kdrill(18,18),energy
+      integer niter,ifail
       character*80 matname(*),amat
 
       if(element_state_length.gt.0) then
@@ -132,6 +135,7 @@
       ds(2,2)=ds(1,1)
       call mitc3p_kglobal(xg,dm,db,ds,g*h,kg)
       call mitc3p_offset_transform(xg,h,offset1,kg)
+      kbase=kg
       s=0.d0
       sm=0.d0
       ff=0.d0
@@ -146,6 +150,40 @@
         call mitc3p_kg(xg,sti(1,1,nelem),h,kg)
         call mitc3p_offset_transform(xg,h,offset1,kg)
         s(1:18,1:18)=s(1:18,1:18)-kg
+      endif
+C     During an active nonlinear increment, replace the linear shell
+C     tangent and return the force correction relative to the linear
+C     internal-force recovery used by resultsmech_mitc3p. Keep the
+C     Hughes-Brezzi drilling stabilization in both force and tangent.
+      if((element_state_length.eq.3).and.(nmethod.eq.1)) then
+        call mitc3p_kglobal(xg,dm,db,ds,0.d0,kg)
+        call mitc3p_offset_transform(xg,h,offset1,kg)
+        kdrill=kbase-kg
+        do i=1,3
+          vbub(i)=element_state_values(element_state_offset+i)
+        enddo
+        call mitc3p_offset_matrix(xg,h,offset1,aoff)
+        uoff=matmul(aoff,ul)
+        do i=1,3
+          do j=1,3
+            du(j,i)=uoff(6*(i-1)+j)
+            rot(j,i)=uoff(6*(i-1)+j+3)
+          enddo
+        enddo
+        call mitc3p_tl_bubble_equilibrium(xg,du,rot,vbub,h,e,un,
+     &       1.d-8,30,energy,f18,ktl,vbout,niter,ifail)
+        if(ifail.ne.0) then
+          write(*,*) '*ERROR in e_c3d_mitc3p: bubble equilibrium failed'
+          write(*,*) ' element, iterations ',nelem,niter
+          call exit(201)
+        endif
+        f18=matmul(transpose(aoff),f18)
+        ff(1:18)=matmul(kbase,ul)-f18-matmul(kdrill,ul)
+        s(1:18,1:18)=matmul(transpose(aoff),
+     &       matmul(ktl,aoff))+kdrill
+        do i=1,3
+          element_state_values(element_state_offset+i)=vbout(i)
+        enddo
       endif
       if((mass.eq.1).or.(coriolis.eq.1)) then
         if(rho.le.0.d0) then
