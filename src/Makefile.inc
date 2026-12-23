@@ -994,6 +994,8 @@ SCCXC = \
  accelerate_solver.c \
  add_rect.c \
  element_state.c \
+ element_state_registry.c \
+ mitc3p_element_state.c \
  arpack.c \
 arpackbu.c \
 arpackcs.c \

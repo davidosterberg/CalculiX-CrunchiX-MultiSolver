@@ -25,6 +25,7 @@
 #include <string.h>
 #include <locale.h>
 #include "CalculiX.h"
+#include "element_state_registry.h"
 #include "json_export.h"
 #ifdef MUMPS
 #include "mumps.h"
@@ -117,6 +118,7 @@ int main(int argc,char *argv[])
   double fei[4],*xmodal=NULL,timepar[5],alpha[2],ttime,qaold[2],physcon[14];
 
   double totalCalculixTime;
+  CcxElementState *element_state=NULL;
 
 #ifdef CALCULIX_MPI
   MPI_Init(&argc, &argv) ;
@@ -702,7 +704,13 @@ int main(int argc,char *argv[])
 		      dacon,vel,&nef,velo,veloo,ne2boun,itempuser,
 		      irobustdesign,irandomtype,randomval,&nfc,&nfc_,coeffc,
 		      ikdc,&ndc,&ndc_,edc,coini,&ndmat_,ndmcon,dmcon,dam,
-		      &irefineloop,&interfaceload));
+	      &irefineloop,&interfaceload));
+
+    if(ccx_element_state_create_for_model(&element_state,(size_t)ne,ielform,
+                                          co,kon,ipkon)!=0){
+      printf(" *ERROR in CalculiX: could not initialize element state\n");
+      exit(201);
+    }
     
     SFREE(idefforc);SFREE(idefload);SFREE(idefbody);
 
@@ -1368,7 +1376,7 @@ int main(int argc,char *argv[])
 		    filab,&idrct,jmax,jout,timepar,eme,xbounold,xforcold,
 		    xloadold,veold,accold,amname,amta,namta,&nam,iamforc,
 		    &iamload,iamt1,alpha,&iexpl,iamboun,plicon,nplicon,plkcon,
-		    nplkcon,&xstate,NULL,&npmat_,&istep,&ttime,matname,qaold,mi,
+		    nplkcon,&xstate,element_state,&npmat_,&istep,&ttime,matname,qaold,mi,
 		    &isolver,&ncmat_,&nstate_,cs,&mcs,&nkon,&ener,
 		    mpcinfo,output,shcon,nshcon,cocon,ncocon,physcon,&nflow,
 		    ctrl,set,&nset,istartset,iendset,ialset,&nprint,prlab,
@@ -2059,6 +2067,7 @@ int main(int argc,char *argv[])
     json_finalize(0, totalCalculixTime);
   }
 
+  ccx_element_state_destroy(element_state);
   return 0;
       
 }

@@ -1,4 +1,5 @@
 #include "element_state.h"
+#include "element_state_registry.h"
 
 #include <assert.h>
 #include <string.h>
@@ -51,6 +52,7 @@ int main(void)
     assert(trial[0] == 11.0 && trial[1] == 21.0);
 
     assert(ccx_element_state_begin(state) == 0);
+    assert(ccx_element_state_increment_is_open(state));
     trial[0] = 99.0;
     assert(ccx_element_state_reset_trial(state) == 0);
     assert(trial[0] == 11.0);
@@ -61,7 +63,33 @@ int main(void)
     assert(ccx_element_state_begin(state) == 0);
     trial[0] = 43.0;
     assert(ccx_element_state_accept(state) == 0);
+    assert(!ccx_element_state_increment_is_open(state));
     assert(committed[0] == 43.0);
     ccx_element_state_destroy(state);
+
+    {
+        const ITG formulation[] = {2, 0, 2};
+        const ITG connectivity[] = {1, 2, 3, 1, 3, 4, 1, 4, 3};
+        const ITG element_offsets[] = {0, 3, 6};
+        const double coordinates[] = {
+            0.0, 0.0, 0.0,  1.0, 0.0, 0.0,
+            1.0, 1.0, 0.0,  0.0, 1.0, 0.0
+        };
+        double *director;
+
+        state = NULL;
+        assert(ccx_element_state_create_for_model(
+                   &state, 3, formulation, coordinates, connectivity,
+                   element_offsets) == 0);
+        assert(state != NULL && ccx_element_state_has_records(state));
+        assert(ccx_element_state_record_length(state, 0) == 3);
+        assert(ccx_element_state_schema(state, 0) == 1);
+        assert(ccx_element_state_record_length(state, 1) == 0);
+        director = (double *)ccx_element_state_committed(state, 0);
+        assert(director[0] == 0.0 && director[1] == 0.0 && director[2] == 1.0);
+        director = (double *)ccx_element_state_committed(state, 2);
+        assert(director[0] == 0.0 && director[1] == 0.0 && director[2] == -1.0);
+        ccx_element_state_destroy(state);
+    }
     return 0;
 }

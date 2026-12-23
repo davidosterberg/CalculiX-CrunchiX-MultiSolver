@@ -116,6 +116,9 @@ void ccx_element_state_destroy(CcxElementState *state)
 int ccx_element_state_has_records(const CcxElementState *state)
 { return state != NULL && state->payload_size != 0; }
 
+int ccx_element_state_increment_is_open(const CcxElementState *state)
+{ return state != NULL && state->increment_open; }
+
 size_t ccx_element_state_record_length(const CcxElementState *state, size_t e)
 { return state != NULL && state->size != NULL && e < state->element_count ?
     state->size[e] : 0; }

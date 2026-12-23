@@ -260,12 +260,18 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
   /* create threads and wait */
     
   NNEW(thread_args,MafillsmThreadArg,num_cpus);
+  if(ccx_element_state_increment_is_open(element_state) &&
+     ccx_element_state_reset_trial(element_state)!=0){
+    printf(" *ERROR in mafillsmmain: could not reset element-state trial\n");
+    exit(201);
+  }
   ccx_element_state_trial_view(element_state,&thread_args[0].state_view);
   for(i=0; i<num_cpus; i++)  {
     thread_args[i].index=i;
     if(i>0) thread_args[i].state_view=thread_args[0].state_view;
     thread_args[i].state_enabled=
-      thread_args[i].state_view.trial_values != NULL;
+      thread_args[i].state_view.trial_values != NULL &&
+      ccx_element_state_increment_is_open(element_state);
     pthread_create(&tid[i], NULL, mafillsmmt, (void *)&thread_args[i]);
   }
   for(i=0; i<num_cpus; i++)

@@ -41,6 +41,7 @@ CcxElementState *ccx_element_state_create(
 void ccx_element_state_destroy(CcxElementState *state);
 
 int ccx_element_state_has_records(const CcxElementState *state);
+int ccx_element_state_increment_is_open(const CcxElementState *state);
 size_t ccx_element_state_record_length(const CcxElementState *state,
                                        size_t element);
 uint64_t ccx_element_state_schema(const CcxElementState *state,

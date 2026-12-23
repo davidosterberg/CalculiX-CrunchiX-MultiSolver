@@ -25,6 +25,7 @@
 #include <string.h>
 #include <locale.h>
 #include "CalculiX.h"
+#include "element_state_registry.h"
 #include "json_export.h"
 #ifdef MUMPS
 #include "mumps.h"
@@ -831,6 +832,13 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 			irobustdesign,irandomtype,randomval,&nfc,&nfc_,coeffc,
 			ikdc,&ndc,&ndc_,edc,coini,&ndmat_,ndmcon,dmcon,dam,
 			&irefineloop,&interfaceload));
+
+      if(element_statep!=NULL &&
+         ccx_element_state_create_for_model(element_statep,(size_t)*ne,
+                                            ielform,co,kon,ipkon)!=0){
+        printf(" *ERROR in CalculiXstep: could not initialize element state\n");
+        exit(201);
+      }
 
 
       // start change DLR
@@ -2046,6 +2054,11 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     *nelemloadp=nelemload;*xloadp=xload;*sideloadp=sideload,*voldp=vold;
     *ikbounp=ikboun;*ilbounp=ilboun;*xbounp=xboun;*cop=co;*ipkonp=ipkon;
     *konp=kon;*lakonp=lakon;*veoldp=veold;*accoldp=accold;*filabp=filab;
+    if(istep >= *inputsteps && element_statep!=NULL){
+      ccx_element_state_destroy(*element_statep);
+      *element_statep=NULL;
+      element_state=NULL;
+    }
 #ifdef MUMPS
     /* CalculiXstep documents one final call after inputsteps; that call
        consumes the final step and is the API lifecycle cleanup boundary. */
