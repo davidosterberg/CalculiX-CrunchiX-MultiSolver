@@ -631,7 +631,7 @@ C     perturbing its two local incremental rotation coordinates.
      &     FBUB(1:18))))) STOP 93
       IF(MAXVAL(ABS(K18B-TRANSPOSE(K18B))).GT.
      &     2.D-10*MAXVAL(ABS(K18B))) STOP 94
-      CALL mitc3p_bubble_frame((/0.D0,0.D0,1.D0/),VB1,VB2)
+       CALL mitc3p_bubble_frame((/0.D0,0.D0,1.D0/),VB1,VB2)
       CALL mitc3p_rotate_director((/0.D0,0.D0,1.D0/),VB1,VB2,
      &     1.D-4,0.D0,VBP)
       CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBP,
@@ -956,6 +956,42 @@ C     Recovery reproduces a uniform plane-stress extension at both faces.
       V18(18)=1.D0
       CALL mitc3p_recover(XG,DM,V18,0.1D0,0.D0,ST6,EP6)
       IF(MAXVAL(ABS(ST6)).GT.1.D-10) STOP 29
+C     Match the first triangle of the two-element NLGEOM patch: unit
+C     right-triangle geometry and its small out-of-plane corner motion.
+C     Exercise local bubble convergence and Schur symmetry away from the
+C     undeformed state used by the initial bubble checks.
+      XFLAT(1,:)=(/0.D0,0.D0,0.D0/)
+      XFLAT(2,:)=(/1.D0,0.D0,0.D0/)
+      XFLAT(3,:)=(/0.D0,1.D0,0.D0/)
+      UZERO=0.D0
+      UZERO(3,3)=1.D-3
+      RZERO=0.D0
+      CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VNBASE,
+     &     0.1D0,210000.D0,0.3D0,1.D-8,30,EBUB,F18B,K18B,
+     &     VBOUT,NITER,IFAIL)
+      IF(IFAIL.NE.0.OR.NITER.LE.0) STOP 100
+      IF(MAXVAL(ABS(K18B-TRANSPOSE(K18B))).GT.
+     &     2.D-9*MAXVAL(ABS(K18B))) STOP 101
+      VBSAVE=VBOUT
+      KBASE(1:18,15)=K18B(:,15)
+      UZERO(3,3)=UZERO(3,3)+1.D-6
+      CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VBSAVE,
+     &     0.1D0,210000.D0,0.3D0,1.D-9,30,EBUB,F18B,K18B,
+     &     VBOUT,NITER,IFAIL)
+      IF(IFAIL.NE.0) STOP 102
+      FIP(1:18)=F18B
+      UZERO(3,3)=UZERO(3,3)-2.D-6
+      CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VBSAVE,
+     &     0.1D0,210000.D0,0.3D0,1.D-9,30,EBUB,F18B,K18B,
+     &     VBOUT,NITER,IFAIL)
+      IF(IFAIL.NE.0) STOP 103
+      FIM(1:18)=F18B
+      ERR=MAXVAL(ABS((FIP(1:18)-FIM(1:18))/2.D-6-
+     &     KBASE(1:18,15)))/MAX(1.D0,MAXVAL(ABS(KBASE(1:18,15))))
+      IF(ERR.GT.2.D-3) THEN
+        WRITE(*,*) 'patch bubble condensed tangent relative error',ERR
+        STOP 104
+      ENDIF
       WRITE(*,*) 'PASS MITC3+ bubble interpolation and shear ties'
       WRITE(*,*) 'PASS MITC3+ stiffness, recovery, condensation, frame, offset'
       WRITE(*,*) 'PASS MITC3+ mass, initial-stress, and Coriolis operators'
