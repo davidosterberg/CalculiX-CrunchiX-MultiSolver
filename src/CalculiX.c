@@ -674,6 +674,7 @@ int main(int argc,char *argv[])
     nmpcold=nmpc;
 
     /* reading the input file */
+    int element_state_restart_read = irstrt[0] < 0;
 
     FORTRAN(calinput,(co,&nk,kon,ipkon,lakon,&nkon,&ne,nodeboun,ndirboun,xboun,
 		      &nboun,ipompc,nodempc,coefmpc,&nmpc,&nmpc_,nodeforc,
@@ -706,10 +707,16 @@ int main(int argc,char *argv[])
 		      ikdc,&ndc,&ndc_,edc,coini,&ndmat_,ndmcon,dmcon,dam,
 	      &irefineloop,&interfaceload));
 
-    if(ccx_element_state_create_for_model(&element_state,(size_t)ne,ielform,
-                                          co,kon,ipkon)!=0){
-      printf(" *ERROR in CalculiX: could not initialize element state\n");
-      exit(201);
+    {
+      int state_error = element_state_restart_read ?
+          ccx_element_state_restore_for_model(&element_state,(size_t)ne,
+              ielform,co,kon,ipkon,jobnamec) :
+          ccx_element_state_create_for_model(&element_state,(size_t)ne,
+              ielform,co,kon,ipkon);
+      if(state_error!=0){
+        printf(" *ERROR in CalculiX: could not initialize element state\n");
+        exit(201);
+      }
     }
     
     SFREE(idefforc);SFREE(idefload);SFREE(idefbody);
@@ -1989,7 +1996,12 @@ int main(int argc,char *argv[])
 			      pslavsurf,clearini,irstrt,vel,&nef,velo,veloo,
 			      ne2boun,&memmpc_,heading,&nheading_,&network,
 			      &nfc,&ndc,coeffc,ikdc,edc,xmodal,&ndmat_,ndmcon,
-			      dmcon,dam));
+		      dmcon,dam));
+	if(ccx_element_state_has_records(element_state) &&
+	   ccx_element_state_write_restart(element_state,jobnamec)!=0){
+	  printf(" *ERROR in CalculiX: could not write element-state restart\n");
+	  exit(201);
+	}
       }
     } 
 	  

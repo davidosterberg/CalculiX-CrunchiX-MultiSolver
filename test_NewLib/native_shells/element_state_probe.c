@@ -2,6 +2,7 @@
 #include "element_state_registry.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 static int init_record(size_t element, void *record, size_t size, void *context)
@@ -69,6 +70,26 @@ int main(void)
     assert(ccx_element_state_accept(state) == 0);
     assert(!ccx_element_state_increment_is_open(state));
     assert(committed[0] == 43.0);
+    {
+        char jobname[96], sidecar[112];
+        CcxElementState *restored;
+        snprintf(jobname, sizeof(jobname), "element_state_probe_%lu",
+                 (unsigned long)(uintptr_t)state);
+        snprintf(sidecar, sizeof(sidecar), "%s.elstate", jobname);
+        assert(ccx_element_state_write_restart(state, jobname) == 0);
+        restored = ccx_element_state_create(3, mixed, types, 2, 1);
+        assert(restored != NULL);
+        assert(((double *)ccx_element_state_committed(restored, 0))[0] ==
+               10.0);
+        assert(ccx_element_state_read_restart(restored, jobname) == 0);
+        assert(((double *)ccx_element_state_committed(restored, 1))[0] ==
+               43.0);
+        assert(((double *)ccx_element_state_trial(restored, 1))[0] == 43.0);
+        assert(ccx_element_state_read_restart(restored,
+                   "element_state_probe_missing_restart") != 0);
+        ccx_element_state_destroy(restored);
+        assert(remove(sidecar) == 0);
+    }
     ccx_element_state_destroy(state);
 
     {
@@ -79,6 +100,9 @@ int main(void)
             0.0, 0.0, 0.0,  1.0, 0.0, 0.0,
             1.0, 1.0, 0.0,  0.0, 1.0, 0.0
         };
+        uint64_t lengths[3], schemas[3];
+        ITG restart_formulation[] = {0, 0, 0};
+        char jobname[96], sidecar[112];
         double *director;
 
         state = NULL;
@@ -93,7 +117,28 @@ int main(void)
         assert(director[0] == 0.0 && director[1] == 0.0 && director[2] == 1.0);
         director = (double *)ccx_element_state_committed(state, 2);
         assert(director[0] == 0.0 && director[1] == 0.0 && director[2] == -1.0);
+        director[0] = 0.125;
+        director[1] = -0.25;
+        director[2] = 0.960143218483576;
+        snprintf(jobname, sizeof(jobname), "element_state_model_%lu",
+                 (unsigned long)(uintptr_t)state);
+        snprintf(sidecar, sizeof(sidecar), "%s.elstate", jobname);
+        assert(ccx_element_state_write_restart(state, jobname) == 0);
+        assert(ccx_element_state_restart_layout(jobname, 3, lengths,
+                                                schemas) == 0);
+        assert(lengths[0] == 3 && schemas[0] == 1 &&
+               lengths[1] == 0 && lengths[2] == 3 && schemas[2] == 1);
         ccx_element_state_destroy(state);
+        state = NULL;
+        assert(ccx_element_state_restore_for_model(
+                   &state, 3, restart_formulation, coordinates, connectivity,
+                   element_offsets, jobname) == 0);
+        assert(restart_formulation[0] == 2 && restart_formulation[2] == 2);
+        director = (double *)ccx_element_state_committed(state, 2);
+        assert(director[0] == 0.125 && director[1] == -0.25 &&
+               director[2] == 0.960143218483576);
+        ccx_element_state_destroy(state);
+        assert(remove(sidecar) == 0);
     }
     return 0;
 }

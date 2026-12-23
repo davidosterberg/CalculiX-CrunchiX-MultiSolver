@@ -2,6 +2,12 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+#include <errno.h>
+#include <limits.h>
+
+#define CCX_ELEMENT_STATE_RESTART_VERSION UINT32_C(1)
+#define CCX_ELEMENT_STATE_RESTART_NAME_MAX 256
 
 struct CcxElementState {
     size_t element_count;
@@ -14,6 +20,139 @@ struct CcxElementState {
     size_t payload_size;
     int increment_open;
 };
+
+static int restart_path(char *path, size_t capacity, const char *jobname)
+{
+    size_t length = 0;
+    if (path == NULL || capacity == 0 || jobname == NULL) return -1;
+    while (length < 132 && jobname[length] != '\0') ++length;
+    if (length + sizeof(".elstate") > capacity) return -1;
+    memcpy(path, jobname, length);
+    memcpy(path + length, ".elstate", sizeof(".elstate"));
+    return 0;
+}
+
+static const char element_state_restart_magic[8] = {'C','C','X','E','L','S','T','1'};
+
+int ccx_element_state_restart_layout(const char *jobname,
+                                     size_t element_count,
+                                     uint64_t *length, uint64_t *schema)
+{
+    char path[CCX_ELEMENT_STATE_RESTART_NAME_MAX];
+    char magic[sizeof(element_state_restart_magic)];
+    FILE *file;
+    uint32_t version;
+    uint64_t count, payload, sum = 0;
+    size_t i;
+    int result = -1;
+    if (restart_path(path, sizeof(path), jobname) != 0 ||
+        (element_count != 0 && (length == NULL || schema == NULL))) return -1;
+    file = fopen(path, "rb");
+    if (file == NULL) return errno == ENOENT ? 1 : -1;
+    if (fread(magic, 1, sizeof(magic), file) != sizeof(magic) ||
+        memcmp(magic, element_state_restart_magic, sizeof(magic)) != 0 ||
+        fread(&version, sizeof(version), 1, file) != 1 ||
+        fread(&count, sizeof(count), 1, file) != 1 ||
+        fread(&payload, sizeof(payload), 1, file) != 1 ||
+        version != CCX_ELEMENT_STATE_RESTART_VERSION ||
+        count != (uint64_t)element_count) goto done;
+    for (i = 0; i < element_count; ++i) {
+        uint64_t bytes;
+        if (fread(&length[i], sizeof(length[i]), 1, file) != 1 ||
+            fread(&schema[i], sizeof(schema[i]), 1, file) != 1 ||
+            length[i] > (uint64_t)(SIZE_MAX / sizeof(double)) ||
+            sum > UINT64_MAX - length[i]) goto done;
+        bytes = length[i] * sizeof(double);
+        if (bytes > LONG_MAX || fseek(file, (long)bytes, SEEK_CUR) != 0)
+            goto done;
+        sum += length[i];
+    }
+    if (sum != payload || fgetc(file) != EOF || ferror(file)) goto done;
+    result = 0;
+done:
+    fclose(file);
+    return result;
+}
+
+int ccx_element_state_write_restart(const CcxElementState *state,
+                                    const char *jobname)
+{
+    char path[CCX_ELEMENT_STATE_RESTART_NAME_MAX];
+    FILE *file;
+    uint32_t version = CCX_ELEMENT_STATE_RESTART_VERSION;
+    uint64_t count, payload;
+    size_t i;
+    int result = -1;
+    if (state == NULL || state->payload_size == 0) return 0;
+    if (restart_path(path, sizeof(path), jobname) != 0) return -1;
+    file = fopen(path, "wb");
+    if (file == NULL) return -1;
+    count = (uint64_t)state->element_count;
+    payload = (uint64_t)state->payload_size;
+    if (fwrite(element_state_restart_magic, 1, sizeof(element_state_restart_magic), file) !=
+            sizeof(element_state_restart_magic) ||
+        fwrite(&version, sizeof(version), 1, file) != 1 ||
+        fwrite(&count, sizeof(count), 1, file) != 1 ||
+        fwrite(&payload, sizeof(payload), 1, file) != 1) goto done;
+    for (i = 0; i < state->element_count; ++i) {
+        uint64_t length = state->size[i];
+        uint64_t schema = state->schema[i];
+        if (fwrite(&length, sizeof(length), 1, file) != 1 ||
+            fwrite(&schema, sizeof(schema), 1, file) != 1 ||
+            (length != 0 && fwrite(state->committed + state->offset[i],
+                sizeof(double), (size_t)length, file) != (size_t)length))
+            goto done;
+    }
+    if (fflush(file) == 0 && ferror(file) == 0) result = 0;
+done:
+    if (fclose(file) != 0) result = -1;
+    return result;
+}
+
+int ccx_element_state_read_restart(CcxElementState *state,
+                                   const char *jobname)
+{
+    char path[CCX_ELEMENT_STATE_RESTART_NAME_MAX];
+    char magic[sizeof(element_state_restart_magic)];
+    FILE *file;
+    uint32_t version;
+    uint64_t count, payload;
+    double *values = NULL;
+    size_t i;
+    int result = -1;
+    if (state == NULL || state->payload_size == 0) return 0;
+    if (restart_path(path, sizeof(path), jobname) != 0) return -1;
+    file = fopen(path, "rb");
+    if (file == NULL) return -1;
+    if (fread(magic, 1, sizeof(magic), file) != sizeof(magic) ||
+        memcmp(magic, element_state_restart_magic, sizeof(magic)) != 0 ||
+        fread(&version, sizeof(version), 1, file) != 1 ||
+        fread(&count, sizeof(count), 1, file) != 1 ||
+        fread(&payload, sizeof(payload), 1, file) != 1 ||
+        version != CCX_ELEMENT_STATE_RESTART_VERSION ||
+        count != (uint64_t)state->element_count ||
+        payload != (uint64_t)state->payload_size) goto done;
+    values = (double *)malloc(state->payload_size * sizeof(double));
+    if (values == NULL) goto done;
+    for (i = 0; i < state->element_count; ++i) {
+        uint64_t length, schema;
+        if (fread(&length, sizeof(length), 1, file) != 1 ||
+            fread(&schema, sizeof(schema), 1, file) != 1 ||
+            length != state->size[i] || schema != state->schema[i] ||
+            (length != 0 && fread(values + state->offset[i], sizeof(double),
+                (size_t)length, file) != (size_t)length)) goto done;
+    }
+    if (fgetc(file) != EOF || ferror(file)) goto done;
+    memcpy(state->committed, values, state->payload_size * sizeof(double));
+    memcpy(state->baseline, values, state->payload_size * sizeof(double));
+    memcpy(state->trial, values, state->payload_size * sizeof(double));
+    state->increment_open = 0;
+    result = 0;
+done:
+    free(values);
+    fclose(file);
+    return result;
+}
 
 static const CcxElementStateType *find_type(
     const char *name, const CcxElementStateType *types, size_t count)

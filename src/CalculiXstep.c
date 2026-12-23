@@ -197,9 +197,10 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     *nplicon=NULL,*nplkcon=NULL,*inotr=NULL,*iponor=NULL,*knor=NULL,
     *ikforc=NULL,*ilforc=NULL,*iponoel=NULL,*inoel=NULL,*nshcon=NULL,
     *ncocon=NULL,*ibody=NULL,*ielprop=NULL,*islavsurf=NULL,
-    *ipoinpc=NULL,mt,nxstate,nload0,iload,*iuel=NULL,*ne2boun=NULL,
-    *irandomtype=NULL,irobustdesign[3],*iparentel=NULL,ifreebody,
-    *ipobody=NULL,inewton=0,*iprfn=NULL,*konrfn=NULL;
+     *ipoinpc=NULL,mt,nxstate,nload0,iload,*iuel=NULL,*ne2boun=NULL,
+     *irandomtype=NULL,irobustdesign[3],*iparentel=NULL,ifreebody,
+     *ipobody=NULL,inewton=0,*iprfn=NULL,*konrfn=NULL,
+     element_state_restart_read=0;
      
   static ITG nmpc,nforc,nprint,nset,nalset,nentries=18,
     neq[3],i,mpcfree,mei[4],j,nzl,nam,nbounold,
@@ -387,6 +388,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     nzs[1]=nzs_;
 
     if((istep==0)||(irstrt[0]<0)) {
+      element_state_restart_read = irstrt[0] < 0;
       *ne=ne_;
       nset=nset_;
       nalset=nalset_;
@@ -833,11 +835,20 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 			ikdc,&ndc,&ndc_,edc,coini,&ndmat_,ndmcon,dmcon,dam,
 			&irefineloop,&interfaceload));
 
-      if(element_statep!=NULL &&
-         ccx_element_state_create_for_model(element_statep,(size_t)*ne,
-                                            ielform,co,kon,ipkon)!=0){
-        printf(" *ERROR in CalculiXstep: could not initialize element state\n");
-        exit(201);
+      {
+        int element_state_was_created =
+            element_statep != NULL && *element_statep == NULL;
+        if(element_state_was_created){
+          int state_error = element_state_restart_read ?
+              ccx_element_state_restore_for_model(element_statep,(size_t)*ne,
+                  ielform,co,kon,ipkon,jobnamec) :
+              ccx_element_state_create_for_model(element_statep,(size_t)*ne,
+                  ielform,co,kon,ipkon);
+          if(state_error!=0){
+            printf(" *ERROR in CalculiXstep: could not initialize element state\n");
+            exit(201);
+          }
+        }
       }
 
 
@@ -2036,7 +2047,13 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 			      pslavsurf,clearini,irstrt,vel,&nef,velo,veloo,
 			      ne2boun,&memmpc_,heading,&nheading_,&network,
 			      &nfc,&ndc,coeffc,ikdc,edc,xmodal,&ndmat_,ndmcon,
-			      dmcon,dam));
+		      dmcon,dam));
+	if(element_statep!=NULL &&
+	   ccx_element_state_has_records(*element_statep) &&
+	   ccx_element_state_write_restart(*element_statep,jobnamec)!=0){
+	  printf(" *ERROR in CalculiXstep: could not write element-state restart\n");
+	  exit(201);
+	}
       }
     } 
 

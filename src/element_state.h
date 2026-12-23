@@ -60,4 +60,18 @@ int ccx_element_state_reset_trial(CcxElementState *state);
 int ccx_element_state_accept(CcxElementState *state);
 int ccx_element_state_reject(CcxElementState *state);
 
+/* Persist only committed records in a versioned sidecar next to the native
+ * CalculiX restart files. jobname is the unextended solver job name.
+ */
+int ccx_element_state_write_restart(const CcxElementState *state,
+                                    const char *jobname);
+int ccx_element_state_read_restart(CcxElementState *state,
+                                   const char *jobname);
+/* Return 0 for a valid sidecar, 1 when no sidecar exists, and -1 when it is
+ * present but invalid. Arrays have element_count entries.
+ */
+int ccx_element_state_restart_layout(const char *jobname,
+                                     size_t element_count,
+                                     uint64_t *length, uint64_t *schema);
+
 #endif
