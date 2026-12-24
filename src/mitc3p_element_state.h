@@ -5,7 +5,7 @@
 #include "element_state.h"
 
 /* Create the formulation-owned state service if the model contains native
- * MITC3+ elements. Existing services are left unchanged.
+ * MITC3+ or MITC4+ elements. Existing services are left unchanged.
  */
 int ccx_mitc3p_element_state_create(CcxElementState **state,
                                     size_t element_count,

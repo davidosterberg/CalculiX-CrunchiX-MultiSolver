@@ -43,14 +43,26 @@ static int initialize_bubble_director(size_t element, void *record,
     return 0;
 }
 
+static int initialize_mitc4p_marker(size_t element, void *record,
+                                    size_t record_length, void *context)
+{
+    double *marker = (double *)record;
+    (void)element;
+    (void)context;
+    if (marker == NULL || record_length != 1) return -1;
+    marker[0] = 1.0;
+    return 0;
+}
+
 int ccx_mitc3p_element_state_create(CcxElementState **state,
                                     size_t element_count,
                                     const ITG *ielform,
                                     const double *coordinates,
                                     const ITG *kon, const ITG *ipkon)
 {
-    static const CcxElementStateType types[] = {
-        {"MITC3P", 1, 3, initialize_bubble_director, NULL}
+    CcxElementStateType types[] = {
+        {"MITC3P", 1, 3, initialize_bubble_director, NULL},
+        {"MITC4P", 1, 1, initialize_mitc4p_marker, NULL}
     };
     const char **type_by_element;
     Mitc3pInitContext context;
@@ -67,8 +79,8 @@ int ccx_mitc3p_element_state_create(CcxElementState **state,
                                              sizeof(*type_by_element));
     if (type_by_element == NULL) return -1;
     for (i = 0; i < element_count; ++i) {
-        if (ielform[i] == 2) {
-            type_by_element[i] = "MITC3P";
+        if (ielform[i] == 2 || ielform[i] == 1) {
+            type_by_element[i] = ielform[i] == 2 ? "MITC3P" : "MITC4P";
             found = 1;
         }
     }
@@ -81,12 +93,9 @@ int ccx_mitc3p_element_state_create(CcxElementState **state,
     context.kon = kon;
     context.ipkon = ipkon;
     /* The descriptor context is consumed synchronously by create(). */
-    {
-        CcxElementStateType mitc_type = types[0];
-        mitc_type.context = &context;
-        *state = ccx_element_state_create(element_count, type_by_element,
-                                          &mitc_type, 1, 1);
-    }
+    types[0].context = &context;
+    *state = ccx_element_state_create(element_count, type_by_element,
+                                      types, 2, 1);
     free(type_by_element);
     return *state == NULL ? -1 : 0;
 }

@@ -9,6 +9,13 @@
       real*8 xperm(4,3),kp(24,24),perm(24,24)
       real*8 cx,sx,cy,sy,roterr,omega(3),disp(3),gscale
       real*8 k5(20,20),u(24),r(24),u5(20),r5(20),error,scale
+      real*8 du4(3,4),rot4(3,4),estr(6),bmat(6,24),ang
+      real*8 v0(3),vn(3),dvn(3,3),hvn(3,3,3),rvec(3),vp(3)
+      real*8 vm(3),dvp(3,3),dvm(3,3),fdiff
+      real*8 hstr(6,24,24),bp(6,24),bm(6,24),du_save(3,4)
+      real*8 rot_save(3,4),epsh
+      real*8 fint24(24),kt24(24,24),energy24,symerr
+      real*8 fdrill(24),edrill
       integer i,j,k,p,icase
       dm=0.d0
       dm(1,1)=230769.230769d0
@@ -271,5 +278,118 @@
           if(roterr.gt.1.d-9*max(1.d0,maxval(abs(ke)))) stop 20
         endif
       enddo
+      ! Total-current-state shell strain must vanish under a finite rigid
+      ! rotation; the small-strain limit must recover the membrane extension.
+      x(1,:)=(/0.d0,0.d0,0.d0/)
+      x(2,:)=(/2.d0,0.d0,0.d0/)
+      x(3,:)=(/2.d0,1.d0,0.d0/)
+      x(4,:)=(/0.d0,1.d0,0.d0/)
+      ang=0.43d0
+      du4=0.d0
+      rot4=0.d0
+      do i=1,4
+        du4(1,i)=cos(ang)*x(i,1)-sin(ang)*x(i,2)-x(i,1)
+        du4(2,i)=sin(ang)*x(i,1)+cos(ang)*x(i,2)-x(i,2)
+        rot4(3,i)=ang
+      enddo
+      call mitc4p_tl_assumed_current(x,du4,rot4,0.1d0,
+     &     0.d0,0.d0,0.d0,estr,bmat)
+      if(maxval(abs(estr)).gt.1.d-10) stop 21
+      du4=0.d0
+      rot4=0.d0
+      do i=1,4
+        du4(1,i)=1.d-6*x(i,1)
+      enddo
+      call mitc4p_tl_assumed_current(x,du4,rot4,0.1d0,
+     &     0.d0,0.d0,0.d0,estr,bmat)
+      if(abs(estr(1)-1.d-6).gt.1.d-11) stop 22
+      if(maxval(abs(estr(2:6))).gt.1.d-11) stop 23
+      v0=(/0.d0,0.d0,1.d0/)
+      rvec=(/0.21d0,-0.17d0,0.31d0/)
+      call mitc4p_director_state(v0,rvec,vn,dvn)
+      call mitc4p_director_hessian(v0,rvec,hvn)
+      fdiff=0.d0
+      do j=1,3
+        rvec(j)=rvec(j)+1.d-6
+        call mitc4p_director_state(v0,rvec,vp,dvp)
+        rvec(j)=rvec(j)-2.d-6
+        call mitc4p_director_state(v0,rvec,vm,dvm)
+        rvec(j)=rvec(j)+1.d-6
+        do i=1,3
+          fdiff=max(fdiff,maxval(abs((dvp(:,i)-dvm(:,i))/2.d-6-
+     &         hvn(:,i,j))))
+        enddo
+      enddo
+      if(fdiff.gt.2.d-8) stop 24
+      du_save=0.d0
+      rot_save=0.d0
+      do i=1,4
+        du_save(1,i)=2.d-4*x(i,1)
+        du_save(3,i)=1.d-4*x(i,2)
+        rot_save(1,i)=2.d-3*x(i,2)
+        rot_save(2,i)=-1.d-3*x(i,1)
+      enddo
+      call mitc4p_tl_assumed_hessian(x,du_save,rot_save,0.1d0,
+     &     0.23d0,-0.31d0,0.4d0,hstr)
+      fdiff=0.d0
+      epsh=1.d-6
+      do j=1,24
+        i=(j-1)/6+1
+        k=mod(j-1,6)+1
+        if(k.le.3) then
+          du_save(k,i)=du_save(k,i)+epsh
+          call mitc4p_tl_assumed_current(x,du_save,rot_save,0.1d0,
+     &         0.23d0,-0.31d0,0.4d0,estr,bp)
+          du_save(k,i)=du_save(k,i)-2.d0*epsh
+          call mitc4p_tl_assumed_current(x,du_save,rot_save,0.1d0,
+     &         0.23d0,-0.31d0,0.4d0,estr,bm)
+          du_save(k,i)=du_save(k,i)+epsh
+        else
+          rot_save(k-3,i)=rot_save(k-3,i)+epsh
+          call mitc4p_tl_assumed_current(x,du_save,rot_save,0.1d0,
+     &         0.23d0,-0.31d0,0.4d0,estr,bp)
+          rot_save(k-3,i)=rot_save(k-3,i)-2.d0*epsh
+          call mitc4p_tl_assumed_current(x,du_save,rot_save,0.1d0,
+     &         0.23d0,-0.31d0,0.4d0,estr,bm)
+          rot_save(k-3,i)=rot_save(k-3,i)+epsh
+        endif
+        fdiff=max(fdiff,maxval(abs((bp-bm)/(2.d0*epsh)-
+     &       hstr(:,:,j))))
+      enddo
+      if(fdiff.gt.2.d-7) then
+        print *, 'MITC4 assumed strain Hessian error ',fdiff
+        stop 25
+      endif
+      call mitc4p_tl_integral(x,du_save,rot_save,0.1d0,
+     &     210000.d0,0.3d0,energy24,fint24,kt24)
+      symerr=maxval(abs(kt24-transpose(kt24)))
+      if(symerr.gt.1.d-8*max(1.d0,maxval(abs(kt24)))) stop 26
+      if(energy24.le.0.d0.or.maxval(abs(fint24)).le.0.d0) stop 27
+      call mitc4p_tl_incremental_map(rot_save,fint24,kt24)
+      symerr=maxval(abs(kt24-transpose(kt24)))
+      if(symerr.gt.1.d-5*max(1.d0,maxval(abs(kt24)))) then
+        print *, 'MITC4 incremental tangent asymmetry ',symerr
+        stop 30
+      endif
+      du_save=0.d0
+      rot_save=0.d0
+      do i=1,4
+        du_save(1,i)=cos(ang)*x(i,1)-sin(ang)*x(i,2)-x(i,1)
+        du_save(2,i)=sin(ang)*x(i,1)+cos(ang)*x(i,2)-x(i,2)
+        rot_save(3,i)=ang
+      enddo
+      call mitc4p_tl_integral(x,du_save,rot_save,0.1d0,
+     &     210000.d0,0.3d0,energy24,fint24,kt24)
+      if(energy24.gt.1.d-14.or.maxval(abs(fint24)).gt.1.d-8) stop 28
+      call mitc4p_tl_drilling_energy(x,du_save,rot_save,8076.923d0,
+     &     edrill)
+      call mitc4p_tl_drilling_force(x,du_save,rot_save,8076.923d0,
+     &     fdrill)
+      if(edrill.gt.1.d-14.or.maxval(abs(fdrill)).gt.1.d-7) stop 29
       print *, 'PASS MITC4+ local/global and drilling kernel checks'
+      print *, 'PASS MITC4+ finite rigid-rotation objectivity and linear limit'
+      print *, 'PASS MITC4+ analytical director Hessian'
+      print *, 'PASS MITC4+ analytical assumed-strain Hessian'
+      print *, 'PASS MITC4+ StVK material/geometric integral'
+      print *, 'PASS MITC4+ objective drilling under finite rigid rotation'
       end

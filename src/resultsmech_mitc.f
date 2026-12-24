@@ -190,7 +190,9 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     ntmat_,ithermal(*),iperturb(*),nplicon(0:ntmat_,*),
      &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
-     &     j,k,node,indexe
+     &     j,k,node,indexe,nlgeom_mitc4p,state_capacity,
+     &     state_length_out
+       integer*8 state_offset,state_length,state_schema,state_schema_out
       character*80 matname(*)
       real*8 co(3,*),v(0:mi(2),*),stx(6,mi(1),*),eme(6,mi(1),*),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
@@ -198,8 +200,10 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),prop(*),
      &     fn(0:mi(2),*),xg(4,3),q(3,3),st(6,8),ep(6,8),
-     &     ul(24),flocal(24),aoff(24,24),s(60,60),sm(60,60),ff(60),
-     &     h,offset,emitc,numitc,gmitc,omzero,p2(3),bodyzero(3)
+     &     ul(24),flocal(24),aoff(24,24),sbase(24,24),
+     &     s(60,60),sm(60,60),ff(60),
+     &     h,offset,emitc,numitc,gmitc,omzero,p2(3),bodyzero(3),
+     &     state_values(1),uoff(24),du(3,4),rot(3,4),stmid(6,4)
       indexe=ipkon(nelem)
       h=0.d0
       ul=0.d0
@@ -237,21 +241,72 @@ C       The copied record starts at state_values(1); offsets are zero-based.
          stx(1:6,8+j,nelem)=0.5d0*(st(1:6,2*j-1)+st(1:6,2*j))
        enddo
        eme(1:6,1:8,nelem)=ep
-      if(calcul_fn.ne.1) return
-      masszero=0
-      nloadzero=0
-      nbodyzero=0
-      neldummy=0
-      omzero=0.d0
-      p2=0.d0
-      bodyzero=0.d0
-      call e_c3d_mitc4p(co,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+       state_offset=0
+       state_length=0
+       state_schema=0
+       state_values=0.d0
+       call ccx_results_get_nlgeom(nlgeom_mitc4p)
+       if((nlgeom_mitc4p.eq.1).and.(nmethod.eq.1)) then
+         state_capacity=1
+         call ccx_element_state_get_trial(nelem,state_values,
+     &        state_capacity,state_length_out,state_schema_out)
+         if((state_length_out.eq.1).and.(state_schema_out.eq.1)) then
+           state_length=1
+           state_schema=1
+           call mitc4p_offset_matrix(xg,h,offset,aoff)
+           uoff=matmul(aoff,ul)
+           do j=1,4
+             do k=1,3
+               du(k,j)=uoff(6*(j-1)+k)
+               rot(k,j)=uoff(6*(j-1)+k+3)
+             enddo
+           enddo
+           call mitc4p_recover_nl(xg,du,rot,h,emitc,numitc,st,ep)
+           stx(1:6,1:8,nelem)=st
+           do j=1,4
+             stmid(:,j)=0.5d0*(st(:,2*j-1)+st(:,2*j))
+             stx(1:6,8+j,nelem)=stmid(:,j)
+           enddo
+           eme(1:6,1:8,nelem)=ep
+         endif
+       endif
+       if(calcul_fn.ne.1) return
+       masszero=0
+       nloadzero=0
+       nbodyzero=0
+       neldummy=0
+       omzero=0.d0
+       p2=0.d0
+       bodyzero=0.d0
+       if((state_length.eq.1).and.(nlgeom_mitc4p.eq.1).and.
+     &     (nmethod.eq.1)) then
+C        Save the linear baseline used by the S3 nonlinear force convention.
+         state_length=0
+         state_schema=0
+         call e_c3d_mitc4p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+     &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
+     &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
+     &       masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
+     &       nbodyzero,omzero,p2,0,bodyzero,state_values,
+     &       state_offset,state_length,state_schema)
+         sbase=s(1:24,1:24)
+         state_length=1
+         state_schema=1
+       endif
+       call e_c3d_mitc4p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &     masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
-     &     nbodyzero,omzero,p2,0,bodyzero)
-      flocal=matmul(s(1:24,1:24),ul)
+     &     nbodyzero,omzero,p2,0,bodyzero,state_values,
+     &     state_offset,state_length,state_schema)
+       if((state_length.eq.1).and.(nlgeom_mitc4p.eq.1).and.
+     &     (nmethod.eq.1)) then
+         flocal=matmul(sbase,ul)-ff(1:24)
+       else
+         flocal=matmul(s(1:24,1:24),ul)
+       endif
       do j=1,4
         node=kon(indexe+j)
         do k=1,6

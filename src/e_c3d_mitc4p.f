@@ -1,19 +1,25 @@
-      subroutine e_c3d_mitc4p(co,kon,indexe,nelem,s,sm,ff,elcon,
+      subroutine e_c3d_mitc4p(co,vcur,kon,indexe,nelem,s,sm,ff,elcon,
      &     nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,
      &     norien,orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,
      &     plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,
      &     thicke,mass,nmethod,buckling,stx,sti,offset1,nload,
      &     nelemload,nbody,
-     &     omx,p2,coriolis,bodyfx)
+     &     omx,p2,coriolis,bodyfx,element_state_values,
+     &     element_state_offset,element_state_length,
+     &     element_state_schema)
       implicit none
       integer mi(*)
+      integer*8 element_state_offset,element_state_length,
+     &     element_state_schema
       integer indexe,nelem,kon(*),nelcon(2,*),nrhcon(*),nalcon(2,*),
      &     ielmat(mi(3),*),ielorien(mi(3),*),norien,ntmat_,ithermal(*),
      &     iperturb(*),nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,
      &     ncmat_,mass,nmethod,buckling,coriolis,nload,nelemload(2,*),
      &     nbody,
-     &     imat,iorien,ihyper,istiff,mattyp,kode,iint,i,j,node
-      real*8 co(3,*),s(60,60),sm(60,60),ff(60),p2(3),
+     &     imat,iorien,ihyper,istiff,mattyp,kode,iint,i,j,node,
+     &     nlgeom_mitc4p
+      real*8 co(3,*),vcur(0:mi(2),*),element_state_values(*),
+     &     s(60,60),sm(60,60),ff(60),p2(3),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
@@ -23,7 +29,11 @@
      &     xg(4,3),dm(3,3),db(3,3),ds(2,2),kg(24,24),mg(24,24),
      &     q(3,3),
      &     stiff(21),rho,coords(3),t0l,t1l,elconloc(ncmat_),eth(6),
-     &     plconloc(802),h,e,un,g
+     &     plconloc(802),h,e,un,g,ul(24),uoff(24),aoff(24,24),
+     &     kbase(24,24),kdrill(24,24),fint(24),ktl(24,24),energy,
+     &     du(3,4),rot(3,4),duzero(3,4),rotzero(3,4),
+     &     ktzero(24,24),fzero(24),fdrill(24)
+      real*8 tmg(24,24),tm(3,3)
       character*80 matname(*),amat
 
       if((nmethod.ne.1).and.(nmethod.ne.2).and.(nmethod.ne.3)) then
@@ -124,6 +134,7 @@
       ds(2,2)=ds(1,1)
       call mitc4p_kglobal(xg,dm,db,ds,kg)
       call mitc4p_offset_transform(xg,h,offset1,kg)
+      kbase=kg
       s=0.d0
       sm=0.d0
       ff=0.d0
@@ -138,6 +149,52 @@
         call mitc4p_kg(xg,sti(1,1,nelem),h,kg)
         call mitc4p_offset_transform(xg,h,offset1,kg)
         s(1:24,1:24)=s(1:24,1:24)-kg
+      endif
+      if(element_state_length.gt.0) then
+        if(element_state_schema.ne.1.or.element_state_length.ne.1) then
+          write(*,*) '*ERROR in e_c3d_mitc4p: invalid element state'
+          write(*,*) ' element ',nelem
+          call exit(201)
+        endif
+      endif
+      call ccx_results_get_nlgeom(nlgeom_mitc4p)
+      if((element_state_length.eq.1).and.(nmethod.eq.1).and.
+     &   (nlgeom_mitc4p.eq.1)) then
+        do j=1,4
+          node=kon(indexe+j)
+          do i=1,6
+            ul(6*(j-1)+i)=vcur(i,node)
+          enddo
+        enddo
+        call mitc4p_offset_matrix(xg,h,offset1,aoff)
+        uoff=matmul(aoff,ul)
+        do j=1,4
+          do i=1,3
+            du(i,j)=uoff(6*(j-1)+i)
+            rot(i,j)=uoff(6*(j-1)+i+3)
+          enddo
+        enddo
+        call mitc4p_tl_integral(xg,du,rot,h,e,un,energy,fint,ktl)
+        call mitc4p_tl_incremental_map(rot,fint,ktl)
+        call mitc4p_csys(xg,tm,tmg)
+        fint=matmul(transpose(tmg),fint)
+        ktl=matmul(transpose(tmg),matmul(ktl,tmg))
+        fint=matmul(transpose(aoff),fint)
+        ktl=matmul(transpose(aoff),matmul(ktl,aoff))
+        duzero=0.d0
+        rotzero=0.d0
+        call mitc4p_tl_integral(xg,duzero,rotzero,h,e,un,energy,
+     &       fzero,ktzero)
+        ktzero=matmul(transpose(tmg),matmul(ktzero,tmg))
+        ktzero=matmul(transpose(aoff),matmul(ktzero,aoff))
+C       Retain the native S4 drilling stabilization and any small linear
+C       baseline difference between the TL and linear kernels.
+        kdrill=kbase-ktzero
+        call mitc4p_tl_drilling_force(xg,du,rot,g*h,fdrill)
+        fint=fint+matmul(transpose(aoff),fdrill)
+        ktl=ktl+kdrill
+        ff(1:24)=matmul(kbase,ul)-fint
+        s(1:24,1:24)=ktl
       endif
       if((mass.eq.1).or.(coriolis.eq.1)) then
         if(rho.le.0.d0) then

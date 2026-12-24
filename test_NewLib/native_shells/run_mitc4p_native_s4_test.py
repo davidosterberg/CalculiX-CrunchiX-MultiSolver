@@ -378,9 +378,67 @@ U
                     f"eccentric load equivalence node {node} DOF {dof + 1}",
                 )
 
+        nlgeom = """*HEADING
+MITC4+ total-Lagrangian bending and stress recovery
+*NODE,NSET=ALLNODES
+1,0.,0.,0.
+2,1.,0.,0.
+3,1.,1.,0.
+4,0.,1.,0.
+*ELEMENT,TYPE=S4,ELSET=SHELL
+1,1,2,3,4
+*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT,FORM=MITC4+
+0.1
+*MATERIAL,NAME=MAT
+*ELASTIC
+210000.,0.3
+*BOUNDARY
+1,1,6,0.
+4,1,6,0.
+*STEP,NLGEOM=YES
+*STATIC
+1.,1.,1.e-6,1.
+*CLOAD
+2,3,0.001
+3,3,0.001
+*NODE FILE,OUTPUT=2D
+U
+*EL FILE,OUTPUT=2D
+S,SMID,SNEG,SPOS
+*END STEP
+"""
+        nl_job = "mitc4p_nlgeom_bending"
+        (work / f"{nl_job}.inp").write_text(nlgeom)
+        nl_run = subprocess.run(
+            [str(executable), nl_job], cwd=work,
+            capture_output=True, text=True, check=False
+        )
+        if nl_run.returncode != 0 or "Job finished" not in nl_run.stdout:
+            raise AssertionError(
+                f"{nl_job} solver run failed\n{nl_run.stdout}\n{nl_run.stderr}"
+            )
+        nl_frd = (work / f"{nl_job}.frd").read_text(errors="replace")
+        nl_disp = field_values(nl_frd, 0, "DISP")
+        nl_neg = field_values(nl_frd, 0, "STRNEG")
+        nl_pos = field_values(nl_frd, 0, "STRPOS")
+        if not all(abs(value) < 1.e6 for row in nl_disp.values() for value in row):
+            raise AssertionError(f"nonlinear S4 displacements are invalid: {nl_disp}")
+        if max(abs(x) for row in nl_neg.values() for x in row) < 0.1:
+            raise AssertionError(f"nonlinear S4 bottom-face stress is zero: {nl_neg}")
+        if max(abs(x) for row in nl_pos.values() for x in row) < 0.1:
+            raise AssertionError(f"nonlinear S4 top-face stress is zero: {nl_pos}")
+        for node in range(1, 5):
+            for component in range(6):
+                close(
+                    nl_neg[node][component], -nl_pos[node][component], 2.e-3,
+                    f"nonlinear S4 opposite face stress node {node} "
+                    f"component {component + 1}",
+                )
+
         print("PASS native S4 formulation keyword and mixed S3/S4 dispatch")
         print("PASS bending SMID/face stress separation and reversed face ordering")
         print("PASS OFFSET=0.5 tensile load matches the equivalent midsurface moment")
+        print("PASS S4 NLGEOM bending convergence and nonlinear face-stress recovery")
         print("  FORM=MITC4+ and FORM=MITC match the analytical native patch")
         print("  FORM=MITC selects native MITC3+ for ordinary S3, including mixed sections")
         print("  FORM=MITC4+ rejects a section that includes S3")

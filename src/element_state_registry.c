@@ -19,6 +19,7 @@ typedef struct {
  * formulations adopt element state.
  */
 static const CcxElementStateProviderEntry providers[] = {
+    {1, 1, 1, ccx_mitc3p_element_state_create},
     {2, 1, 3, ccx_mitc3p_element_state_create}
 };
 

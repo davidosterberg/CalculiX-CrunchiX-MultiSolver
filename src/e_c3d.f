@@ -161,13 +161,22 @@
         return
       endif
       if(lakonl(1:2).eq.'S4') then
-        call e_c3d_mitc4p(co,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+        state_offset_local=0
+        state_length_local=0
+        state_schema_local=0
+        if(element_state_enabled.ne.0) then
+          state_offset_local=element_state_offset(nelem)
+          state_length_local=element_state_length(nelem)
+          state_schema_local=element_state_schema(nelem)
+        endif
+        call e_c3d_mitc4p(co,vold,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &       mass,nmethod,buckling,stx,sti,prop(ielprop(nelem)+1),
      &       nload,nelemload,nbody,
-     &       omx,p2,coriolis,bodyfx)
+     &       omx,p2,coriolis,bodyfx,element_state_values,
+     &       state_offset_local,state_length_local,state_schema_local)
         return
       endif
 c     Bernhardi start
