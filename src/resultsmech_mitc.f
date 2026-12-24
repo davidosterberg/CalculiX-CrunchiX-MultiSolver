@@ -9,7 +9,8 @@
      &     ntmat_,ithermal(*),iperturb(*),nplicon(0:ntmat_,*),
      &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
-     &     i,j,k,node,indexe,rhsizero,nlgeom_mitc3p,state_capacity
+     &     i,j,k,node,indexe,rhsizero,nlgeom_mitc3p,state_capacity,
+     &     iperturb_base(2)
        integer*8 state_offset,state_length,state_schema,
      &     state_schema_out
        integer state_length_out
@@ -81,9 +82,11 @@
       if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
 C       Evaluate a linear baseline, then copy the solver's current trial
 C       state. The nonlinear evaluation below operates on this local copy.
+        iperturb_base=0
         call e_c3d_mitc3p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
-     &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &       orab,ntmat_,t0,t1,ithermal,iperturb_base,plicon,nplicon,
+     &       plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &       masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
      &       neldummy,nbodyzero,p2,omzero,p2,0,bodyzero,state_values,
