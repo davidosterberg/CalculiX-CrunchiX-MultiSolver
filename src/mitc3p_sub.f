@@ -1696,6 +1696,129 @@ C     Orthonormal frame and six-DOF nodal transform for a flat S3 facet.
       RETURN
       END
 
+C     Nonlinear objective Hughes-Brezzi drilling stabilization. The
+C     energy is integrated from the nodal drilling rotations relative to
+C     the current midsurface frame. Its gradient is centrally differenced;
+C     the solver uses the matching linear drilling tangent as its Newton
+C     approximation.
+      SUBROUTINE mitc3p_tl_drilling_force(XG,DU,ROT,GAMMA,FDRILL)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),GAMMA
+      REAL*8, INTENT(OUT) :: FDRILL(18)
+      REAL*8 :: UWORK(3,3),RWORK(3,3),EP,EM,EPS,LSCALE
+      INTEGER :: I,N,C,IDOF
+      FDRILL=0.D0
+      IF(GAMMA.LE.0.D0) RETURN
+      UWORK=DU
+      RWORK=ROT
+      LSCALE=MAX(SQRT(DOT_PRODUCT(XG(2,:)-XG(1,:),
+     &     XG(2,:)-XG(1,:))),SQRT(DOT_PRODUCT(XG(3,:)-XG(1,:),
+     &     XG(3,:)-XG(1,:))),1.D0)
+      DO IDOF=1,18
+        N=(IDOF-1)/6+1
+        C=MOD(IDOF-1,6)+1
+        IF(C.LE.3) THEN
+          EPS=1.D-6*LSCALE
+          UWORK(C,N)=DU(C,N)+EPS
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EP)
+          UWORK(C,N)=DU(C,N)-EPS
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EM)
+          UWORK(C,N)=DU(C,N)
+        ELSE
+          EPS=1.D-6
+          RWORK(C-3,N)=ROT(C-3,N)+EPS
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EP)
+          RWORK(C-3,N)=ROT(C-3,N)-EPS
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EM)
+          RWORK(C-3,N)=ROT(C-3,N)
+        ENDIF
+        FDRILL(IDOF)=(EP-EM)/(2.D0*EPS)
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_drilling_energy(XG,DU,ROT,GAMMA,ENERGY)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),GAMMA
+      REAL*8, INTENT(OUT) :: ENERGY
+      REAL*8 :: TM(3,3),TMG(18,18),RPOL(3,3),RINV(3,3)
+      REAL*8 :: RNODE(3,3),RLOCAL(3,3),DREL(3,3),FDEF(3,3)
+      REAL*8 :: V1(3),V2(3),NN(3),ULOC(3,3),A1(3),A2(3)
+      REAL*8 :: PHI(3,3),RQ(7),SQ(7),WQ(7),R,S,N(3),EPHI,AREA2
+      REAL*8 :: DET,XLEN,XSKEW
+      INTEGER :: I,G,IT
+      ENERGY=0.D0
+      CALL mitc3p_csys(XG,TM,TMG)
+      DO I=1,3
+        ULOC(:,I)=MATMUL(TM,DU(:,I))
+      ENDDO
+      A1=MATMUL(TM,XG(2,:)-XG(1,:))
+      A2=MATMUL(TM,XG(3,:)-XG(1,:))
+      V1=A1+ULOC(:,2)-ULOC(:,1)
+      V2=A2+ULOC(:,3)-ULOC(:,1)
+      NN(1)=V1(2)*V2(3)-V1(3)*V2(2)
+      NN(2)=V1(3)*V2(1)-V1(1)*V2(3)
+      NN(3)=V1(1)*V2(2)-V1(2)*V2(1)
+      AREA2=SQRT(DOT_PRODUCT(NN,NN))
+      IF(AREA2.LE.1.D-14) RETURN
+      NN=NN/AREA2
+      XLEN=SQRT(DOT_PRODUCT(A1,A1))
+      FDEF(:,1)=V1/XLEN
+      XSKEW=A2(2)
+      FDEF(:,2)=(V2-FDEF(:,1)*A2(1))/XSKEW
+      FDEF(:,3)=NN
+C     Newton polar iteration gives an objective midsurface rotation,
+C     including the finite rotation of a tilted surface normal.
+      RPOL=FDEF
+      DO IT=1,12
+        DET=RPOL(1,1)*(RPOL(2,2)*RPOL(3,3)-RPOL(2,3)*RPOL(3,2))-
+     &      RPOL(1,2)*(RPOL(2,1)*RPOL(3,3)-RPOL(2,3)*RPOL(3,1))+
+     &      RPOL(1,3)*(RPOL(2,1)*RPOL(3,2)-RPOL(2,2)*RPOL(3,1))
+        IF(ABS(DET).LE.1.D-14) RETURN
+        RINV(1,1)=(RPOL(2,2)*RPOL(3,3)-RPOL(2,3)*RPOL(3,2))/DET
+        RINV(1,2)=(RPOL(1,3)*RPOL(3,2)-RPOL(1,2)*RPOL(3,3))/DET
+        RINV(1,3)=(RPOL(1,2)*RPOL(2,3)-RPOL(1,3)*RPOL(2,2))/DET
+        RINV(2,1)=(RPOL(2,3)*RPOL(3,1)-RPOL(2,1)*RPOL(3,3))/DET
+        RINV(2,2)=(RPOL(1,1)*RPOL(3,3)-RPOL(1,3)*RPOL(3,1))/DET
+        RINV(2,3)=(RPOL(1,3)*RPOL(2,1)-RPOL(1,1)*RPOL(2,3))/DET
+        RINV(3,1)=(RPOL(2,1)*RPOL(3,2)-RPOL(2,2)*RPOL(3,1))/DET
+        RINV(3,2)=(RPOL(1,2)*RPOL(3,1)-RPOL(1,1)*RPOL(3,2))/DET
+        RINV(3,3)=(RPOL(1,1)*RPOL(2,2)-RPOL(1,2)*RPOL(2,1))/DET
+        RPOL=0.5D0*(RPOL+TRANSPOSE(RINV))
+      ENDDO
+      DO I=1,3
+        CALL rotationvectorinv(RNODE,ROT(:,I))
+        RLOCAL=MATMUL(TM,MATMUL(RNODE,TRANSPOSE(TM)))
+        DREL=MATMUL(TRANSPOSE(RPOL),RLOCAL)
+        CALL rotationvector(DREL,PHI(:,I))
+      ENDDO
+      RQ(1)=1.D0/3.D0
+      SQ(1)=1.D0/3.D0
+      WQ(1)=0.1125D0
+      RQ(2)=0.059715871789770D0
+      SQ(2)=0.470142064105115D0
+      RQ(3)=0.470142064105115D0
+      SQ(3)=0.059715871789770D0
+      WQ(2:4)=0.066197076394253D0
+      RQ(4)=0.470142064105115D0
+      SQ(4)=0.470142064105115D0
+      RQ(5)=0.797426985353087D0
+      SQ(5)=0.101286507323456D0
+      RQ(6)=0.101286507323456D0
+      SQ(6)=0.797426985353087D0
+      RQ(7)=0.101286507323456D0
+      SQ(7)=0.101286507323456D0
+      WQ(5:7)=0.062969590272414D0
+      DO G=1,7
+        R=RQ(G)
+        S=SQ(G)
+        N=(/1.D0-R-S,R,S/)
+        EPHI=DOT_PRODUCT(N,PHI(3,:))
+        ENERGY=ENERGY+0.5D0*GAMMA*AREA2*WQ(G)*EPHI*EPHI
+      ENDDO
+      RETURN
+      END
+
       SUBROUTINE mitc3p_kglobal(XG,DM,DB,DS,GAMMA,KG)
 C     Transform a condensed local MITC3+ stiffness to global nodal axes.
       IMPLICIT NONE

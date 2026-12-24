@@ -349,6 +349,40 @@ C     rotation of the flat element, including its director field.
         ROT3(:,I)=ROTV
         U3(:,I)=MATMUL(C3,XG(I,:))-XG(I,:)
       ENDDO
+      CALL mitc3p_tl_drilling_force(XG,U3,ROT3,8076.923076923D0,
+     &     F18B)
+      IF(MAXVAL(ABS(F18B)).GT.1.D-5) THEN
+        WRITE(*,*) 'finite rigid-rotation drilling force',
+     &       MAXVAL(ABS(F18B))
+        STOP 110
+      ENDIF
+      DU=0.D0
+      ROT3=0.D0
+      DO I=1,3
+        DU(:,I)=1.D-4*(/DBLE(I),-0.5D0*DBLE(I),
+     &       0.25D0*DBLE(I)/)
+        ROT3(:,I)=1.D-4*(/0.2D0*DBLE(I),-0.3D0*DBLE(I),
+     &       0.4D0*DBLE(I)/)
+        V18(6*(I-1)+1:6*(I-1)+3)=DU(:,I)
+        V18(6*(I-1)+4:6*(I-1)+6)=ROT3(:,I)
+      ENDDO
+      CALL mitc3p_tl_drilling_force(XG,DU,ROT3,8076.923076923D0,
+     &     F18B)
+      CALL mitc3p_kglobal(XG,DM,DB,DS,8076.923076923D0,KG)
+      CALL mitc3p_kglobal(XG,DM,DB,DS,0.D0,KOFF)
+      FAP18=MATMUL(KG-KOFF,V18)
+      IF(MAXVAL(ABS(F18B-FAP18)).GT.
+     &     5.D-4*MAXVAL(ABS(FAP18))+1.D-8) THEN
+        WRITE(*,*) 'linear drilling tangent mismatch',
+     &       MAXVAL(ABS(F18B-FAP18)),MAXVAL(ABS(FAP18))
+        STOP 111
+      ENDIF
+      ROTV=1.2D0*AXIS3
+      CALL rotationvectorinv(C3,ROTV)
+      DO I=1,3
+        ROT3(:,I)=ROTV
+        U3(:,I)=MATMUL(C3,XG(I,:))-XG(I,:)
+      ENDDO
       DO I=1,3
         CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &       0.21D0,0.32D0,-1.D0+DBLE(I-1),E6,BMAT,VZERO)

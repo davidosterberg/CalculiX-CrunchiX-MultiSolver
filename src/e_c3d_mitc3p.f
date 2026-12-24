@@ -30,7 +30,7 @@
      &     coords(3),ul(18),t0l,t1l,elconloc(ncmat_),eth(6),
      &     plconloc(802),
      &     h,e,un,g,du(3,3),rot(3,3),vbub(3),vbout(3),
-     &     uoff(18),aoff(18,18),f18(18),ktl(18,18),
+     &     uoff(18),aoff(18,18),f18(18),fdrill(18),ktl(18,18),
      &     kbase(18,18),kdrill(18,18),energy
       integer niter,ifail
       character*80 matname(*),amat
@@ -181,7 +181,8 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
         ktl=matmul(transpose(aoff),matmul(ktl,aoff))
 C       Map the complete internal force, including drilling stabilization,
 C       to the left-composed rotational increments used by addshell.
-        f18=f18+matmul(kdrill,ul)
+        call mitc3p_tl_drilling_force(xg,du,rot,g*h,fdrill)
+        f18=f18+matmul(transpose(aoff),fdrill)
         ktl=ktl+kdrill
         call mitc3p_tl_incremental_map(rot,f18,ktl)
         ff(1:18)=matmul(kbase,ul)-f18
