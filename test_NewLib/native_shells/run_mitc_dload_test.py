@@ -48,6 +48,42 @@ U
 """
 
 
+def body_deck(kind: str, centrifugal: bool) -> str:
+    if kind == "S3":
+        nodes = "1,0.,0.,0.\n2,1.,0.,0.\n3,0.,1.,0."
+        elem = "1,1,2,3"
+        form = "MITC3+"
+    else:
+        nodes = "1,0.,0.,0.\n2,1.,0.,0.\n3,1.,1.,0.\n4,0.,1.,0."
+        elem = "1,1,2,3,4"
+        form = "MITC4+"
+    load = "E,CENTRIF,1.,0.,0.,0.,0.,0.,1." if centrifugal else "E,GRAV,1.,0.,0.,-1."
+    return f"""*HEADING
+Native {kind} {'centrifugal' if centrifugal else 'gravity'} load check
+*NODE,NSET=N
+{nodes}
+*ELEMENT,TYPE={kind},ELSET=E
+{elem}
+*SHELL SECTION,ELSET=E,MATERIAL=M,FORM={form}
+0.1
+*MATERIAL,NAME=M
+*ELASTIC
+210000.,0.3
+*DENSITY
+1.
+*BOUNDARY
+1,1,6,0.
+*STEP
+*STATIC
+1.,1.,1.e-6,1.
+*DLOAD
+{load}
+*NODE PRINT,NSET=N
+U
+*END STEP
+"""
+
+
 def displacements(dat: str) -> dict[int, list[float]]:
     marker = "displacements (v(i),i=1..ndof)"
     pos = dat.rfind(marker)
@@ -67,6 +103,18 @@ def run(executable: Path, folder: Path, kind: str, label: str,
         nlgeom: bool) -> dict[int, list[float]]:
     job = f"{kind.lower()}_{label.lower()}_{'nl' if nlgeom else 'lin'}"
     (folder / f"{job}.inp").write_text(deck(kind, label, nlgeom))
+    proc = subprocess.run([str(executable), job], cwd=folder,
+                          capture_output=True, text=True, check=False)
+    if proc.returncode or "Job finished" not in proc.stdout:
+        raise AssertionError(f"{job} failed\n{proc.stdout}\n{proc.stderr}")
+    return displacements((folder / f"{job}.dat").read_text(errors="replace"))
+
+
+def run_body(executable: Path, folder: Path, kind: str,
+             centrifugal: bool) -> dict[int, list[float]]:
+    load_name = "centrif" if centrifugal else "grav"
+    job = f"{kind.lower()}_{load_name}"
+    (folder / f"{job}.inp").write_text(body_deck(kind, centrifugal))
     proc = subprocess.run([str(executable), job], cwd=folder,
                           capture_output=True, text=True, check=False)
     if proc.returncode or "Job finished" not in proc.stdout:
@@ -97,6 +145,13 @@ def main() -> int:
             if max(row[2] for row in nl.values()) <= 0.:
                 raise AssertionError(f"{kind} NLGEOM pressure sign is incorrect")
             print(f"PASS {kind} P/P1/P2 signs and NLGEOM follower-load solve")
+            gravity = run_body(exe, folder, kind, False)
+            centrifugal = run_body(exe, folder, kind, True)
+            if min(row[2] for row in gravity.values()) >= 0.:
+                raise AssertionError(f"{kind} gravity direction is incorrect")
+            if centrifugal[2][0] <= 0.:
+                raise AssertionError(f"{kind} centrifugal force is not outward")
+            print(f"PASS {kind} GRAV and CENTRIF body loads")
     return 0
 
 

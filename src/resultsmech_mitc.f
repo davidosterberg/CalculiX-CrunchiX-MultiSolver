@@ -297,8 +297,8 @@ C        Save the linear baseline used by the S3 nonlinear force convention.
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
-     &       masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
-     &       sideloadzero,xloadzero,nbodyzero,omzero,p2,0,bodyzero,
+     &       masszero,nmethod,0,0,stx,stx,offset,nloadzero,neldummy,
+     &       sideloadzero,xloadzero,nbodyzero,p2,omzero,p2,0,bodyzero,
      &       state_values,
      &       state_offset,state_length,state_schema)
          sbase=s(1:24,1:24)
@@ -309,8 +309,8 @@ C        Save the linear baseline used by the S3 nonlinear force convention.
      &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
-     &     masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
-     &     sideloadzero,xloadzero,nbodyzero,omzero,p2,0,bodyzero,
+     &     masszero,nmethod,0,0,stx,stx,offset,nloadzero,neldummy,
+     &     sideloadzero,xloadzero,nbodyzero,p2,omzero,p2,0,bodyzero,
      &     state_values,
      &     state_offset,state_length,state_schema)
        if((state_length.eq.1).and.(nlgeom_mitc4p.eq.1).and.

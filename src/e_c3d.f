@@ -173,8 +173,9 @@
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
-     &       mass,nmethod,buckling,stx,sti,prop(ielprop(nelem)+1),
-     &       nload,nelemload,sideload,xload,nbody,
+     &       mass,nmethod,buckling,rhsi,stx,sti,
+     &       prop(ielprop(nelem)+1),
+     &       nload,nelemload,sideload,xload,nbody,p1,
      &       omx,p2,coriolis,bodyfx,element_state_values,
      &       state_offset_local,state_length_local,state_schema_local)
         return

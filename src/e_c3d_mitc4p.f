@@ -2,9 +2,9 @@
      &     nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,
      &     norien,orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,
      &     plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,
-     &     thicke,mass,nmethod,buckling,stx,sti,offset1,nload,
-     &     nelemload,sideload,xload,nbody,
-     &     omx,p2,coriolis,bodyfx,element_state_values,
+     &     thicke,mass,nmethod,buckling,rhsi,stx,sti,offset1,nload,
+     &     nelemload,sideload,xload,nbody,p1,omx,p2,
+     &     coriolis,bodyfx,element_state_values,
      &     element_state_offset,element_state_length,
      &     element_state_schema)
       implicit none
@@ -14,12 +14,13 @@
       integer indexe,nelem,kon(*),nelcon(2,*),nrhcon(*),nalcon(2,*),
      &     ielmat(mi(3),*),ielorien(mi(3),*),norien,ntmat_,ithermal(*),
      &     iperturb(*),nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,
-     &     ncmat_,mass,nmethod,buckling,coriolis,nload,nelemload(2,*),
+     &     ncmat_,mass,nmethod,buckling,rhsi,coriolis,nload,
+     &     nelemload(2,*),
      &     nbody,
-     &     imat,iorien,ihyper,istiff,mattyp,kode,iint,i,j,node,
+     &     imat,iorien,ihyper,istiff,mattyp,kode,iint,i,j,k,l,node,
      &     nlgeom_mitc4p,id,iload
       real*8 co(3,*),vcur(0:mi(2),*),element_state_values(*),
-     &     xload(2,*),
+     &     xload(2,*),p1(3),
      &     s(60,60),sm(60,60),ff(60),p2(3),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
@@ -33,7 +34,8 @@
      &     plconloc(802),h,e,un,g,ul(24),uoff(24),aoff(24,24),
      &     kbase(24,24),kdrill(24,24),fint(24),ktl(24,24),energy,
      &     du(3,4),rot(3,4),duzero(3,4),rotzero(3,4),
-     &     ktzero(24,24),fzero(24),fdrill(24)
+     &     ktzero(24,24),fzero(24),fdrill(24),accnod(24),mgload(24,24),
+     &     axisproj,const
       real*8 tmg(24,24),tm(3,3)
       real*8 xcur(4,3),pres,fpres(24),kpres(24,24)
       character*20 sideload(*)
@@ -47,12 +49,6 @@
       endif
       if(ithermal(1).ne.0) then
         write(*,*) '*ERROR in e_c3d_mitc4p: thermal coupling is not'
-        write(*,*) '       implemented for the native S4 path'
-        call exit(201)
-      endif
-      if((dabs(omx).gt.0.d0).or.(dabs(bodyfx(1)).gt.0.d0).or.
-     &   (dabs(bodyfx(2)).gt.0.d0).or.(dabs(bodyfx(3)).gt.0.d0)) then
-        write(*,*) '*ERROR in e_c3d_mitc4p: body loads are not'
         write(*,*) '       implemented for the native S4 path'
         call exit(201)
       endif
@@ -220,6 +216,54 @@ C       baseline difference between the TL and linear kernels.
             ff(1:24)=ff(1:24)+fpres
             s(1:24,1:24)=s(1:24,1:24)-kpres
           enddo
+        endif
+      endif
+      if((nbody.gt.0).or.(omx.gt.0.d0).or.
+     &   (dabs(bodyfx(1)).gt.1.d-30).or.
+     &   (dabs(bodyfx(2)).gt.1.d-30).or.
+     &   (dabs(bodyfx(3)).gt.1.d-30)) then
+        if(rho.le.0.d0) then
+          write(*,*) '*ERROR in e_c3d_mitc4p: positive density is'
+          write(*,*) '       required for body-force loading'
+          call exit(201)
+        endif
+        call mitc4p_mglobal(xg,rho,h,mgload)
+        call mitc4p_offset_transform(xg,h,offset1,mgload)
+C       Centrifugal stiffness matches the native S3 / US3 convention.
+        if(omx.gt.0.d0) then
+          do i=1,4
+            do j=1,4
+              do k=1,3
+                do l=1,3
+                  const=p2(k)*p2(l)
+                  if(k.eq.l) const=const-1.d0
+                  s(6*(i-1)+k,6*(j-1)+l)=
+     &                 s(6*(i-1)+k,6*(j-1)+l)+
+     &                 omx*mgload(6*(i-1)+k,6*(j-1)+l)*const
+                enddo
+              enddo
+            enddo
+          enddo
+        endif
+        if(rhsi.eq.1) then
+          accnod=0.d0
+          do i=1,4
+            node=kon(indexe+i)
+            do k=1,3
+              accnod(6*(i-1)+k)=bodyfx(k)
+            enddo
+            if(omx.gt.0.d0) then
+              axisproj=0.d0
+              do k=1,3
+                axisproj=axisproj+(co(k,node)-p1(k))*p2(k)
+              enddo
+              do k=1,3
+                accnod(6*(i-1)+k)=accnod(6*(i-1)+k)+
+     &               omx*((co(k,node)-p1(k))-axisproj*p2(k))
+              enddo
+            endif
+          enddo
+          ff(1:24)=ff(1:24)+matmul(mgload,accnod)
         endif
       endif
       if((mass.eq.1).or.(coriolis.eq.1)) then
