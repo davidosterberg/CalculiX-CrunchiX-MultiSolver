@@ -9,6 +9,7 @@
       REAL*8 ENERGY,EXACT
       REAL*8 XG(3,3),KG(18,18),KOFF(18,18)
       REAL*8 ST6(6,6),EP6(6,6)
+      REAL*8 STMID6(6,3)
       REAL*8 MG(18,18),CG(18,18),SG(6,6)
       REAL*8 VN(3),V1(3),V2(3),VNEW(3)
       REAL*8 GCV(3,3),DU(3,3),ALPHA4(4),BETA4(4)
@@ -18,6 +19,8 @@
       REAL*8 ENMAT,ENPLUS,ENMINUS,STRESS5(5),FINT20(20)
       REAL*8 KMAT20(20,20),ROTBASE
       REAL*8 FBASE(20)
+      REAL*8 ROTMAT(3,3),SBASEMAT(3,3),SRMAT(3,3)
+      REAL*8 VMBASE,VMROT
       REAL*8 HSTRAIN(6,20,20),BPLUS(6,20),BMINUS(6,20)
       REAL*8 KGEO(20,20),KFULL(20,20)
       REAL*8 STRESSBASE(5)
@@ -993,6 +996,170 @@ C     Recovery reproduces a uniform plane-stress extension at both faces.
       V18(18)=1.D0
       CALL mitc3p_recover(XG,DM,V18,0.1D0,0.D0,ST6,EP6)
       IF(MAXVAL(ABS(ST6)).GT.1.D-10) STOP 29
+C     Nonlinear output recovery must not turn a finite rigid rotation into
+C     stress. This used to fail because the output path used linear B*u.
+      XG(1,:)=(/0.D0,0.D0,0.D0/)
+      XG(2,:)=(/2.D0,0.D0,0.D0/)
+      XG(3,:)=(/0.D0,1.5D0,0.D0/)
+      ROTBASE=0.9D0
+      DU=0.D0
+      ROT3=0.D0
+      DO I=1,3
+        DU(1,I)=COS(ROTBASE)*XG(I,1)+SIN(ROTBASE)*XG(I,3)-XG(I,1)
+        DU(2,I)=XG(I,2)-XG(I,2)
+        DU(3,I)=-SIN(ROTBASE)*XG(I,1)+COS(ROTBASE)*XG(I,3)-XG(I,3)
+        ROT3(2,I)=ROTBASE
+      ENDDO
+      VZERO=0.D0
+      CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
+     &     0.3D0,ST6,EP6,STMID6)
+      IF(MAXVAL(ABS(ST6)).GT.1.D-7) THEN
+        WRITE(*,*) 'rigid-rotation stress',MAXVAL(ABS(ST6))
+        STOP 130
+      ENDIF
+      IF(MAXVAL(ABS(STMID6)).GT.1.D-7) THEN
+        WRITE(*,*) 'rigid-rotation midsurface stress',
+     &       MAXVAL(ABS(STMID6))
+        STOP 140
+      ENDIF
+      IF(MAXVAL(ABS(EP6)).GT.1.D-12) THEN
+        WRITE(*,*) 'rigid-rotation strain',MAXVAL(ABS(EP6))
+        STOP 131
+      ENDIF
+C     The condensed bubble equilibrium must follow a rigid 90-degree
+C     rotation of an XZ triangle about global Z without changing director.
+      XG(1,:)=(/0.D0,0.D0,0.D0/)
+      XG(2,:)=(/2.D0,0.D0,0.D0/)
+      XG(3,:)=(/0.D0,0.D0,1.5D0/)
+      ROTBASE=0.5D0*3.141592653589793D0
+      DU=0.D0
+      ROT3=0.D0
+      DO I=1,3
+        DU(1,I)=COS(ROTBASE)*XG(I,1)-SIN(ROTBASE)*XG(I,2)-XG(I,1)
+        DU(2,I)=SIN(ROTBASE)*XG(I,1)+COS(ROTBASE)*XG(I,2)-XG(I,2)
+        DU(3,I)=XG(I,3)-XG(I,3)
+        ROT3(3,I)=ROTBASE
+      ENDDO
+      CALL mitc3p_state_init(XG,VBUB,IFAIL)
+      IF(IFAIL.NE.0) STOP 142
+      CALL mitc3p_tl_bubble_equilibrium(XG,DU,ROT3,VBUB,0.1D0,
+     &     210000.D0,0.3D0,1.D-8,30,EBUB,F18B,K18B,VBOUT,NITER,
+     &     IFAIL)
+      IF(IFAIL.NE.0) STOP 143
+      CALL mitc3p_director_state(VBUB,(/0.D0,0.D0,ROTBASE/),
+     &     VPLUS,DV)
+      IF(MAXVAL(ABS(VBOUT-VPLUS)).GT.1.D-6.OR.
+     &     ABS(EBUB).GT.1.D-8) STOP 144
+      VBUB=VPLUS
+      CALL mitc3p_tl_bubble_equilibrium(XG,DU,ROT3,VBUB,0.1D0,
+     &     210000.D0,0.3D0,1.D-8,30,EBUB,F18B,K18B,VBOUT,NITER,
+     &     IFAIL)
+      IF(IFAIL.NE.0.OR.MAXVAL(ABS(VBOUT-VPLUS)).GT.1.D-6)
+     &     STOP 145
+C     Reproduce the spiral's high-displacement element state that exposed
+C     an antipodal bubble director in the full solver run.
+      XG(1,:)=(/0.D0,0.D0,-2.D0/)
+      XG(2,:)=(/2.485708582D0,0.D0,-2.D0/)
+      XG(3,:)=(/2.485708582D0,0.D0,0.D0/)
+      DU(:,1)=(/-11.1976388516D0,52.7405021128D0,0.D0/)
+      DU(:,2)=(/-11.6256433938D0,54.1349917108D0,0.D0/)
+      DU(:,3)=DU(:,2)
+      ROT3=0.D0
+      ROT3(3,1)=0.592385650866D0
+      ROT3(3,2)=0.598807843098D0
+      ROT3(3,3)=ROT3(3,2)
+      CALL mitc3p_state_init(XG,VZERO,IFAIL)
+      CALL mitc3p_tl_bubble_equilibrium(XG,DU,ROT3,VZERO,0.1D0,
+     &     210000.D0,0.3D0,1.D-8,30,EBUB,F18B,K18B,VBOUT,NITER,
+     &     IFAIL)
+      IF(IFAIL.NE.0) STOP 137
+      CALL mitc3p_recover_nl(XG,DU,ROT3,VBOUT,0.1D0,210000.D0,
+     &     0.3D0,ST6,EP6,STMID6)
+C     A rigid spatial rotation of a finitely stretched patch must rotate
+C     the Cauchy tensor without changing its von Mises invariant.
+      VZERO=0.D0
+      XG(1,:)=(/0.D0,0.D0,0.D0/)
+      XG(2,:)=(/2.D0,0.D0,0.D0/)
+      XG(3,:)=(/0.D0,1.5D0,0.D0/)
+      DU=0.D0
+      ROT3=0.D0
+      DO I=1,3
+        DU(1,I)=0.03D0*XG(I,1)
+      ENDDO
+      CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
+     &     0.3D0,ST6,EP6,STMID6)
+      SBASEMAT(1,1)=ST6(1,1)
+      SBASEMAT(2,2)=ST6(2,1)
+      SBASEMAT(3,3)=ST6(3,1)
+      SBASEMAT(1,2)=ST6(4,1)
+      SBASEMAT(2,1)=ST6(4,1)
+      SBASEMAT(1,3)=ST6(5,1)
+      SBASEMAT(3,1)=ST6(5,1)
+      SBASEMAT(2,3)=ST6(6,1)
+      SBASEMAT(3,2)=ST6(6,1)
+      VMBASE=SQRT(((ST6(1,1)-ST6(2,1))**2+
+     &     (ST6(2,1)-ST6(3,1))**2+
+     &     (ST6(3,1)-ST6(1,1))**2)/2.D0+
+     &     3.D0*(ST6(4,1)**2+ST6(5,1)**2+ST6(6,1)**2))
+      ROTBASE=0.73D0
+      ROTMAT=0.D0
+      ROTMAT(1,1)=COS(ROTBASE)
+      ROTMAT(1,2)=-SIN(ROTBASE)
+      ROTMAT(2,1)=SIN(ROTBASE)
+      ROTMAT(2,2)=COS(ROTBASE)
+      ROTMAT(3,3)=1.D0
+      DO I=1,3
+        DU(:,I)=MATMUL(ROTMAT,
+     &       (/1.03D0*XG(I,1),XG(I,2),XG(I,3)/))-XG(I,:)
+        ROT3(3,I)=ROTBASE
+      ENDDO
+      CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
+     &     0.3D0,ST6,EP6,STMID6)
+      SRMAT(1,1)=ST6(1,1)
+      SRMAT(2,2)=ST6(2,1)
+      SRMAT(3,3)=ST6(3,1)
+      SRMAT(1,2)=ST6(4,1)
+      SRMAT(2,1)=ST6(4,1)
+      SRMAT(1,3)=ST6(5,1)
+      SRMAT(3,1)=ST6(5,1)
+      SRMAT(2,3)=ST6(6,1)
+      SRMAT(3,2)=ST6(6,1)
+      SRMAT=MATMUL(ROTMAT,MATMUL(SBASEMAT,TRANSPOSE(ROTMAT)))
+      IF(MAXVAL(ABS(SRMAT-RESHAPE((/ST6(1,1),ST6(4,1),ST6(5,1),
+     &     ST6(4,1),ST6(2,1),ST6(6,1),ST6(5,1),ST6(6,1),ST6(3,1)/),
+     &     (/3,3/)))).GT.1.D-7*MAX(1.D0,MAXVAL(ABS(SRMAT)))) STOP 132
+      VMROT=SQRT(((ST6(1,1)-ST6(2,1))**2+
+     &     (ST6(2,1)-ST6(3,1))**2+
+     &     (ST6(3,1)-ST6(1,1))**2)/2.D0+
+     &     3.D0*(ST6(4,1)**2+ST6(5,1)**2+ST6(6,1)**2))
+      IF(ABS(VMROT-VMBASE).GT.1.D-7*MAX(1.D0,VMBASE)) STOP 133
+C     Repeat rigid objectivity for both diagonal orientations in the
+C     probe's initial x-z shell plane under global-Z rotation.
+      XG(1,:)=(/0.D0,0.D0,-2.D0/)
+      XG(2,:)=(/2.5D0,0.D0,-2.D0/)
+      XG(3,:)=(/2.5D0,0.D0,0.D0/)
+      ROTBASE=0.37D0
+      DU=0.D0
+      ROT3=0.D0
+      DO I=1,3
+        DU(1,I)=COS(ROTBASE)*XG(I,1)-SIN(ROTBASE)*XG(I,2)-XG(I,1)
+        DU(2,I)=SIN(ROTBASE)*XG(I,1)+COS(ROTBASE)*XG(I,2)-XG(I,2)
+        ROT3(3,I)=ROTBASE
+      ENDDO
+      CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
+     &     0.3D0,ST6,EP6,STMID6)
+      IF(MAXVAL(ABS(ST6)).GT.1.D-7.OR.MAXVAL(ABS(EP6)).GT.1.D-12)
+     &     STOP 134
+      XG(2,:)=(/2.5D0,0.D0,0.D0/)
+      XG(3,:)=(/0.D0,0.D0,0.D0/)
+      DO I=1,3
+        DU(1,I)=COS(ROTBASE)*XG(I,1)-SIN(ROTBASE)*XG(I,2)-XG(I,1)
+        DU(2,I)=SIN(ROTBASE)*XG(I,1)+COS(ROTBASE)*XG(I,2)-XG(I,2)
+      ENDDO
+      CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
+     &     0.3D0,ST6,EP6,STMID6)
+      IF(MAXVAL(ABS(ST6)).GT.1.D-7.OR.MAXVAL(ABS(EP6)).GT.1.D-12)
+     &     STOP 135
 C     Match the first triangle of the two-element NLGEOM patch: unit
 C     right-triangle geometry and its small out-of-plane corner motion.
 C     Exercise local bubble convergence and Schur symmetry away from the

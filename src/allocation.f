@@ -1000,7 +1000,7 @@ c     Bernhardi end
               nope=3
               nopeexp=9
             elseif(label.eq.'S3      ') then
-              mi(1)=max(mi(1),6)
+              mi(1)=max(mi(1),9)
               ipdyn=max(ipdyn,6)
               nope=3
               nopeexp=9
@@ -1022,7 +1022,7 @@ c     Bernhardi end
               nope=4
               nopeexp=12
             elseif(label.eq.'S4      ') then
-              mi(1)=max(mi(1),8)
+              mi(1)=max(mi(1),12)
               ipdyn=max(ipdyn,8)
               nope=4
 !     modified into C3D8I (11 nodes)

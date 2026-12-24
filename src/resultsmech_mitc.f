@@ -24,7 +24,8 @@
      &     ul(18),flocal(18),s(60,60),sbase(18,18),sm(60,60),
      &     ff(60),h,offset,
      &     emitc,numitc,gmitc,omzero,bodyzero(3),p2(3),
-     &     state_values(3)
+     &     state_values(3),uoff(18),aoff(18,18),du(3,3),
+     &     rot(3,3),vbub(3),stmid(6,3)
       indexe=ipkon(nelem)
       h=0.d0
       do j=1,3
@@ -57,12 +58,42 @@
       q(2,2)=q(1,1)
       q(3,3)=gmitc
       offset=prop(ielprop(nelem)+1)
+      call ccx_results_get_nlgeom(nlgeom_mitc3p)
       call mitc3p_recover(xg,q,ul,h,offset,st,ep)
+      if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
+        call mitc3p_offset_matrix(xg,h,offset,aoff)
+        uoff=matmul(aoff,ul)
+        do j=1,3
+          do k=1,3
+            du(k,j)=uoff(6*(j-1)+k)
+            rot(k,j)=uoff(6*(j-1)+k+3)
+          enddo
+        enddo
+      endif
       stx(1:6,1:mi(1),nelem)=0.d0
       eme(1:6,1:mi(1),nelem)=0.d0
       stx(1:6,1:6,nelem)=st
       eme(1:6,1:6,nelem)=ep
-      if(calcul_fn.ne.1) return
+      do j=1,3
+        stmid(:,j)=0.5d0*(st(:,2*j-1)+st(:,2*j))
+      enddo
+      stx(1:6,7:9,nelem)=stmid
+       if(calcul_fn.ne.1) then
+         if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
+           state_capacity=3
+           call ccx_element_state_get_trial(nelem,state_values,
+     &          state_capacity,state_length_out,state_schema_out)
+           if((state_length_out.eq.3).and.(state_schema_out.eq.1)) then
+             vbub=state_values(1:3)
+             call mitc3p_recover_nl(xg,du,rot,vbub,h,emitc,numitc,
+     &            st,ep,stmid)
+             stx(1:6,1:6,nelem)=st
+             stx(1:6,7:9,nelem)=stmid
+             eme(1:6,1:6,nelem)=ep
+           endif
+         endif
+         return
+       endif
       masszero=0
       nloadzero=0
       nbodyzero=0
@@ -83,7 +114,7 @@
 C       Evaluate a linear baseline, then copy the solver's current trial
 C       state. The nonlinear evaluation below operates on this local copy.
         iperturb_base=0
-        call e_c3d_mitc3p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+         call e_c3d_mitc3p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &       orab,ntmat_,t0,t1,ithermal,iperturb_base,plicon,nplicon,
      &       plkcon,
@@ -95,14 +126,14 @@ C       state. The nonlinear evaluation below operates on this local copy.
         state_capacity=3
         call ccx_element_state_get_trial(nelem,state_values,
      &       state_capacity,state_length_out,state_schema_out)
-        if((state_length_out.ne.3).or.(state_schema_out.ne.1)) then
+         if((state_length_out.ne.3).or.(state_schema_out.ne.1)) then
           flocal=matmul(sbase,ul)
           goto 100
         endif
 C       The copied record starts at state_values(1); offsets are zero-based.
         state_offset=0
-        state_length=3
-        state_schema=state_schema_out
+         state_length=3
+         state_schema=state_schema_out
       else
         state_offset=0
         state_length=0
@@ -119,7 +150,15 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
      &     neldummy,nbodyzero,p2,omzero,p2,0,bodyzero,state_values,
      &     state_offset,state_length,state_schema)
-        flocal=matmul(sbase,ul)-ff(1:18)
+           if((state_length.eq.3).and.(state_schema.eq.1)) then
+             vbub=state_values(1:3)
+              call mitc3p_recover_nl(xg,du,rot,vbub,h,emitc,numitc,
+     &           st,ep,stmid)
+            stx(1:6,1:6,nelem)=st
+            stx(1:6,7:9,nelem)=stmid
+            eme(1:6,1:6,nelem)=ep
+         endif
+         flocal=matmul(sbase,ul)-ff(1:18)
       else
         call e_c3d_mitc3p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
@@ -131,16 +170,16 @@ C       The copied record starts at state_values(1); offsets are zero-based.
         flocal=matmul(s(1:18,1:18),ul)
       endif
  100  continue
-      do j=1,3
-        node=kon(indexe+j)
-        do k=1,6
-          fn(k,node)=fn(k,node)+flocal(6*(j-1)+k)
-        enddo
-      enddo
-      return
+       do j=1,3
+         node=kon(indexe+j)
+         do k=1,6
+           fn(k,node)=fn(k,node)+flocal(6*(j-1)+k)
+         enddo
+       enddo
+        return
       end
 
-      subroutine resultsmech_mitc4p(co,kon,ipkon,nelem,v,stx,eme,
+       subroutine resultsmech_mitc4p(co,kon,ipkon,nelem,v,stx,eme,
      &     elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
      &     ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
      &     plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
@@ -192,9 +231,12 @@ C       The copied record starts at state_values(1); offsets are zero-based.
       offset=prop(ielprop(nelem)+1)
       call mitc4p_offset_matrix(xg,h,offset,aoff)
       ul=matmul(aoff,ul)
-      call mitc4p_recover(xg,q,ul,h,st,ep)
-      stx(1:6,1:8,nelem)=st
-      eme(1:6,1:8,nelem)=ep
+       call mitc4p_recover(xg,q,ul,h,st,ep)
+       stx(1:6,1:8,nelem)=st
+       do j=1,4
+         stx(1:6,8+j,nelem)=0.5d0*(st(1:6,2*j-1)+st(1:6,2*j))
+       enddo
+       eme(1:6,1:8,nelem)=ep
       if(calcul_fn.ne.1) return
       masszero=0
       nloadzero=0

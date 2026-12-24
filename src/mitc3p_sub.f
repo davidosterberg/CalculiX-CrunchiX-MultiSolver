@@ -25,6 +25,246 @@ C     Corner and cubic-bubble interpolation from Lee, Lee, and Bathe (2014).
       RETURN
       END
 
+      SUBROUTINE mitc3p_nodal_director(XG,ROT,VBUB)
+C     Approximate the internal director by the mean current nodal director.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),ROT(3,3)
+      REAL*8, INTENT(OUT) :: VBUB(3)
+      REAL*8 :: V1(3),V2(3),VN0(3),VN(3),DV(3,3),VAVG(3)
+      REAL*8 :: AREA,NORM
+      INTEGER :: I
+      V1=XG(2,:)-XG(1,:)
+      V2=XG(3,:)-XG(1,:)
+      VN0=(/V1(2)*V2(3)-V1(3)*V2(2),
+     &      V1(3)*V2(1)-V1(1)*V2(3),
+     &      V1(1)*V2(2)-V1(2)*V2(1)/)
+      AREA=SQRT(DOT_PRODUCT(VN0,VN0))
+      IF(AREA.LE.1.D-14) THEN
+        WRITE(*,*) '*ERROR in mitc3p_nodal_director: degenerate S3'
+        CALL EXIT(201)
+      ENDIF
+      VN0=VN0/AREA
+      VAVG=0.D0
+      DO I=1,3
+        CALL mitc3p_director_state(VN0,ROT(:,I),VN,DV)
+        VAVG=VAVG+VN
+      ENDDO
+      NORM=SQRT(DOT_PRODUCT(VAVG,VAVG))
+      IF(NORM.LE.1.D-12) THEN
+        WRITE(*,*) '*ERROR in mitc3p_nodal_director: director average'
+        CALL EXIT(201)
+      ENDIF
+      VBUB=VAVG/NORM
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_recover_nl(XG,DU,ROT,VBUB,H,E,NU,ST,EP,STMID)
+C     Recover current nonlinear shell stress and strain at both faces
+C     and at the midsurface.
+C     The constitutive response is second-Piola StVK; S output is Cauchy.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3)
+      REAL*8, INTENT(IN) :: H,E,NU
+      REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6),STMID(6,3)
+      REAL*8 :: RP(3),SP(3),TM(3,3),TMG(18,18),G(3,3)
+      REAL*8 :: EST(6),BM(6,20)
+      REAL*8 :: ENERGY,SPT(5),FINT(20),KMAT(20,20),GMOD
+      REAL*8 :: G0(3,3),G0I(3,3),FDEF(3,3),J0,JCUR
+      REAL*8 :: C12(3),C23(3),C31(3),SL(3,3),SREF(3,3)
+      REAL*8 :: SIGMA(3,3),EL(3,3),EG(3,3),DET
+      REAL*8 :: ZETA
+      INTEGER :: IP,ISIDE,IDX
+      IF((E.LE.0.D0).OR.(NU.LE.-1.D0).OR.(NU.GE.0.5D0)) THEN
+        WRITE(*,*) '*ERROR in mitc3p_recover_nl: invalid material data'
+        CALL EXIT(201)
+      ENDIF
+      RP=(/2.D0/3.D0,1.D0/6.D0,1.D0/6.D0/)
+      SP=(/1.D0/6.D0,2.D0/3.D0,1.D0/6.D0/)
+      GMOD=E/(2.D0*(1.D0+NU))
+      CALL mitc3p_csys(XG,TM,TMG)
+      ST=0.D0
+      EP=0.D0
+      STMID=0.D0
+      DO IP=1,3
+        DO ISIDE=1,3
+          IF(ISIDE.EQ.1) ZETA=-1.D0
+          IF(ISIDE.EQ.2) ZETA=1.D0
+          IF(ISIDE.EQ.3) ZETA=0.D0
+          CALL mitc3p_tl_assumed_current(XG,DU,ROT,H,RP(IP),SP(IP),
+     &         ZETA,EST,BM,VBUB)
+          CALL mitc3p_tl_point_material(XG,EST,BM,E,NU,5.D0*GMOD/6.D0,
+     &         ENERGY,SPT,FINT,KMAT)
+          CALL mitc3p_tl_current_basis(XG,DU,ROT,H,RP(IP),SP(IP),
+     &         ZETA,VBUB,G0,G)
+          C12(1)=G0(2,2)*G0(3,3)-G0(3,2)*G0(2,3)
+          C12(2)=G0(3,2)*G0(1,3)-G0(1,2)*G0(3,3)
+          C12(3)=G0(1,2)*G0(2,3)-G0(2,2)*G0(1,3)
+          C23(1)=G0(2,3)*G0(3,1)-G0(3,3)*G0(2,1)
+          C23(2)=G0(3,3)*G0(1,1)-G0(1,3)*G0(3,1)
+          C23(3)=G0(1,3)*G0(2,1)-G0(2,3)*G0(1,1)
+          C31(1)=G0(2,1)*G0(3,2)-G0(3,1)*G0(2,2)
+          C31(2)=G0(3,1)*G0(1,2)-G0(1,1)*G0(3,2)
+          C31(3)=G0(1,1)*G0(2,2)-G0(2,1)*G0(1,2)
+          J0=DOT_PRODUCT(G0(:,1),C12)
+          IF(ABS(J0).LE.1.D-14) THEN
+            WRITE(*,*) '*ERROR in mitc3p_recover_nl: singular reference'
+            CALL EXIT(201)
+          ENDIF
+          G0I(1,:)=C12/J0
+          G0I(2,:)=C23/J0
+          G0I(3,:)=C31/J0
+          FDEF=MATMUL(G, G0I)
+          C12(1)=FDEF(2,2)*FDEF(3,3)-FDEF(3,2)*FDEF(2,3)
+          C12(2)=FDEF(3,2)*FDEF(1,3)-FDEF(1,2)*FDEF(3,3)
+          C12(3)=FDEF(1,2)*FDEF(2,3)-FDEF(2,2)*FDEF(1,3)
+          JCUR=DOT_PRODUCT(FDEF(:,1),C12)
+          IF(JCUR.LE.1.D-12) THEN
+            WRITE(*,*) '*ERROR in mitc3p_recover_nl: nonpositive J'
+            CALL EXIT(201)
+          ENDIF
+          SL=0.D0
+          SL(1,1)=SPT(1)
+          SL(2,2)=SPT(2)
+          SL(1,2)=SPT(3)
+          SL(2,1)=SPT(3)
+          SL(1,3)=SPT(4)
+          SL(3,1)=SPT(4)
+          SL(2,3)=SPT(5)
+          SL(3,2)=SPT(5)
+          SREF=MATMUL(TRANSPOSE(TM),MATMUL(SL,TM))
+          SIGMA=MATMUL(FDEF,MATMUL(SREF,TRANSPOSE(FDEF)))/JCUR
+          CALL mitc3p_tl_local_strain(XG,EST,NU,TM,EL)
+          EG=MATMUL(TRANSPOSE(TM),MATMUL(EL,TM))
+          IF(ISIDE.LE.2) THEN
+            IDX=2*(IP-1)+ISIDE
+            ST(:,IDX)=(/SIGMA(1,1),SIGMA(2,2),SIGMA(3,3),
+     &           SIGMA(1,2),SIGMA(1,3),SIGMA(2,3)/)
+            EP(:,IDX)=(/EG(1,1),EG(2,2),EG(3,3),EG(1,2),
+     &           EG(1,3),EG(2,3)/)
+          ELSE
+            STMID(:,IP)=(/SIGMA(1,1),SIGMA(2,2),SIGMA(3,3),
+     &           SIGMA(1,2),SIGMA(1,3),SIGMA(2,3)/)
+          ENDIF
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_local_strain(XG,EST,NU,TM,EL)
+C     Convert covariant Green-Lagrange strain to the local material frame.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),EST(6),NU,TM(3,3)
+      REAL*8, INTENT(OUT) :: EL(3,3)
+      REAL*8 :: XL(3,3),A(2,2),AI(2,2),EC(2,2),EP2(2,2)
+      REAL*8 :: P(5,5),ECOV(5),EPSV(5),SV(2),SP(2),DET
+      INTEGER :: I,K
+      DO I=1,3
+        XL(I,:)=MATMUL(TM,XG(I,:))
+      ENDDO
+      A(1,1)=XL(2,1)-XL(1,1)
+      A(1,2)=XL(2,2)-XL(1,2)
+      A(2,1)=XL(3,1)-XL(1,1)
+      A(2,2)=XL(3,2)-XL(1,2)
+      DET=A(1,1)*A(2,2)-A(1,2)*A(2,1)
+      IF(ABS(DET).LE.1.D-14) THEN
+        WRITE(*,*) '*ERROR in mitc3p_tl_local_strain: singular metric'
+        CALL EXIT(201)
+      ENDIF
+      AI(1,1)= A(2,2)/DET
+      AI(1,2)=-A(1,2)/DET
+      AI(2,1)=-A(2,1)/DET
+      AI(2,2)= A(1,1)/DET
+      ECOV=(/EST(1),EST(2),2.D0*EST(4),2.D0*EST(5),2.D0*EST(6)/)
+      P=0.D0
+      DO K=1,3
+        EC=0.D0
+        IF(K.EQ.1) EC(1,1)=1.D0
+        IF(K.EQ.2) EC(2,2)=1.D0
+        IF(K.EQ.3) THEN
+          EC(1,2)=0.5D0
+          EC(2,1)=0.5D0
+        ENDIF
+        EP2=MATMUL(AI,MATMUL(EC,TRANSPOSE(AI)))
+        P(1,K)=EP2(1,1)
+        P(2,K)=EP2(2,2)
+        P(3,K)=2.D0*EP2(1,2)
+      ENDDO
+      DO K=4,5
+        SV=0.D0
+        IF(K.EQ.4) SV(1)=0.5D0
+        IF(K.EQ.5) SV(2)=0.5D0
+        SP=MATMUL(AI,SV)
+        P(4,K)=2.D0*SP(1)
+        P(5,K)=2.D0*SP(2)
+      ENDDO
+      EPSV=MATMUL(P,ECOV)
+      EL=0.D0
+      EL(1,1)=EPSV(1)
+      EL(2,2)=EPSV(2)
+      EL(1,2)=0.5D0*EPSV(3)
+      EL(2,1)=EL(1,2)
+      EL(1,3)=0.5D0*EPSV(4)
+      EL(3,1)=EL(1,3)
+      EL(2,3)=0.5D0*EPSV(5)
+      EL(3,2)=EL(2,3)
+      EL(3,3)=-NU/(1.D0-NU)*(EL(1,1)+EL(2,2))
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_current_basis(XG,DU,ROT,H,R,S,ZETA,
+     &     VBUB,G0,G)
+C     Reference and current covariant bases used for F=G*inverse(G0).
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),H,R,S,ZETA
+      REAL*8, INTENT(IN) :: VBUB(3)
+      REAL*8, INTENT(OUT) :: G0(3,3),G(3,3)
+      REAL*8 :: F(4),FR(4),FS(4),HR(3),HS(3),VN0(3),VN(3,4)
+      REAL*8 :: XCUR(3,3),NORM,BNORM,DVN(3,3)
+      INTEGER :: I
+      VN0(1)=(XG(2,2)-XG(1,2))*(XG(3,3)-XG(1,3))-
+     &       (XG(2,3)-XG(1,3))*(XG(3,2)-XG(1,2))
+      VN0(2)=(XG(2,3)-XG(1,3))*(XG(3,1)-XG(1,1))-
+     &       (XG(2,1)-XG(1,1))*(XG(3,3)-XG(1,3))
+      VN0(3)=(XG(2,1)-XG(1,1))*(XG(3,2)-XG(1,2))-
+     &       (XG(2,2)-XG(1,2))*(XG(3,1)-XG(1,1))
+      NORM=SQRT(DOT_PRODUCT(VN0,VN0))
+      IF(NORM.LE.1.D-14) THEN
+        WRITE(*,*) '*ERROR in mitc3p_tl_current_basis: degenerate S3'
+        CALL EXIT(201)
+      ENDIF
+      VN0=VN0/NORM
+      DO I=1,3
+        CALL mitc3p_director_state(VN0,ROT(:,I),VN(:,I),DVN)
+        XCUR(:,I)=XG(I,:)+DU(:,I)
+      ENDDO
+      BNORM=SQRT(DOT_PRODUCT(VBUB,VBUB))
+      IF(BNORM.GT.1.D-14) THEN
+        VN(:,4)=VBUB/BNORM
+      ELSE
+        VN(:,4)=(VN(:,1)+VN(:,2)+VN(:,3))/3.D0
+      ENDIF
+      CALL mitc3p_shape(R,S,F,FR,FS)
+      HR=(/-1.D0,1.D0,0.D0/)
+      HS=(/-1.D0,0.D0,1.D0/)
+      G0=0.D0
+      G=0.D0
+      DO I=1,3
+        G0(:,1)=G0(:,1)+HR(I)*XG(I,:)+0.5D0*ZETA*H*FR(I)*VN0
+        G0(:,2)=G0(:,2)+HS(I)*XG(I,:)+0.5D0*ZETA*H*FS(I)*VN0
+        G0(:,3)=G0(:,3)+0.5D0*H*F(I)*VN0
+        G(:,1)=G(:,1)+HR(I)*XCUR(:,I)+0.5D0*ZETA*H*FR(I)*VN(:,I)
+        G(:,2)=G(:,2)+HS(I)*XCUR(:,I)+0.5D0*ZETA*H*FS(I)*VN(:,I)
+        G(:,3)=G(:,3)+0.5D0*H*F(I)*VN(:,I)
+      ENDDO
+      G0(:,1)=G0(:,1)+0.5D0*ZETA*H*FR(4)*VN0
+      G0(:,2)=G0(:,2)+0.5D0*ZETA*H*FS(4)*VN0
+      G0(:,3)=G0(:,3)+0.5D0*H*F(4)*VN0
+      G(:,1)=G(:,1)+0.5D0*ZETA*H*FR(4)*VN(:,4)
+      G(:,2)=G(:,2)+0.5D0*ZETA*H*FS(4)*VN(:,4)
+      G(:,3)=G(:,3)+0.5D0*H*F(4)*VN(:,4)
+      RETURN
+      END
+
       SUBROUTINE mitc3p_rotate_director(VN,V1,V2,ALPHA,BETA,VNEW)
 C     Apply one incremental finite rotation to a MITC3+ director.
 C     ALPHA and BETA are rotations about the current V1 and V2 axes,
@@ -975,8 +1215,66 @@ C     bubble director and all 20 element DOFs retained before condensation.
       RETURN
       END
 
+C     Try the committed director and a nodal-director seed. Large finite
+C     rotations can put Newton in a high-energy local bubble branch when
+C     started only from the previous increment's director.
       SUBROUTINE mitc3p_tl_bubble_equilibrium(XG,DU,ROT,VBUB,H,E,NU,
      &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H,E,NU,RTOL
+      INTEGER, INTENT(IN) :: MAXIT
+      REAL*8, INTENT(OUT) :: ENERGY,F18(18),K18(18,18),VBOUT(3)
+      INTEGER, INTENT(OUT) :: NITER,IFAIL
+      REAL*8 :: VMEAN(3),EOLD,EMEAN,FOLD(18),FMEAN(18)
+      REAL*8 :: KOLD(18,18),KMEAN(18,18),BOLD(3),BMEAN(3),DIST
+      INTEGER :: IOLD,IMEAN,IFOLD,IFMEAN
+      CALL mitc3p_nodal_director(XG,ROT,VMEAN)
+      DIST=SQRT(DOT_PRODUCT(VBUB-VMEAN,VBUB-VMEAN))
+      CALL mitc3p_tl_bubble_equilibrium_seed(XG,DU,ROT,VBUB,H,E,NU,
+     &     RTOL,MAXIT,EOLD,FOLD,KOLD,BOLD,IOLD,IFOLD)
+      IF(DIST.LE.1.D-8) THEN
+        ENERGY=EOLD
+        F18=FOLD
+        K18=KOLD
+        VBOUT=BOLD
+        NITER=IOLD
+        IFAIL=IFOLD
+        RETURN
+      ENDIF
+      CALL mitc3p_tl_bubble_equilibrium_seed(XG,DU,ROT,VMEAN,H,E,NU,
+     &     RTOL,MAXIT,EMEAN,FMEAN,KMEAN,BMEAN,IMEAN,IFMEAN)
+      NITER=IOLD+IMEAN
+      IF(IFOLD.EQ.0.AND.IFMEAN.EQ.0) THEN
+        IF(EMEAN.LT.EOLD) THEN
+          ENERGY=EMEAN
+          F18=FMEAN
+          K18=KMEAN
+          VBOUT=BMEAN
+        ELSE
+          ENERGY=EOLD
+          F18=FOLD
+          K18=KOLD
+          VBOUT=BOLD
+        ENDIF
+        IFAIL=0
+      ELSEIF(IFMEAN.EQ.0) THEN
+        ENERGY=EMEAN
+        F18=FMEAN
+        K18=KMEAN
+        VBOUT=BMEAN
+        IFAIL=0
+      ELSE
+        ENERGY=EOLD
+        F18=FOLD
+        K18=KOLD
+        VBOUT=BOLD
+        IFAIL=IFOLD
+      ENDIF
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_bubble_equilibrium_seed(XG,DU,ROT,VBUB,
+     &     H,E,NU,RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL)
 C     Solve the two nonlinear internal bubble equilibrium equations by
 C     element-local Newton iterations, then return the condensed response.
 C     VBOUT is the updated director and must be retained by the caller.

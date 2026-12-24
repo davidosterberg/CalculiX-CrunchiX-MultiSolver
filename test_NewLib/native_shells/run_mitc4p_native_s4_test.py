@@ -16,7 +16,9 @@ CASE = "mitc4p_native_s4_patch"
 FLOAT = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[Ee][-+]?\d+)?"
 
 
-def field_values(frd: str, step: int, field: str) -> dict[int, list[float]]:
+def field_values(
+    frd: str, step: int, field: str, expected_nodes: set[int] | None = None
+) -> dict[int, list[float]]:
     blocks = re.split(r"(?=^\s*1PSTEP\s)", frd, flags=re.MULTILINE)
     target_step = step + 1
     block = None
@@ -37,8 +39,13 @@ def field_values(frd: str, step: int, field: str) -> dict[int, list[float]]:
     values = {}
     for node, row in re.findall(r"^\s*-1\s+(\d+)(.*)$", data, re.MULTILINE):
         values[int(node)] = [float(value) for value in re.findall(FLOAT, row)]
-    if set(values) != {1, 2, 3, 4}:
-        raise AssertionError(f"FRD step {step + 1} {field} does not contain all shell nodes: {values}")
+    if expected_nodes is None:
+        expected_nodes = {1, 2, 3, 4}
+    if set(values) != expected_nodes:
+        raise AssertionError(
+            f"FRD step {step + 1} {field} nodes {set(values)} "
+            f"do not match expected nodes {expected_nodes}: {values}"
+        )
     return values
 
 
@@ -88,8 +95,10 @@ def main() -> int:
                 raise AssertionError(f"{job}: expected direct four-node shell FRD topology")
             if not re.search(r"^\s*-2\s+1\s+2\s+3\s+4\s*$", frd, re.MULTILINE):
                 raise AssertionError(f"{job}: expected the original four-node connectivity")
-            if len(re.findall(r"^\s*1PSTEP\s", frd, re.MULTILINE)) != 10:
-                raise AssertionError(f"{job}: expected five output fields in each of two steps")
+            if len(re.findall(r"^\s*1PSTEP\s", frd, re.MULTILINE)) != 16:
+                raise AssertionError(
+                    f"{job}: expected eight output fields in each of two steps"
+                )
 
         # Step 1: a symmetric pair of x forces generates uniform extension.
         # Total force=100 N, area=0.1 mm^2, so sigma_x=1000 MPa.
@@ -99,26 +108,49 @@ def main() -> int:
         for job, frd in frds.items():
             step1_disp = field_values(frd, 0, "DISP")
             step1_stress = field_values(frd, 0, "STRESS")
+            step1_smid = field_values(frd, 0, "STRMID")
+            step1_sneg = field_values(frd, 0, "STRNEG")
+            step1_spos = field_values(frd, 0, "STRPOS")
             step1_strain = field_values(frd, 0, "TOSTRAIN")
             step2_disp = field_values(frd, 1, "DISP")
             step2_stress = field_values(frd, 1, "STRESS")
+            step2_smid = field_values(frd, 1, "STRMID")
+            step2_sneg = field_values(frd, 1, "STRNEG")
+            step2_spos = field_values(frd, 1, "STRPOS")
             step2_strain = field_values(frd, 1, "TOSTRAIN")
             step1_force = field_values(frd, 0, "FORC")
             step2_force = field_values(frd, 1, "FORC")
 
             for node in (2, 3):
                 close(step1_disp[node][0], 4.333333e-3, 2.e-8, f"{job} step 1 node {node} U1")
-                close(step1_stress[node][0], 1000.0, 0.1, f"{job} step 1 node {node} SXX")
-                close(step1_stress[node][1], 300.0, 0.1, f"{job} step 1 node {node} SYY")
+                close(step1_stress[node][0], 1000.0, 0.1,
+                      f"{job} step 1 node {node} SXX")
+                close(step1_stress[node][1], 300.0, 0.1,
+                      f"{job} step 1 node {node} SYY")
+                if job != "legacy_s4_reference":
+                    for values, field in ((step1_smid, "SMID"),
+                                          (step1_sneg, "SNEG"),
+                                          (step1_spos, "SPOS")):
+                        close(values[node][0], 1000.0, 0.1,
+                              f"{job} step 1 node {node} {field} SXX")
+                        close(values[node][1], 300.0, 0.1,
+                              f"{job} step 1 node {node} {field} SYY")
                 close(step1_strain[node][0], 4.333333e-3, 5.e-7, f"{job} step 1 node {node} EXX")
                 close(step1_strain[node][2], -1.857143e-3, 2.e-7, f"{job} step 1 node {node} EZZ")
                 close(step1_force[node][0], 50.0, 0.1, f"{job} step 1 node {node} FX")
 
                 close(step2_disp[node][1], 1.238095e-2, 1.e-7, f"{job} step 2 node {node} U2")
+                close(step2_stress[node][3], 1000.0, 0.1,
+                      f"{job} step 2 node {node} SXY")
                 if job == CASE:
                     close(step2_disp[node][5], 6.190476e-3, 5.e-8,
                           f"{job} step 2 node {node} free drilling rotation")
-                close(step2_stress[node][3], 1000.0, 0.1, f"{job} step 2 node {node} SXY")
+                if job != "legacy_s4_reference":
+                    for values, field in ((step2_smid, "SMID"),
+                                          (step2_sneg, "SNEG"),
+                                          (step2_spos, "SPOS")):
+                        close(values[node][3], 1000.0, 0.1,
+                              f"{job} step 2 node {node} {field} SXY")
                 close(step2_strain[node][3], 6.190476e-3, 5.e-7, f"{job} step 2 node {node} EXY tensor")
                 close(step2_force[node][1], 50.0, 0.1, f"{job} step 2 node {node} FY")
 
@@ -282,7 +314,7 @@ U
         print("  FORM=MITC4+ rejects a section that includes S3")
         print("  step 1 uniform extension: U1=0.00433333 mm, SXX=1000 MPa, SYY=300 MPa")
         print("  step 2 uniform shear: U2=0.0123810 mm, SXY=1000 MPa")
-        print("  DISP/FORC/STRESS/TOSTRAIN records are present at all four shell nodes")
+    print("  DISP/FORC/SMID/SNEG/SPOS/TOSTRAIN records are present at shell nodes")
     return 0
 
 

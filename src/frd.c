@@ -66,8 +66,9 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
   ITG null,one,i,j,k,indexe,nemax,nlayer,noutloc,iset,iselect,ncomp,nope,
     nodes,ifield[7],nfield[2],icomp[7],ifieldstate[*nstate_],two,three,
     icompstate[*nstate_],ip0=0,ip1=1,ip2=2,ip3=3,ip4=4,ip5=5,ip6=6,ip7=7,
-    ip8=8,ip9=9,ip10=10,ip11=11,ip12=12,imat,nelout,ioutall=0,*inumshell=NULL,
-    nterms,nout,noutplus,noutmin,mt=mi[1]+1,iflag,numfield,iorienloc;
+    ip8=8,ip9=9,ip10=10,ip11=11,ip12=12,imat,nelout,ioutall=0,
+    nterms,nout,noutplus,noutmin,mt=mi[1]+1,iflag,numfield,iorienloc,
+    iforce,*inumshell=NULL;
 
   ITG ncompscalar=1,ifieldscalar[1]={1},icompscalar[1]={0},
     nfieldscalar[2]={1,0};
@@ -1064,7 +1065,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
   if((*nmethod!=5)||(*mode==-1)){
     if((strcmp1(&filab[174],"S   ")==0)&&(*ithermal!=2)){
       iselect=1;
-  
+
       frdset(&filab[174],set,&iset,istartset,iendset,ialset,
 	     inum,&noutloc,&nout,nset,&noutmin,&noutplus,&iselect,
 	     ngraph);
@@ -1079,10 +1080,11 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
       fprintf(f1," -5  SXY         1    4    1    2\n");
       fprintf(f1," -5  SYZ         1    4    2    3\n");
       fprintf(f1," -5  SZX         1    4    3    1\n");
-  
-      frdselect(stn,stn,&iset,&nkcoords,inum,m1,istartset,iendset,
-		ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
-		nfieldtensor,&iselect,m2,f1,output,m3);
+
+      frdselect(stn,stn,&iset,&nkcoords,inum,m1,
+                istartset,iendset,
+                ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
+                nfieldtensor,&iselect,m2,f1,output,m3);
   
     }
   }
