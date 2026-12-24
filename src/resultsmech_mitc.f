@@ -96,7 +96,8 @@ C       state. The nonlinear evaluation below operates on this local copy.
           flocal=matmul(sbase,ul)
           goto 100
         endif
-        state_offset=1
+C       The copied record starts at state_values(1); offsets are zero-based.
+        state_offset=0
         state_length=3
         state_schema=state_schema_out
       else

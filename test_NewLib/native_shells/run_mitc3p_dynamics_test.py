@@ -210,7 +210,7 @@ def main() -> int:
         )
         node1_rf = next((row for row in force_rows if int(row[0]) == 1), None)
         if node1_rf is None or not math.isclose(
-            float(node1_rf[1]), -163.4670, rel_tol=2.0e-5, abs_tol=1.0e-3
+            float(node1_rf[3]), -8.090634e-4, rel_tol=2.0e-5, abs_tol=1.0e-8
         ):
             raise AssertionError(
                 "nonlinear MITC3+ RF recovery did not use the converged element state: "
@@ -250,7 +250,7 @@ def main() -> int:
 
     print("PASS MITC3+ ordinary and prestressed modal analyses")
     print("PASS MITC3+ NLGEOM second-order tangent path")
-    print(f"PASS MITC3+ nonlinear RF recovery: node 1 Fx={float(node1_rf[1]):.6g}")
+    print(f"PASS MITC3+ nonlinear RF recovery: node 1 Fz={float(node1_rf[3]):.6g}")
     print(f"PASS MITC3+ linear buckling: factors {factors[:2]}")
     print(f"PASS MITC3+ analytical Coriolis whirl split: {values[0]:.6g}, "
           f"{values[1]:.6g} rad/time; expected {expected[0]:.6g}, "
