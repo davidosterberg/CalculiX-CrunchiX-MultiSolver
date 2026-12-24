@@ -23727,18 +23727,18 @@ real part is stored):
   requests in between, irrespective whether these output requests are on the
   same keyword card or on different keyword cards).
 \item SF [STRESS]: total stress in CFD-calculations. 
-\item SMID [STRMID]: true (Cauchy) stress at the midsurface of a shell. This can
-  only be used for shell elements which have been defined as user
-  elements. It cannot be used of shell elements the label of which starts with
-  S, since these are expanded into volumetric elements. 
-\item SNEG [STRNEG]: true (Cauchy) stress at the negative surface of a shell. This can
-  only be used for shell elements which have been defined as user
-  elements. It cannot be used of shell elements the label of which starts with
-  S, since these are expanded into volumetric elements.
-\item SPOS [STRPOS]: true (Cauchy) stress at the positive surface of a shell. This can
-  only be used for shell elements which have been defined as user
-  elements. It cannot be used of shell elements the label of which starts with
-  S, since these are expanded into volumetric elements. 
+\item SMID [STRMID]: true (Cauchy) stress at the midsurface of a shell. For
+  native MITC S3 and S4 shells, this is recovered separately from the ordinary
+  S field and extrapolated to the original shell nodes. It is also available
+  for supported user-defined shell elements.
+\item SNEG [STRNEG]: true (Cauchy) stress at the negative surface of a shell.
+  For native MITC S3 and S4 shells, this is recovered separately from the
+  ordinary S field and extrapolated to the original shell nodes. It is also
+  available for supported user-defined shell elements.
+\item SPOS [STRPOS]: true (Cauchy) stress at the positive surface of a shell.
+  For native MITC S3 and S4 shells, this is recovered separately from the
+  ordinary S field and extrapolated to the original shell nodes. It is also
+  available for supported user-defined shell elements.
 \item SVF [VSTRES]: viscous stress in CFD-calculations. 
 \item SDV [SDV]: the internal state variables.
 \item THE [THSTRAIN]: strain. This is the thermal strain calculated by
@@ -23750,6 +23750,14 @@ real part is stored):
   \cite{Zienkiewiczzhu2}(cf. Section \ref{errorestimators}). Notice that ZZS
   and ERR are mutually exclusive.
 \end{itemize}
+
+For native MITC S3 and S4 elements, request S, SMID, SNEG and SPOS together
+when both the ordinary structural stress and shell section stresses are
+required. S is the ordinary stress field from the element formulation; where
+the shell is expanded internally into volumetric elements, those expanded
+element stresses contribute to S. SMID, SNEG and SPOS are distinct shell
+section fields and do not replace or redefine S. Thus S is not a shell-only
+midsurface field, and shell-face stresses should be read from SNEG and SPOS.
 
 The selected variables are stored for the complete model. Due to the averaging process jumps at
 material interfaces are smeared out unless you model the materials on

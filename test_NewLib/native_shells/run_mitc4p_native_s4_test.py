@@ -158,6 +158,77 @@ def main() -> int:
                 close(step1_force[node][0], -50.0, 0.1, f"{job} step 1 support node {node} FX")
                 close(step2_force[node][1], -50.0, 0.1, f"{job} step 2 support node {node} FY")
 
+        # A small out-of-plane tip load bends the shell through its thickness.
+        # Reversing the element normal must exchange the two face fields while
+        # leaving the midsurface field unchanged.
+        bending = """*HEADING
+MITC4+ bending stress-output orientation probe
+*NODE,NSET=ALLNODES
+1,0.,0.,0.
+2,1.,0.,0.
+3,1.,1.,0.
+4,0.,1.,0.
+*ELEMENT,TYPE=S4,ELSET=SHELL
+1,1,2,3,4
+*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT,FORM=MITC4+
+0.1
+*MATERIAL,NAME=MAT
+*ELASTIC
+210000.,0.3
+*BOUNDARY
+1,1,6,0.
+4,1,6,0.
+*STEP
+*STATIC
+1.,1.,1.e-6,1.
+*CLOAD
+2,3,0.001
+3,3,0.001
+*EL FILE,OUTPUT=2D
+S,SMID,SNEG,SPOS
+*END STEP
+"""
+        bending_results: dict[str, dict[str, dict[int, list[float]]]] = {}
+        for job, deck in (
+            ("bending_s4_normal", bending),
+            ("bending_s4_reversed", bending.replace(
+                "1,1,2,3,4", "1,1,4,3,2", 1)),
+        ):
+            (work / f"{job}.inp").write_text(deck)
+            run = subprocess.run(
+                [str(executable), job], cwd=work,
+                capture_output=True, text=True, check=False
+            )
+            if run.returncode != 0 or "Job finished" not in run.stdout:
+                raise AssertionError(
+                    f"{job} solver run failed\n{run.stdout}\n{run.stderr}"
+                )
+            frd = (work / f"{job}.frd").read_text(errors="replace")
+            bending_results[job] = {
+                field: field_values(frd, 0, field)
+                for field in ("STRMID", "STRNEG", "STRPOS")
+            }
+
+        normal = bending_results["bending_s4_normal"]
+        reversed_faces = bending_results["bending_s4_reversed"]
+        for node in range(1, 5):
+            for component in range(6):
+                close(normal["STRMID"][node][component], 0.0, 1.e-8,
+                      f"bending node {node} SMID component {component + 1}")
+                close(normal["STRNEG"][node][component],
+                      -normal["STRPOS"][node][component], 1.e-5,
+                      f"bending node {node} opposite face stress component {component + 1}")
+                close(normal["STRNEG"][node][component],
+                      reversed_faces["STRPOS"][node][component], 1.e-5,
+                      f"reversed orientation node {node} SNEG/SPOS component {component + 1}")
+                close(normal["STRPOS"][node][component],
+                      reversed_faces["STRNEG"][node][component], 1.e-5,
+                      f"reversed orientation node {node} SPOS/SNEG component {component + 1}")
+            if max(abs(x) for x in normal["STRNEG"][node]) < 0.1:
+                raise AssertionError(
+                    f"bending node {node}: expected nonzero face stress"
+                )
+
         mixed = """*HEADING
 FORM=MITC mixed S3/S4 section dispatch
 *NODE
@@ -308,6 +379,7 @@ U
                 )
 
         print("PASS native S4 formulation keyword and mixed S3/S4 dispatch")
+        print("PASS bending SMID/face stress separation and reversed face ordering")
         print("PASS OFFSET=0.5 tensile load matches the equivalent midsurface moment")
         print("  FORM=MITC4+ and FORM=MITC match the analytical native patch")
         print("  FORM=MITC selects native MITC3+ for ordinary S3, including mixed sections")
