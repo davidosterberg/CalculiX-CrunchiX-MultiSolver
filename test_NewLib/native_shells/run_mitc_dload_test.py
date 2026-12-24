@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Exercise native MITC3+/MITC4+ shell pressure loads."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+FLOAT = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[Ee][-+]?\d+)?"
+
+
+def deck(kind: str, label: str, nlgeom: bool) -> str:
+    if kind == "S3":
+        nodes = "1,0.,0.,0.\n2,1.,0.,0.\n3,0.,1.,0."
+        elem = "1,1,2,3"
+        form = "MITC3+"
+    else:
+        nodes = "1,0.,0.,0.\n2,1.,0.,0.\n3,1.,1.,0.\n4,0.,1.,0."
+        elem = "1,1,2,3,4"
+        form = "MITC4+"
+    nl = ",NLGEOM=YES" if nlgeom else ""
+    magnitude = "1.e-3" if nlgeom else "1."
+    return f"""*HEADING
+Native {kind} pressure load check
+*NODE,NSET=N
+{nodes}
+*ELEMENT,TYPE={kind},ELSET=E
+{elem}
+*SHELL SECTION,ELSET=E,MATERIAL=M,FORM={form}
+0.1
+*MATERIAL,NAME=M
+*ELASTIC
+210000.,0.3
+*BOUNDARY
+1,1,6,0.
+*STEP{nl}
+*STATIC
+1.,1.,1.e-6,1.
+*DLOAD
+E,{label},{magnitude}
+*NODE PRINT,NSET=N
+U
+*END STEP
+"""
+
+
+def displacements(dat: str) -> dict[int, list[float]]:
+    marker = "displacements (v(i),i=1..ndof)"
+    pos = dat.rfind(marker)
+    if pos < 0:
+        raise AssertionError("nodal displacement output is missing")
+    result: dict[int, list[float]] = {}
+    for line in dat[pos:].splitlines():
+        match = re.match(rf"\s*(\d+)\s+({FLOAT}(?:\s+{FLOAT}){{5}})\s*$", line)
+        if match:
+            result[int(match.group(1))] = [float(v) for v in match.group(2).split()]
+    if not result:
+        raise AssertionError("could not parse nodal displacements")
+    return result
+
+
+def run(executable: Path, folder: Path, kind: str, label: str,
+        nlgeom: bool) -> dict[int, list[float]]:
+    job = f"{kind.lower()}_{label.lower()}_{'nl' if nlgeom else 'lin'}"
+    (folder / f"{job}.inp").write_text(deck(kind, label, nlgeom))
+    proc = subprocess.run([str(executable), job], cwd=folder,
+                          capture_output=True, text=True, check=False)
+    if proc.returncode or "Job finished" not in proc.stdout:
+        raise AssertionError(f"{job} failed\n{proc.stdout}\n{proc.stderr}")
+    return displacements((folder / f"{job}.dat").read_text(errors="replace"))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ccx", type=Path, required=True)
+    args = parser.parse_args()
+    exe = args.ccx.resolve()
+    with tempfile.TemporaryDirectory(prefix="mitc-dload-") as temp:
+        folder = Path(temp)
+        for kind in ("S3", "S4"):
+            p = run(exe, folder, kind, "P", False)
+            p1 = run(exe, folder, kind, "P1", False)
+            p2 = run(exe, folder, kind, "P2", False)
+            if max(abs(row[2]) for row in p.values()) < 1.e-8:
+                raise AssertionError(f"{kind} pressure response is zero")
+            for node in p:
+                for dof in range(6):
+                    if abs(p[node][dof] - p1[node][dof]) > 1.e-10:
+                        raise AssertionError(f"{kind} P and P1 differ")
+                    if 2 <= dof <= 4 and abs(p[node][dof] + p2[node][dof]) > 1.e-10:
+                        raise AssertionError(f"{kind} P2 did not reverse P")
+            nl = run(exe, folder, kind, "P", True)
+            if max(row[2] for row in nl.values()) <= 0.:
+                raise AssertionError(f"{kind} NLGEOM pressure sign is incorrect")
+            print(f"PASS {kind} P/P1/P2 signs and NLGEOM follower-load solve")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

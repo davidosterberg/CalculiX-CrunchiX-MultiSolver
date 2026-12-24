@@ -16,6 +16,8 @@
       real*8 rot_save(3,4),epsh
       real*8 fint24(24),kt24(24,24),energy24,symerr
       real*8 fdrill(24),edrill
+      real*8 xpert(4,3),fpres(24),fplus(24),fminus(24)
+      real*8 kpres(24,24),epsp
       integer i,j,k,p,icase
       dm=0.d0
       dm(1,1)=230769.230769d0
@@ -386,10 +388,30 @@
       call mitc4p_tl_drilling_force(x,du_save,rot_save,8076.923d0,
      &     fdrill)
       if(edrill.gt.1.d-14.or.maxval(abs(fdrill)).gt.1.d-7) stop 29
+      xpert=x
+      call mitc4p_follower_pressure(xpert,2.3d0,fpres,kpres)
+      epsp=1.d-6
+      fdiff=0.d0
+      do j=1,12
+        i=(j-1)/3+1
+        k=mod(j-1,3)+1
+        xpert(i,k)=xpert(i,k)+epsp
+        call mitc4p_follower_pressure(xpert,2.3d0,fplus,kt24)
+        xpert(i,k)=xpert(i,k)-2.d0*epsp
+        call mitc4p_follower_pressure(xpert,2.3d0,fminus,kt24)
+        xpert(i,k)=xpert(i,k)+epsp
+        fdiff=max(fdiff,maxval(abs((fplus-fminus)/(2.d0*epsp)-
+     &       kpres(:,6*(i-1)+k))))
+      enddo
+      if(fdiff.gt.1.d-8) then
+        print *, 'MITC4 pressure tangent error ',fdiff
+        stop 31
+      endif
       print *, 'PASS MITC4+ local/global and drilling kernel checks'
       print *, 'PASS MITC4+ finite rigid-rotation objectivity and linear limit'
       print *, 'PASS MITC4+ analytical director Hessian'
       print *, 'PASS MITC4+ analytical assumed-strain Hessian'
       print *, 'PASS MITC4+ StVK material/geometric integral'
       print *, 'PASS MITC4+ objective drilling under finite rigid rotation'
+      print *, 'PASS MITC4+ consistent follower-pressure tangent'
       end

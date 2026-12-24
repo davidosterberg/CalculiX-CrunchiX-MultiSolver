@@ -1694,3 +1694,68 @@ C     Same interface and row convention as the US3 us3_csys routine.
       ENDDO
       RETURN
       END
+      SUBROUTINE mitc4p_follower_pressure(X,P,F,K)
+C     Consistent follower pressure and tangent on the current S4 surface.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),P
+      REAL*8, INTENT(OUT) :: F(24),K(24,24)
+      REAL*8 :: Q(2),R,S,N(4),DR(4),DS(4),XR(3),XS(3),AV(3)
+      REAL*8 :: E(3),DAV(3),D1(3),D2(3),WT
+      INTEGER :: IQ,JQ,A,I,C,D,ROW,COL
+      Q=(/-1.D0/SQRT(3.D0),1.D0/SQRT(3.D0)/)
+      F=0.D0
+      K=0.D0
+      DO JQ=1,2
+        S=Q(JQ)
+        DO IQ=1,2
+          R=Q(IQ)
+          N(1)=0.25D0*(1.D0-R)*(1.D0-S)
+          N(2)=0.25D0*(1.D0+R)*(1.D0-S)
+          N(3)=0.25D0*(1.D0+R)*(1.D0+S)
+          N(4)=0.25D0*(1.D0-R)*(1.D0+S)
+          DR(1)=-0.25D0*(1.D0-S)
+          DR(2)= 0.25D0*(1.D0-S)
+          DR(3)= 0.25D0*(1.D0+S)
+          DR(4)=-0.25D0*(1.D0+S)
+          DS(1)=-0.25D0*(1.D0-R)
+          DS(2)=-0.25D0*(1.D0+R)
+          DS(3)= 0.25D0*(1.D0+R)
+          DS(4)= 0.25D0*(1.D0-R)
+          XR=0.D0
+          XS=0.D0
+          DO A=1,4
+            XR=XR+DR(A)*X(A,:)
+            XS=XS+DS(A)*X(A,:)
+          ENDDO
+          CALL mitc4p_cross(XR,XS,AV)
+          WT=1.D0
+          DO I=1,4
+            ROW=6*(I-1)
+            F(ROW+1:ROW+3)=F(ROW+1:ROW+3)+P*N(I)*AV*WT
+            DO A=1,4
+              DO D=1,3
+                E=0.D0
+                E(D)=1.D0
+                CALL mitc4p_cross(E,XS,D1)
+                CALL mitc4p_cross(XR,E,D2)
+                DAV=DR(A)*D1+DS(A)*D2
+                COL=6*(A-1)+D
+                K(ROW+1:ROW+3,COL)=K(ROW+1:ROW+3,COL)+
+     &               P*N(I)*DAV*WT
+              ENDDO
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_cross(A,B,C)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: A(3),B(3)
+      REAL*8, INTENT(OUT) :: C(3)
+      C(1)=A(2)*B(3)-A(3)*B(2)
+      C(2)=A(3)*B(1)-A(1)*B(3)
+      C(3)=A(1)*B(2)-A(2)*B(1)
+      RETURN
+      END

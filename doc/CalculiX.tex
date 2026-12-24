@@ -28916,8 +28916,11 @@ expanded formulation with a warning. Thus mixed S3/S4 sections can use MITC4+
 on their quadrilaterals while triangles and other unsupported topologies retain
 the default route. Composite sections are not supported with either MITC form.
 For native MITC4+, geometrically nonlinear static analysis (NLGEOM) is
-supported for isotropic elastic materials. Thermal coupling, material
-orientations, and element loads remain unsupported.
+supported for isotropic elastic materials. Shell pressure loads P and P1
+act along the element normal; P2 reverses that direction. They are supported
+for native MITC3+ and MITC4+, including the follower-load tangent in NLGEOM
+analyses. Other element-load labels, thermal coupling, and
+material orientations remain unsupported.
 
 \bigskip
 Example files: shell1, shell2, shellbeam.

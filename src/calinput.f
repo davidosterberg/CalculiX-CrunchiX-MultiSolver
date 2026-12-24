@@ -610,7 +610,7 @@ c
      &       (textpart(1)(1:7).eq.'*DSLOAD')) then
         call dloads(inpc,textpart,set,istartset,iendset,
      &       ialset,nset,nelemload,sideload,xload,nload,nload_,
-     &       ielmat,iamload,
+     &       ielmat,ielform,iamload,
      &       amname,nam,lakon,ne,dload_flag,istep,istat,n,
      &       iline,ipol,inl,ipoinp,inp,cbody,ibody,xbody,nbody,nbody_,
      &       xbodyold,iperturb,physcon,nam_,namtot_,namta,amta,nmethod,

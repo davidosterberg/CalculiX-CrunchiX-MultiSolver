@@ -15,6 +15,7 @@
      &     state_schema_out
        integer state_length_out
       character*80 matname(*)
+      character*20 sideloadzero(1)
       real*8 co(3,*),v(0:mi(2),*),stx(6,mi(1),*),eme(6,mi(1),*),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
@@ -25,7 +26,7 @@
      &     ff(60),h,offset,
      &     emitc,numitc,gmitc,omzero,bodyzero(3),p2(3),
      &     state_values(3),uoff(18),aoff(18,18),du(3,3),
-     &     rot(3,3),vbub(3),stmid(6,3)
+     &     rot(3,3),vbub(3),stmid(6,3),xloadzero(2,1)
       indexe=ipkon(nelem)
       h=0.d0
       do j=1,3
@@ -99,6 +100,8 @@
       nbodyzero=0
       rhsizero=0
       neldummy=0
+      sideloadzero=' '
+      xloadzero=0.d0
       omzero=0.d0
       bodyzero=0.d0
       p2=0.d0
@@ -120,7 +123,8 @@ C       state. The nonlinear evaluation below operates on this local copy.
      &       plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &       masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
-     &       neldummy,nbodyzero,p2,omzero,p2,0,bodyzero,state_values,
+     &       neldummy,sideloadzero,xloadzero,nbodyzero,p2,omzero,p2,
+     &       0,bodyzero,state_values,
      &       state_offset,state_length,state_schema)
         sbase=s(1:18,1:18)
         state_capacity=3
@@ -148,7 +152,8 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &     masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
-     &     neldummy,nbodyzero,p2,omzero,p2,0,bodyzero,state_values,
+     &     neldummy,sideloadzero,xloadzero,nbodyzero,p2,omzero,p2,
+     &     0,bodyzero,state_values,
      &     state_offset,state_length,state_schema)
            if((state_length.eq.3).and.(state_schema.eq.1)) then
              vbub=state_values(1:3)
@@ -165,7 +170,8 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &     masszero,nmethod,0,rhsizero,stx,stx,offset,nloadzero,
-     &     neldummy,nbodyzero,p2,omzero,p2,0,bodyzero,state_values,
+     &     neldummy,sideloadzero,xloadzero,nbodyzero,p2,omzero,p2,
+     &     0,bodyzero,state_values,
      &     state_offset,state_length,state_schema)
         flocal=matmul(s(1:18,1:18),ul)
       endif
@@ -193,7 +199,8 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     j,k,node,indexe,nlgeom_mitc4p,state_capacity,
      &     state_length_out
        integer*8 state_offset,state_length,state_schema,state_schema_out
-      character*80 matname(*)
+       character*80 matname(*)
+       character*20 sideloadzero(1)
       real*8 co(3,*),v(0:mi(2),*),stx(6,mi(1),*),eme(6,mi(1),*),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
@@ -203,7 +210,8 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     ul(24),flocal(24),aoff(24,24),sbase(24,24),
      &     s(60,60),sm(60,60),ff(60),
      &     h,offset,emitc,numitc,gmitc,omzero,p2(3),bodyzero(3),
-     &     state_values(1),uoff(24),du(3,4),rot(3,4),stmid(6,4)
+     &     state_values(1),uoff(24),du(3,4),rot(3,4),stmid(6,4),
+     &     xloadzero(2,1)
       indexe=ipkon(nelem)
       h=0.d0
       ul=0.d0
@@ -274,7 +282,9 @@ C       The copied record starts at state_values(1); offsets are zero-based.
        masszero=0
        nloadzero=0
        nbodyzero=0
-       neldummy=0
+        neldummy=0
+        sideloadzero=' '
+        xloadzero=0.d0
        omzero=0.d0
        p2=0.d0
        bodyzero=0.d0
@@ -288,7 +298,8 @@ C        Save the linear baseline used by the S3 nonlinear force convention.
      &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &       masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
-     &       nbodyzero,omzero,p2,0,bodyzero,state_values,
+     &       sideloadzero,xloadzero,nbodyzero,omzero,p2,0,bodyzero,
+     &       state_values,
      &       state_offset,state_length,state_schema)
          sbase=s(1:24,1:24)
          state_length=1
@@ -299,7 +310,8 @@ C        Save the linear baseline used by the S3 nonlinear force convention.
      &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &     masszero,nmethod,0,stx,stx,offset,nloadzero,neldummy,
-     &     nbodyzero,omzero,p2,0,bodyzero,state_values,
+     &     sideloadzero,xloadzero,nbodyzero,omzero,p2,0,bodyzero,
+     &     state_values,
      &     state_offset,state_length,state_schema)
        if((state_length.eq.1).and.(nlgeom_mitc4p.eq.1).and.
      &     (nmethod.eq.1)) then

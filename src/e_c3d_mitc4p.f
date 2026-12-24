@@ -3,7 +3,7 @@
      &     norien,orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,
      &     plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,
      &     thicke,mass,nmethod,buckling,stx,sti,offset1,nload,
-     &     nelemload,nbody,
+     &     nelemload,sideload,xload,nbody,
      &     omx,p2,coriolis,bodyfx,element_state_values,
      &     element_state_offset,element_state_length,
      &     element_state_schema)
@@ -17,8 +17,9 @@
      &     ncmat_,mass,nmethod,buckling,coriolis,nload,nelemload(2,*),
      &     nbody,
      &     imat,iorien,ihyper,istiff,mattyp,kode,iint,i,j,node,
-     &     nlgeom_mitc4p
+     &     nlgeom_mitc4p,id,iload
       real*8 co(3,*),vcur(0:mi(2),*),element_state_values(*),
+     &     xload(2,*),
      &     s(60,60),sm(60,60),ff(60),p2(3),
      &     elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
@@ -34,6 +35,8 @@
      &     du(3,4),rot(3,4),duzero(3,4),rotzero(3,4),
      &     ktzero(24,24),fzero(24),fdrill(24)
       real*8 tmg(24,24),tm(3,3)
+      real*8 xcur(4,3),pres,fpres(24),kpres(24,24)
+      character*20 sideload(*)
       character*80 matname(*),amat
 
       if((nmethod.ne.1).and.(nmethod.ne.2).and.(nmethod.ne.3)) then
@@ -53,13 +56,6 @@
         write(*,*) '       implemented for the native S4 path'
         call exit(201)
       endif
-      do i=1,nload
-        if(nelemload(1,i).eq.nelem) then
-          write(*,*) '*ERROR in e_c3d_mitc4p: element loads are not'
-          write(*,*) '       implemented for the native S4 path'
-          call exit(201)
-        endif
-      enddo
 
       imat=ielmat(1,nelem)
       if(imat.le.0) then
@@ -195,6 +191,36 @@ C       baseline difference between the TL and linear kernels.
         ktl=ktl+kdrill
         ff(1:24)=matmul(kbase,ul)-fint
         s(1:24,1:24)=ktl
+      endif
+      if(nload.gt.0) then
+        call nident2(nelemload,nelem,nload,id)
+        if((id.gt.0).and.(nelemload(1,id).eq.nelem)) then
+          do iload=id,1,-1
+            if(nelemload(1,iload).ne.nelem) exit
+            if(sideload(iload)(1:2).eq.'P2') then
+              pres=-xload(1,iload)
+            elseif((sideload(iload)(1:2).eq.'P1').or.
+     &             (sideload(iload)(1:2).eq.'P ')) then
+              pres=xload(1,iload)
+            else
+              write(*,*) '*ERROR in e_c3d_mitc4p: unsupported DLOAD'
+              write(*,*) ' label ',sideload(iload)
+              call exit(201)
+            endif
+            do j=1,4
+              node=kon(indexe+j)
+              do i=1,3
+                xcur(j,i)=co(i,node)
+                if((iperturb(1).eq.1).or.(iperturb(2).eq.1))
+     &               xcur(j,i)=xcur(j,i)+vcur(i,node)
+              enddo
+            enddo
+            call mitc4p_follower_pressure(xcur,pres,fpres,kpres)
+            kpres=0.5d0*(kpres+transpose(kpres))
+            ff(1:24)=ff(1:24)+fpres
+            s(1:24,1:24)=s(1:24,1:24)-kpres
+          enddo
+        endif
       endif
       if((mass.eq.1).or.(coriolis.eq.1)) then
         if(rho.le.0.d0) then
