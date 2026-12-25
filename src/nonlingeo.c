@@ -27,6 +27,7 @@
 static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
                                   ITG *legacy_pressure_check,
                                   ITG *nonlinear_diagnostics,
+                                  ITG *nonlinear_diagnostic_vectors,
                                   ITG *max_pressure_recoveries,
                                   double *relaxation_factor) {
   char path[512],line[1024];
@@ -37,6 +38,7 @@ static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
   *every_increment=0;
   *legacy_pressure_check=0;
   *nonlinear_diagnostics=0;
+  *nonlinear_diagnostic_vectors=0;
   *max_pressure_recoveries=1;
   *relaxation_factor=1.;
   while(n<132 && jobname[n]!='\0' && jobname[n]!=' ') ++n;
@@ -105,6 +107,13 @@ static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
         fprintf(stderr,"*ERROR: invalid NONLINEAR_DIAGNOSTICS=%s\n",equals);
         fclose(input); return -1;
       }
+    } else if(strcmp(p,"NONLINEAR_DIAGNOSTIC_VECTORS")==0) {
+      if(strcmp(equals,"ON")==0) *nonlinear_diagnostic_vectors=1;
+      else if(strcmp(equals,"OFF")==0) *nonlinear_diagnostic_vectors=0;
+      else {
+        fprintf(stderr,"*ERROR: invalid NONLINEAR_DIAGNOSTIC_VECTORS=%s\n",equals);
+        fclose(input); return -1;
+      }
     } else if(strcmp(p,"MAX_PRESSURE_RECOVERY_INCREMENTS")==0) {
       char *number_end;
       long value=strtol(equals,&number_end,10);
@@ -130,6 +139,11 @@ static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
   fclose(input);
   if(compatibility_seen && !version_seen) {
     fprintf(stderr,"*ERROR: *COMPATIBILITY requires VERSION=2.24\n");
+    return -1;
+  }
+  if(*nonlinear_diagnostic_vectors && !*nonlinear_diagnostics) {
+    fprintf(stderr,"*ERROR: NONLINEAR_DIAGNOSTIC_VECTORS=ON requires "
+                   "NONLINEAR_DIAGNOSTICS=ON\n");
     return -1;
   }
   return 1;
@@ -261,7 +275,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     idispfrdonly,*inumcp=NULL,nmethodold=*nmethod,*inoel=NULL,
      materialchange=0,pressurecheckeveryinc=0,experimentalsettingsvalid=1,
      legacypressurecheck=0,pressurecheckeligible=0,
-      nonlinear_diagnostics=0,maxpressurerecoveries=1,pressurerecoveries=0;
+      nonlinear_diagnostics=0,nonlinear_diagnostic_vectors=0,
+      maxpressurerecoveries=1,pressurerecoveries=0;
   double newton_relaxation_factor=1.,correction_translation_norm,
       correction_rotation_norm;
 
@@ -307,10 +322,12 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
   FILE *f1;
   experimentalsettingsvalid=ccx_read_input_settings(
       jobnamec,&pressurecheckeveryinc,&legacypressurecheck,
-      &nonlinear_diagnostics,&maxpressurerecoveries,
+      &nonlinear_diagnostics,&nonlinear_diagnostic_vectors,
+      &maxpressurerecoveries,
       &newton_relaxation_factor);
   if(experimentalsettingsvalid<0) exit(1);
-  ccx_nldiag_configure(jobnamec,nonlinear_diagnostics);
+  ccx_nldiag_configure(jobnamec,nonlinear_diagnostics,
+                       nonlinear_diagnostic_vectors);
   double ccx_nldiag_residual_norm;
   ITG ccx_nldiag_open_count, ccx_nldiag_sticking_count,
       ccx_nldiag_sliding_count;
@@ -3558,6 +3575,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
         ccx_nldiag_newton_correction(jobnamec,*istep,iinc,icutb+1,iit,
               time,newton_relaxation_factor,correction_translation_norm,
               correction_rotation_norm);
+      if(ccx_nldiag_enabled() && nonlinear_diagnostic_vectors)
+        ccx_nldiag_newton_vector(jobnamec,0,*istep,iinc,icutb+1,iit,time,
+              mt,*nk,neq[1],nactdofinv,vold,NULL,b,NULL,NULL);
       
       NNEW(stx,double,6*mi[0]**ne);
       MNEW(fn,double,mt**nk);
@@ -3715,7 +3735,11 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       if(*mortar>1){
 	for(k=0;k<neq[1];k++){
 	  b[k]=b[k]-f_cs[k]-f_cm[k];}
-      }	 
+      }
+
+      if(ccx_nldiag_enabled() && nonlinear_diagnostic_vectors)
+        ccx_nldiag_newton_vector(jobnamec,1,*istep,iinc,icutb+1,iit,time,
+              mt,*nk,neq[1],nactdofinv,NULL,v,b,fext,f);
 
       isiz=mt**nk;cpypardou(vold,v,&isiz,&num_cpus);
       if(*ithermal!=2){

@@ -8,7 +8,13 @@ void ccx_nldiag_newton_correction(char *jobname, ITG step, ITG increment,
     ITG attempt, ITG iteration, double time, double factor,
     double translation_norm, double rotation_norm);
 void ccx_nldiag_contact_reset(void);
-void ccx_nldiag_configure(char *jobname, ITG enabled);
+void ccx_nldiag_configure(char *jobname, ITG enabled, ITG vectors_enabled);
+void ccx_nldiag_newton_vector(char *jobname, ITG phase, ITG step,
+    ITG increment, ITG attempt, ITG iteration, double time,
+    ITG field_stride, ITG node_count, ITG equation_count,
+    ITG *equation_dofs, double *base_state, double *trial_state,
+    double *equation_vector, double *external_vector,
+    double *internal_vector);
 void ccx_nldiag_contact_counts(ITG *open_count, ITG *sticking_count,
                                ITG *sliding_count);
 void FORTRAN(ccx_nldiag_contact_point,(ITG *point, ITG *state));

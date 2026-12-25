@@ -35,6 +35,28 @@ per-site bookkeeping overhead in the solver executable.
 
 Output is written to `<jobname>.nldiag.jsonl` in the solver working directory.
 
+For focused Newton linearization investigations, full equation vectors and
+state snapshots can be enabled separately:
+
+```text
+*EXPERIMENTAL
+NONLINEAR_DIAGNOSTICS=ON
+NONLINEAR_DIAGNOSTIC_VECTORS=ON
+```
+
+This writes `<jobname>.nldiag_vectors.jsonl` as a separate, potentially large
+sidecar. A `correction` record contains the pre-correction field, the active
+equation-to-global-DOF map, and the Newton correction after the configured
+Newton relaxation (before any later contact line-search scaling). An
+`assembled_residual` record contains the trial field, equation residual, and
+the assembled `external_force` and `internal_force` equation vectors (before
+the mortar-contact residual adjustment). Both carry step, increment, attempt,
+and iteration identifiers. `field_stride` and `node_count` describe the
+flattened solver field arrays; `equation_dofs` maps equation-vector entries to
+one-based flattened global DOFs. Vector capture requires
+`NONLINEAR_DIAGNOSTICS=ON` and defaults to off. It only writes data; it does not
+alter convergence decisions or solver updates.
+
 ## Displacement snapshots at nonlinear iterations
 
 CalculiX also has a built-in opt-in output request for displacement snapshots
@@ -56,9 +78,11 @@ the nonlinear JSONL diagnostics above and does not alter convergence behavior.
 
 ## Record format and interpretation
 
-Each line is a JSON object with `schema` and `schema_version`. `event` is
-currently `metadata`, `iteration`, `cutback`, `pressure_recovery`,
-`newton_correction`, or optional `contact_site`.
+Each line in the primary diagnostics file is a JSON object with `schema` and
+`schema_version`. `event` is currently `metadata`, `iteration`, `cutback`,
+`pressure_recovery`, `newton_correction`, or optional `contact_site`. The
+separate vector sidecar has its own `ccx-newton-vector-diagnostics` schema and
+uses `correction` and `assembled_residual` phases.
 Iteration records identify
 the step, increment, attempt, Newton iteration, time, and increment time.
 They include the Euclidean norm of the assembled equation residual and the
