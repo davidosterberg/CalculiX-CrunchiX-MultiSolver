@@ -1219,19 +1219,20 @@ C     Try the committed director and a nodal-director seed. Large finite
 C     rotations can put Newton in a high-energy local bubble branch when
 C     started only from the previous increment's director.
       SUBROUTINE mitc3p_tl_bubble_equilibrium(XG,DU,ROT,VBUB,H,E,NU,
-     &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL)
+     &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,IELEM)
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H,E,NU,RTOL
       INTEGER, INTENT(IN) :: MAXIT
       REAL*8, INTENT(OUT) :: ENERGY,F18(18),K18(18,18),VBOUT(3)
       INTEGER, INTENT(OUT) :: NITER,IFAIL
+      INTEGER, INTENT(IN) :: IELEM
       REAL*8 :: VMEAN(3),EOLD,EMEAN,FOLD(18),FMEAN(18)
       REAL*8 :: KOLD(18,18),KMEAN(18,18),BOLD(3),BMEAN(3),DIST
       INTEGER :: IOLD,IMEAN,IFOLD,IFMEAN
       CALL mitc3p_nodal_director(XG,ROT,VMEAN)
       DIST=SQRT(DOT_PRODUCT(VBUB-VMEAN,VBUB-VMEAN))
       CALL mitc3p_tl_bubble_equilibrium_seed(XG,DU,ROT,VBUB,H,E,NU,
-     &     RTOL,MAXIT,EOLD,FOLD,KOLD,BOLD,IOLD,IFOLD)
+     &     RTOL,MAXIT,EOLD,FOLD,KOLD,BOLD,IOLD,IFOLD,IELEM,1)
       IF(DIST.LE.1.D-8) THEN
         ENERGY=EOLD
         F18=FOLD
@@ -1242,7 +1243,7 @@ C     started only from the previous increment's director.
         RETURN
       ENDIF
       CALL mitc3p_tl_bubble_equilibrium_seed(XG,DU,ROT,VMEAN,H,E,NU,
-     &     RTOL,MAXIT,EMEAN,FMEAN,KMEAN,BMEAN,IMEAN,IFMEAN)
+     &     RTOL,MAXIT,EMEAN,FMEAN,KMEAN,BMEAN,IMEAN,IFMEAN,IELEM,2)
       NITER=IOLD+IMEAN
       IF(IFOLD.EQ.0.AND.IFMEAN.EQ.0) THEN
         IF(EMEAN.LT.EOLD) THEN
@@ -1274,7 +1275,8 @@ C     started only from the previous increment's director.
       END
 
       SUBROUTINE mitc3p_tl_bubble_equilibrium_seed(XG,DU,ROT,VBUB,
-     &     H,E,NU,RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL)
+     &     H,E,NU,RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,
+     &     IELEM,ISEED)
 C     Solve the two nonlinear internal bubble equilibrium equations by
 C     element-local Newton iterations, then return the condensed response.
 C     VBOUT is the updated director and must be retained by the caller.
@@ -1283,9 +1285,10 @@ C     VBOUT is the updated director and must be retained by the caller.
       INTEGER, INTENT(IN) :: MAXIT
       REAL*8, INTENT(OUT) :: ENERGY,F18(18),K18(18,18),VBOUT(3)
       INTEGER, INTENT(OUT) :: NITER,IFAIL
+      INTEGER, INTENT(IN) :: IELEM,ISEED
       REAL*8 :: F20(20),KMAT(20,20),KFULL(20,20),RCOND(18)
       REAL*8 :: DBUB(2),A(2,2),RB(2),DET,DNORM,FSCALE
-      REAL*8 :: VNEW(3),ENORM
+      REAL*8 :: VNEW(3),ENORM,RESLIMIT,DETMAX
       INTEGER :: I
       VBOUT=VBUB
       ENORM=SQRT(DOT_PRODUCT(VBOUT,VBOUT))
@@ -1308,8 +1311,17 @@ C     VBOUT is the updated director and must be retained by the caller.
         ENDIF
         A=KFULL(19:20,19:20)
         DET=A(1,1)*A(2,2)-A(1,2)*A(2,1)
-        IF(ABS(DET).LE.1.D-14*MAX(1.D0,MAXVAL(ABS(A))**2))
-     &       RETURN
+        DETMAX=1.D-14*MAX(1.D0,MAXVAL(ABS(A))**2)
+        IF(ABS(DET).LE.DETMAX) THEN
+          IF(IELEM.GT.0) WRITE(*,*)
+     &         '*INFO MITC3+ bubble failure: element=',IELEM,
+     &         ' seed=',ISEED,' reason=singular bubble tangent',
+     &         ' local_iteration=',I,' residual_norm=',DNORM,
+     &         ' residual_limit=',RTOL*FSCALE,' det=',DET,
+     &         ' det_limit=',DETMAX
+          FLUSH(6)
+          RETURN
+        ENDIF
         DBUB(1)=-(A(2,2)*RB(1)-A(1,2)*RB(2))/DET
         DBUB(2)=-(-A(2,1)*RB(1)+A(1,1)*RB(2))/DET
         CALL mitc3p_bubble_update(VBOUT,DBUB(1),DBUB(2),VNEW)
@@ -1320,8 +1332,15 @@ C     VBOUT is the updated director and must be retained by the caller.
       RB=F20(19:20)
       DNORM=SQRT(DOT_PRODUCT(RB,RB))
       FSCALE=MAX(1.D0,SQRT(DOT_PRODUCT(F20(1:18),F20(1:18))))
-      IF(DNORM.GT.RTOL*FSCALE) THEN
+      RESLIMIT=RTOL*FSCALE
+      IF(DNORM.GT.RESLIMIT) THEN
         IFAIL=1
+        IF(IELEM.GT.0) WRITE(*,*)
+     &       '*INFO MITC3+ bubble failure: element=',IELEM,
+     &       ' seed=',ISEED,' reason=iteration limit',
+     &       ' local_iterations=',NITER,' residual_norm=',DNORM,
+     &       ' residual_limit=',RESLIMIT
+        FLUSH(6)
         RETURN
       ENDIF
       CALL mitc3p_condense_residual(KFULL,F20,RCOND,K18,DBUB)

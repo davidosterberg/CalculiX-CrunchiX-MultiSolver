@@ -662,7 +662,7 @@ C     perturbing its two local incremental rotation coordinates.
       ENDIF
       CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VNBASE,
      &     0.1D0,210000.D0,0.3D0,1.D-8,20,EBUB,F18B,K18B,
-     &     VBOUT,NITER,IFAIL)
+     &     VBOUT,NITER,IFAIL,0)
       IF(IFAIL.NE.0.OR.NITER.LE.0) STOP 92
       CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,VBOUT,
      &     0.1D0,210000.D0,0.3D0,EBUB,FBUB,KMBUB,KFBUB)
@@ -1044,7 +1044,7 @@ C     rotation of an XZ triangle about global Z without changing director.
       IF(IFAIL.NE.0) STOP 142
       CALL mitc3p_tl_bubble_equilibrium(XG,DU,ROT3,VBUB,0.1D0,
      &     210000.D0,0.3D0,1.D-8,30,EBUB,F18B,K18B,VBOUT,NITER,
-     &     IFAIL)
+     &     IFAIL,0)
       IF(IFAIL.NE.0) STOP 143
       CALL mitc3p_director_state(VBUB,(/0.D0,0.D0,ROTBASE/),
      &     VPLUS,DV)
@@ -1053,7 +1053,7 @@ C     rotation of an XZ triangle about global Z without changing director.
       VBUB=VPLUS
       CALL mitc3p_tl_bubble_equilibrium(XG,DU,ROT3,VBUB,0.1D0,
      &     210000.D0,0.3D0,1.D-8,30,EBUB,F18B,K18B,VBOUT,NITER,
-     &     IFAIL)
+     &     IFAIL,0)
       IF(IFAIL.NE.0.OR.MAXVAL(ABS(VBOUT-VPLUS)).GT.1.D-6)
      &     STOP 145
 C     Reproduce the spiral's high-displacement element state that exposed
@@ -1071,7 +1071,7 @@ C     an antipodal bubble director in the full solver run.
       CALL mitc3p_state_init(XG,VZERO,IFAIL)
       CALL mitc3p_tl_bubble_equilibrium(XG,DU,ROT3,VZERO,0.1D0,
      &     210000.D0,0.3D0,1.D-8,30,EBUB,F18B,K18B,VBOUT,NITER,
-     &     IFAIL)
+     &     IFAIL,0)
       IF(IFAIL.NE.0) STOP 137
       CALL mitc3p_recover_nl(XG,DU,ROT3,VBOUT,0.1D0,210000.D0,
      &     0.3D0,ST6,EP6,STMID6)
@@ -1172,7 +1172,7 @@ C     undeformed state used by the initial bubble checks.
       RZERO=0.D0
       CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VNBASE,
      &     0.1D0,210000.D0,0.3D0,1.D-8,30,EBUB,F18B,K18B,
-     &     VBOUT,NITER,IFAIL)
+     &     VBOUT,NITER,IFAIL,0)
       IF(IFAIL.NE.0.OR.NITER.LE.0) STOP 100
       IF(MAXVAL(ABS(K18B-TRANSPOSE(K18B))).GT.
      &     2.D-9*MAXVAL(ABS(K18B))) STOP 101
@@ -1188,7 +1188,7 @@ C     undeformed state used by the initial bubble checks.
         ENDIF
         CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VBSAVE,
      &       0.1D0,210000.D0,0.3D0,1.D-11,30,EBUB,F18B,K18B,
-     &       VBOUT,NITER,IFAIL)
+     &       VBOUT,NITER,IFAIL,0)
         IF(IFAIL.NE.0) STOP 102
         FIP(1:18)=F18B
         IF(ICOMP.LE.3) THEN
@@ -1198,7 +1198,7 @@ C     undeformed state used by the initial bubble checks.
         ENDIF
         CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,RZERO,VBSAVE,
      &       0.1D0,210000.D0,0.3D0,1.D-11,30,EBUB,F18B,K18B,
-     &       VBOUT,NITER,IFAIL)
+     &       VBOUT,NITER,IFAIL,0)
         IF(IFAIL.NE.0) STOP 103
         FIM(1:18)=F18B
         IF(ICOMP.LE.3) THEN
@@ -1228,7 +1228,7 @@ C     the noncommutative derivative of the increment Jacobian.
       VBUB=(/0.D0,0.D0,1.D0/)
       CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,ROT3,VBUB,
      &     0.1D0,210000.D0,0.3D0,1.D-12,50,EBUB,FMAP18,KMAP18,
-     &     VBASE3,NITER,IFAIL)
+     &     VBASE3,NITER,IFAIL,0)
       IF(IFAIL.NE.0) STOP 105
       ROTSAV3=ROT3
       DUSAV3=UZERO
@@ -1255,7 +1255,7 @@ C     the noncommutative derivative of the increment Jacobian.
           ENDIF
           CALL mitc3p_tl_bubble_equilibrium(XFLAT,UZERO,ROTPERT3,
      &         VBASE3,0.1D0,210000.D0,0.3D0,1.D-12,50,EBUB,
-     &         F18B,K18B,VOUT3,NITER,IFAIL)
+     &         F18B,K18B,VOUT3,NITER,IFAIL,0)
           IF(IFAIL.NE.0) STOP 106
           FAP18=F18B
           KTMP18=0.D0

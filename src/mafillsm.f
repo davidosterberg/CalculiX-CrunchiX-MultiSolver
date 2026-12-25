@@ -287,6 +287,7 @@ c     mortar end
      &           element_state_values,element_state_offset,
      &           element_state_length,element_state_schema,
      &           element_state_enabled)
+            if(nmethod.eq.-999) return
           else
             call e_c3d_u(co,kon,lakon(i),p1,p2,om,bodyf,nbody,s,sm,ff,i,
      &           nmethod,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,

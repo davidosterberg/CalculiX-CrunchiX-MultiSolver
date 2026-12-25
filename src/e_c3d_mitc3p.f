@@ -166,11 +166,16 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
           enddo
         enddo
         call mitc3p_tl_bubble_equilibrium(xg,du,rot,vbub,h,e,un,
-     &       1.d-8,30,energy,f18,ktl,vbout,niter,ifail)
+     &       1.d-8,30,energy,f18,ktl,vbout,niter,ifail,nelem)
         if(ifail.ne.0) then
           write(*,*) '*ERROR in e_c3d_mitc3p: bubble equilibrium failed'
-          write(*,*) ' element, iterations ',nelem,niter
-          call exit(201)
+          write(*,*) ' element, total seed iterations ',nelem,niter
+          write(*,*) ' max abs translation, rotation ',
+     &         maxval(abs(du)),maxval(abs(rot))
+          write(*,*) ' starting bubble director ',vbub
+          flush(6)
+          nmethod=-999
+          return
         endif
         f18=matmul(transpose(aoff),f18)
         ktl=matmul(transpose(aoff),matmul(ktl,aoff))

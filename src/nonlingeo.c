@@ -2659,6 +2659,24 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		     &mscalmethod,set,nset,islavquadel,aut,irowt,jqt,
 		     &mortartrafoflag,imastload,pmastload,element_state);
 
+	/* A local MITC3+ bubble failure rejects this Newton attempt. The
+	   worker assembly has already been discarded; force the established
+	   pnewdt/divergence cutback path without factoring an incomplete matrix. */
+	if(*nmethod==-999){
+	  printf(" MITC3+ bubble equilibrium failed; rejecting increment attempt\n\n");
+	  *nmethod=1;
+	  iperturb[0]=iperturb_sav[0];
+	  iperturb[1]=iperturb_sav[1];
+	  qa[0]=qa[1]=0.;
+	  qa[2]=0.5;
+	  qa[3]=0.;
+	  qam[0]=qam[1]=1.;
+	  ram[0]=ram[1]=ram1[0]=ram1[1]=ram2[0]=ram2[1]=0.;
+	  cam[0]=cam[1]=cam[2]=0.;
+	  uam[0]=uam[1]=0.;
+	  goto mitc3p_bubble_cutback;
+	}
+
 	if(nasym==1){
 	  RENEW(au,double,2*nzs[1]);
 	  if(*nmethod==4){
@@ -3718,6 +3736,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	FORTRAN(writecvg,(istep,&iinc,&icutb,&iit,ne,&ne0,ram,qam,cam,uam,
 			  ithermal));
 
+mitc3p_bubble_cutback:
 	checkconvergence(co,nk,kon,ipkon,lakon,ne,stn,nmethod, 
 			 kode,filab,een,t1act,&time,epn,ielmat,matname,enern, 
 			 xstaten,nstate_,istep,&iinc,iperturb,ener,mi,output,

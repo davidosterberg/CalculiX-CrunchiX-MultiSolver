@@ -279,6 +279,22 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
     
   SFREE(thread_args);SFREE(neapar);SFREE(nebpar);
 
+  /* A failed MITC3+ local bubble solve invalidates the whole threaded
+     assembly. Do not accumulate any worker's partial matrix or force. */
+  for(i=0;i<num_cpus;i++){
+    if(nmethod1[i]==-999){
+      *nmethod=-999;
+      SFREE(ad1);SFREE(au1);
+      if(*rhsi==1) SFREE(fext1);
+      if((mass[1]==1)||(mass[0]==1)||(*buckling==1)){
+        SFREE(adb1);SFREE(aub1);
+      }
+      if(nmethod1[0]==4) SFREE(fnext1);
+      SFREE(nmethod1);
+      return;
+    }
+  }
+
   /* copying and accumulating the stiffnes and/or mass matrix 
      for buckling the matrices have to be added*/
 
