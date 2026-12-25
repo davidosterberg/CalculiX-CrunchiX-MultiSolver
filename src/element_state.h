@@ -50,8 +50,10 @@ int ccx_element_state_trial_view(CcxElementState *state,
                                  CcxElementStateView *view);
 void *ccx_element_state_committed(CcxElementState *state, size_t element);
 void *ccx_element_state_trial(CcxElementState *state, size_t element);
-/* Scoped output-recovery access; the Fortran bridge copies trial records. */
-void ccx_element_state_set_active(CcxElementState *state);
+/* Scoped recovery context; the Fortran bridge copies trial records and
+ * exposes whether nonlinear geometry is active for this recovery call. */
+void ccx_element_state_set_active(CcxElementState *state,
+                                  int nonlinear_geometry);
 
 /* begin snapshots committed state; reset_trial is called before each
  * equilibrium evaluation; accept commits the converged trial; reject restores

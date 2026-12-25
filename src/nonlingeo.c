@@ -2303,6 +2303,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 
       if(*mortar!=-1){
 	if(ne1d2d==1)NNEW(inum,ITG,*nk);
+	/* The first Newton force must use the same nonlinear MITC3+ recovery
+	   as the tangent assembled at the predicted increment state. */
+	ccx_element_state_set_active(element_state,1);
 	results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 		elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 		ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -2324,6 +2327,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 		islavquadel,aut,irowt,jqt,&mortartrafoflag,
 		&intscheme,physcon,dam,damn,iponoel);
+	ccx_element_state_set_active(NULL,0);
 	if(ne1d2d==1)SFREE(inum);
 	  
 	isiz=mt**nk;cpypardou(vold,v,&isiz,&num_cpus);
@@ -3458,6 +3462,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		   network);
       }else{
 	if(ne1d2d==1)NNEW(inum,ITG,*nk);
+	/* Newton recovery for native nonlinear MITC shells must use the active
+	   trial state assembled for this increment. */
+	ccx_element_state_set_active(element_state,1);
 	results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 		elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 		ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -3479,6 +3486,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 		islavquadel,aut,irowt,jqt,&mortartrafoflag,
 		&intscheme,physcon,dam,damn,iponoel);
+	ccx_element_state_set_active(NULL,0);
 	if(ne1d2d==1)SFREE(inum);
       }
 
@@ -3973,7 +3981,7 @@ mitc3p_bubble_cutback:
 	FORTRAN(uinit,());
 #endif
 	ccx_results_set_nlgeom(1);
-	ccx_element_state_set_active(element_state);
+	ccx_element_state_set_active(element_state,1);
 	results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 		elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 		ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -3995,7 +4003,7 @@ mitc3p_bubble_cutback:
 		itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 		islavquadel,aut,irowt,jqt,&mortartrafoflag,
 		&intscheme,physcon,dam,damn,iponoel);
-	ccx_element_state_set_active(NULL);
+	ccx_element_state_set_active(NULL,0);
 	ccx_results_set_nlgeom(0);
       
 	isiz=mt**nk;cpypardou(vold,v,&isiz,&num_cpus);

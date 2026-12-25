@@ -59,7 +59,7 @@
       q(2,2)=q(1,1)
       q(3,3)=gmitc
       offset=prop(ielprop(nelem)+1)
-      call ccx_results_get_nlgeom(nlgeom_mitc3p)
+       call ccx_element_state_get_nlgeom(nlgeom_mitc3p)
       call mitc3p_recover(xg,q,ul,h,offset,st,ep)
       if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
         call mitc3p_offset_matrix(xg,h,offset,aoff)
@@ -105,7 +105,7 @@
       omzero=0.d0
       bodyzero=0.d0
       p2=0.d0
-      call ccx_results_get_nlgeom(nlgeom_mitc3p)
+       call ccx_element_state_get_nlgeom(nlgeom_mitc3p)
       state_offset=0
       state_length=0
       state_schema=0

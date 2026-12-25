@@ -22,10 +22,17 @@ struct CcxElementState {
 };
 
 static CcxElementState *active_element_state=NULL;
+static ITG active_element_nlgeom=0;
 
-void ccx_element_state_set_active(CcxElementState *state)
+void ccx_element_state_set_active(CcxElementState *state, int nonlinear_geometry)
 {
     active_element_state=state;
+    active_element_nlgeom=(state!=NULL && nonlinear_geometry!=0) ? 1 : 0;
+}
+
+void FORTRAN(ccx_element_state_get_nlgeom,(ITG *value))
+{
+    *value=active_element_nlgeom;
 }
 
 void FORTRAN(ccx_element_state_get_trial,(ITG *element,double *values,

@@ -2054,6 +2054,101 @@ C     approximation.
       RETURN
       END
 
+      SUBROUTINE mitc3p_tl_drilling_tangent(XG,DU,ROT,GAMMA,KDRILL)
+C     Consistent Hessian of the objective drilling energy in additive
+C     total-rotation-vector coordinates. The mixed central differences are
+C     formed directly from energy, avoiding a nested finite difference of
+C     the already finite-differenced drilling force.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),GAMMA
+      REAL*8, INTENT(OUT) :: KDRILL(18,18)
+      REAL*8 :: UWORK(3,3),RWORK(3,3),EP,EM,EPS(18),LSCALE
+      REAL*8 :: EPP,EPM,EMP,EMM,EZERO
+      INTEGER :: I,J,N1,N2,C1,C2
+      KDRILL=0.D0
+      IF(GAMMA.LE.0.D0) RETURN
+      UWORK=DU
+      RWORK=ROT
+      LSCALE=MAX(SQRT(DOT_PRODUCT(XG(2,:)-XG(1,:),
+     &     XG(2,:)-XG(1,:))),SQRT(DOT_PRODUCT(XG(3,:)-XG(1,:),
+     &     XG(3,:)-XG(1,:))),1.D0)
+      DO I=1,18
+        C1=MOD(I-1,6)+1
+        IF(C1.LE.3) THEN
+          EPS(I)=1.D-4*LSCALE
+        ELSE
+          EPS(I)=1.D-4
+        ENDIF
+      ENDDO
+      CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EZERO)
+      DO I=1,18
+        N1=(I-1)/6+1
+        C1=MOD(I-1,6)+1
+        IF(C1.LE.3) THEN
+          UWORK(C1,N1)=DU(C1,N1)+EPS(I)
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EP)
+          UWORK(C1,N1)=DU(C1,N1)-EPS(I)
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EM)
+          UWORK(C1,N1)=DU(C1,N1)
+        ELSE
+          RWORK(C1-3,N1)=ROT(C1-3,N1)+EPS(I)
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EP)
+          RWORK(C1-3,N1)=ROT(C1-3,N1)-EPS(I)
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EM)
+          RWORK(C1-3,N1)=ROT(C1-3,N1)
+        ENDIF
+        KDRILL(I,I)=(EP-2.D0*EZERO+EM)/(EPS(I)*EPS(I))
+      ENDDO
+      DO I=1,17
+        N1=(I-1)/6+1
+        C1=MOD(I-1,6)+1
+        DO J=I+1,18
+          N2=(J-1)/6+1
+          C2=MOD(J-1,6)+1
+          IF(C1.LE.3) THEN
+            UWORK(C1,N1)=DU(C1,N1)+EPS(I)
+          ELSE
+            RWORK(C1-3,N1)=ROT(C1-3,N1)+EPS(I)
+          ENDIF
+          IF(C2.LE.3) THEN
+            UWORK(C2,N2)=DU(C2,N2)+EPS(J)
+          ELSE
+            RWORK(C2-3,N2)=ROT(C2-3,N2)+EPS(J)
+          ENDIF
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EPP)
+          IF(C2.LE.3) THEN
+            UWORK(C2,N2)=DU(C2,N2)-EPS(J)
+          ELSE
+            RWORK(C2-3,N2)=ROT(C2-3,N2)-EPS(J)
+          ENDIF
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EPM)
+          IF(C1.LE.3) THEN
+            UWORK(C1,N1)=DU(C1,N1)-EPS(I)
+          ELSE
+            RWORK(C1-3,N1)=ROT(C1-3,N1)-EPS(I)
+          ENDIF
+          IF(C2.LE.3) THEN
+            UWORK(C2,N2)=DU(C2,N2)+EPS(J)
+          ELSE
+            RWORK(C2-3,N2)=ROT(C2-3,N2)+EPS(J)
+          ENDIF
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EMP)
+          IF(C2.LE.3) THEN
+            UWORK(C2,N2)=DU(C2,N2)-EPS(J)
+          ELSE
+            RWORK(C2-3,N2)=ROT(C2-3,N2)-EPS(J)
+          ENDIF
+          CALL mitc3p_tl_drilling_energy(XG,UWORK,RWORK,GAMMA,EMM)
+          KDRILL(I,J)=(EPP-EPM-EMP+EMM)/
+     &         (4.D0*EPS(I)*EPS(J))
+          KDRILL(J,I)=KDRILL(I,J)
+          UWORK=DU
+          RWORK=ROT
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
       SUBROUTINE mitc3p_tl_drilling_energy(XG,DU,ROT,GAMMA,ENERGY)
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),GAMMA

@@ -151,9 +151,6 @@ C     tangent and return the force correction relative to the linear
 C     internal-force recovery used by resultsmech_mitc3p. Keep the
 C     Hughes-Brezzi drilling stabilization in both force and tangent.
       if((element_state_length.eq.3).and.(nmethod.eq.1)) then
-        call mitc3p_kglobal(xg,dm,db,ds,0.d0,kg)
-        call mitc3p_offset_transform(xg,h,offset1,kg)
-        kdrill=kbase-kg
         do i=1,3
           vbub(i)=element_state_values(element_state_offset+i)
         enddo
@@ -179,13 +176,22 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
         endif
         f18=matmul(transpose(aoff),f18)
         ktl=matmul(transpose(aoff),matmul(ktl,aoff))
-C       Map the complete internal force, including drilling stabilization,
-C       to the left-composed rotational increments used by addshell.
+C       Keep the force and tangent in the element kernel's total
+C       rotation-vector coordinates. The active solver update is additive;
+C       the left-composed addshell update is dormant.
         call mitc3p_tl_drilling_force(xg,du,rot,g*h,fdrill)
         f18=f18+matmul(transpose(aoff),fdrill)
-        ktl=ktl+kdrill
-        call mitc3p_tl_incremental_map(rot,f18,ktl)
-        ff(1:18)=matmul(kbase,ul)-f18
+        call mitc3p_tl_drilling_tangent(xg,du,rot,g*h,kdrill)
+        ktl=ktl+matmul(transpose(aoff),matmul(kdrill,aoff))
+C       ff is accumulated into fext during RHS assembly, whereas the
+C       nonlinear internal force is recovered separately by resultsmech.
+C       Keep applied pressure/body terms below in ff but do not leak the
+C       internal-force reconstruction correction into fext.
+        if(rhsi.eq.1) then
+          ff(1:18)=0.d0
+        else
+          ff(1:18)=matmul(kbase,ul)-f18
+        endif
         s(1:18,1:18)=ktl
         do i=1,3
           element_state_values(element_state_offset+i)=vbout(i)
