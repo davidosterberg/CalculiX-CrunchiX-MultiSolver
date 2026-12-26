@@ -70,7 +70,59 @@ C     Approximate the internal director by the mean current nodal director.
       RETURN
       END
 
-      SUBROUTINE mitc3p_recover_nl(XG,DU,ROT,VBUB,H,E,NU,ST,EP,STMID)
+      SUBROUTINE mitc3p_check_j_nl(XG,DU,ROT,VBUB,H,IFAIL)
+C     Lightweight kinematic guard for NLGEOM element assembly. A failed
+C     trial is reported to the assembly driver before invalid measures are
+C     used by the element tangent or force calculation.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H
+      INTEGER, INTENT(OUT) :: IFAIL
+      REAL*8 :: RP(3),SP(3),G0(3,3),G(3,3),G0I(3,3),FDEF(3,3)
+      REAL*8 :: C12(3),C23(3),C31(3),J0,JCUR,ZETA
+      INTEGER :: IP,ISIDE
+      IFAIL=0
+      RP=(/2.D0/3.D0,1.D0/6.D0,1.D0/6.D0/)
+      SP=(/1.D0/6.D0,2.D0/3.D0,1.D0/6.D0/)
+      DO IP=1,3
+        DO ISIDE=1,3
+          IF(ISIDE.EQ.1) ZETA=-1.D0
+          IF(ISIDE.EQ.2) ZETA=1.D0
+          IF(ISIDE.EQ.3) ZETA=0.D0
+          CALL mitc3p_tl_current_basis(XG,DU,ROT,H,RP(IP),SP(IP),
+     &         ZETA,VBUB,G0,G)
+          C12(1)=G0(2,2)*G0(3,3)-G0(3,2)*G0(2,3)
+          C12(2)=G0(3,2)*G0(1,3)-G0(1,2)*G0(3,3)
+          C12(3)=G0(1,2)*G0(2,3)-G0(2,2)*G0(1,3)
+          C23(1)=G0(2,3)*G0(3,1)-G0(3,3)*G0(2,1)
+          C23(2)=G0(3,3)*G0(1,1)-G0(1,3)*G0(3,1)
+          C23(3)=G0(1,3)*G0(2,1)-G0(2,3)*G0(1,1)
+          C31(1)=G0(2,1)*G0(3,2)-G0(3,1)*G0(2,2)
+          C31(2)=G0(3,1)*G0(1,2)-G0(1,1)*G0(3,2)
+          C31(3)=G0(1,1)*G0(2,2)-G0(2,1)*G0(1,2)
+          J0=DOT_PRODUCT(G0(:,1),C12)
+          IF(ABS(J0).LE.1.D-14) THEN
+            IFAIL=2
+            RETURN
+          ENDIF
+          G0I(1,:)=C12/J0
+          G0I(2,:)=C23/J0
+          G0I(3,:)=C31/J0
+          FDEF=MATMUL(G,G0I)
+          C12(1)=FDEF(2,2)*FDEF(3,3)-FDEF(3,2)*FDEF(2,3)
+          C12(2)=FDEF(3,2)*FDEF(1,3)-FDEF(1,2)*FDEF(3,3)
+          C12(3)=FDEF(1,2)*FDEF(2,3)-FDEF(2,2)*FDEF(1,3)
+          JCUR=DOT_PRODUCT(FDEF(:,1),C12)
+          IF(JCUR.LE.1.D-12) THEN
+            IFAIL=1
+            RETURN
+          ENDIF
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_recover_nl(XG,DU,ROT,VBUB,H,E,NU,ST,EP,
+     &     STMID,IFAIL,IELEM)
 C     Recover current nonlinear shell stress and strain at both faces
 C     and at the midsurface.
 C     The constitutive response is second-Piola StVK; S output is Cauchy.
@@ -85,7 +137,8 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
       REAL*8 :: C12(3),C23(3),C31(3),SL(3,3),SREF(3,3)
       REAL*8 :: SIGMA(3,3),EL(3,3),EG(3,3),DET
       REAL*8 :: ZETA
-      INTEGER :: IP,ISIDE,IDX
+      INTEGER :: IP,ISIDE,IDX,IFAIL,IELEM
+      IFAIL=0
       IF((E.LE.0.D0).OR.(NU.LE.-1.D0).OR.(NU.GE.0.5D0)) THEN
         WRITE(*,*) '*ERROR in mitc3p_recover_nl: invalid material data'
         CALL EXIT(201)
@@ -131,8 +184,8 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
           C12(3)=FDEF(1,2)*FDEF(2,3)-FDEF(2,2)*FDEF(1,3)
           JCUR=DOT_PRODUCT(FDEF(:,1),C12)
           IF(JCUR.LE.1.D-12) THEN
-            WRITE(*,*) '*ERROR in mitc3p_recover_nl: nonpositive J'
-            CALL EXIT(201)
+            IFAIL=1
+            RETURN
           ENDIF
           SL=0.D0
           SL(1,1)=SPT(1)

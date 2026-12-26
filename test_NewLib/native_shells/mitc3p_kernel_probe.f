@@ -1167,7 +1167,8 @@ C     stress. This used to fail because the output path used linear B*u.
       ENDDO
       VZERO=0.D0
       CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
-     &     0.3D0,ST6,EP6,STMID6)
+     &     0.3D0,ST6,EP6,STMID6,IFAIL,0)
+      IF(IFAIL.NE.0) STOP 146
       IF(MAXVAL(ABS(ST6)).GT.1.D-7) THEN
         WRITE(*,*) 'rigid-rotation stress',MAXVAL(ABS(ST6))
         STOP 130
@@ -1181,6 +1182,20 @@ C     stress. This used to fail because the output path used linear B*u.
         WRITE(*,*) 'rigid-rotation strain',MAXVAL(ABS(EP6))
         STOP 131
       ENDIF
+C     A collapsed/reversed current triangle reports a rejected trial instead
+C     of terminating the process; assembly routes the status to cutback.
+      XG(1,:)=(/0.D0,0.D0,0.D0/)
+      XG(2,:)=(/1.D0,0.D0,0.D0/)
+      XG(3,:)=(/0.D0,1.D0,0.D0/)
+      DU=0.D0
+      DU(2,3)=-2.D0
+      ROT3=0.D0
+      VZERO=0.D0
+      CALL mitc3p_check_j_nl(XG,DU,ROT3,VZERO,0.1D0,IFAIL)
+      IF(IFAIL.NE.1) STOP 153
+      CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
+     &     0.3D0,ST6,EP6,STMID6,IFAIL,17)
+      IF(IFAIL.NE.1) STOP 147
 C     The condensed bubble equilibrium must follow a rigid 90-degree
 C     rotation of an XZ triangle about global Z without changing director.
       XG(1,:)=(/0.D0,0.D0,0.D0/)
@@ -1229,7 +1244,8 @@ C     an antipodal bubble director in the full solver run.
      &     IFAIL,0)
       IF(IFAIL.NE.0) STOP 137
       CALL mitc3p_recover_nl(XG,DU,ROT3,VBOUT,0.1D0,210000.D0,
-     &     0.3D0,ST6,EP6,STMID6)
+     &     0.3D0,ST6,EP6,STMID6,IFAIL,0)
+      IF(IFAIL.NE.0) STOP 148
 C     A rigid spatial rotation of a finitely stretched patch must rotate
 C     the Cauchy tensor without changing its von Mises invariant.
       VZERO=0.D0
@@ -1242,7 +1258,8 @@ C     the Cauchy tensor without changing its von Mises invariant.
         DU(1,I)=0.03D0*XG(I,1)
       ENDDO
       CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
-     &     0.3D0,ST6,EP6,STMID6)
+     &     0.3D0,ST6,EP6,STMID6,IFAIL,0)
+      IF(IFAIL.NE.0) STOP 149
       SBASEMAT(1,1)=ST6(1,1)
       SBASEMAT(2,2)=ST6(2,1)
       SBASEMAT(3,3)=ST6(3,1)
@@ -1269,7 +1286,8 @@ C     the Cauchy tensor without changing its von Mises invariant.
         ROT3(3,I)=ROTBASE
       ENDDO
       CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
-     &     0.3D0,ST6,EP6,STMID6)
+     &     0.3D0,ST6,EP6,STMID6,IFAIL,0)
+      IF(IFAIL.NE.0) STOP 150
       SRMAT(1,1)=ST6(1,1)
       SRMAT(2,2)=ST6(2,1)
       SRMAT(3,3)=ST6(3,1)
@@ -1302,7 +1320,8 @@ C     probe's initial x-z shell plane under global-Z rotation.
         ROT3(3,I)=ROTBASE
       ENDDO
       CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
-     &     0.3D0,ST6,EP6,STMID6)
+     &     0.3D0,ST6,EP6,STMID6,IFAIL,0)
+      IF(IFAIL.NE.0) STOP 151
       IF(MAXVAL(ABS(ST6)).GT.1.D-7.OR.MAXVAL(ABS(EP6)).GT.1.D-12)
      &     STOP 134
       XG(2,:)=(/2.5D0,0.D0,0.D0/)
@@ -1312,7 +1331,8 @@ C     probe's initial x-z shell plane under global-Z rotation.
         DU(2,I)=SIN(ROTBASE)*XG(I,1)+COS(ROTBASE)*XG(I,2)-XG(I,2)
       ENDDO
       CALL mitc3p_recover_nl(XG,DU,ROT3,VZERO,0.1D0,210000.D0,
-     &     0.3D0,ST6,EP6,STMID6)
+     &     0.3D0,ST6,EP6,STMID6,IFAIL,0)
+      IF(IFAIL.NE.0) STOP 152
       IF(MAXVAL(ABS(ST6)).GT.1.D-7.OR.MAXVAL(ABS(EP6)).GT.1.D-12)
      &     STOP 135
 C     Match the first triangle of the two-element NLGEOM patch: unit

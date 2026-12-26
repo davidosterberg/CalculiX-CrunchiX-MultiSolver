@@ -181,6 +181,14 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
           nmethod=-999
           return
         endif
+        call mitc3p_check_j_nl(xg,du,rot,vbout,h,ifail)
+        if(ifail.ne.0) then
+          write(*,*) '*INFO MITC3+ assembly rejected: invalid J',
+     &         ' element=',nelem,' status=',ifail
+          flush(6)
+          nmethod=-999
+          return
+        endif
         f18=matmul(transpose(aoff),f18)
 C       Keep the force and tangent in the element kernel's total
 C       rotation-vector coordinates. The active solver update is additive;

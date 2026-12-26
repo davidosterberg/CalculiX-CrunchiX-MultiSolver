@@ -11,7 +11,7 @@
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
      &     i,j,k,node,indexe,rhsizero,nlgeom_mitc3p,state_capacity,
      &     iperturb_base(2)
-       integer niter,ifail
+        integer niter,ifail,irecover
        integer*8 state_offset,state_length,state_schema,
      &     state_schema_out
        integer state_length_out
@@ -94,7 +94,10 @@
            if((state_length_out.eq.3).and.(state_schema_out.eq.1)) then
              vbub=state_values(1:3)
              call mitc3p_recover_nl(xg,du,rot,vbub,h,emitc,numitc,
-     &            st,ep,stmid)
+     &            st,ep,stmid,irecover,nelem)
+             if(irecover.ne.0) then
+                return
+              endif
              stx(1:6,1:6,nelem)=st
              stx(1:6,7:9,nelem)=stmid
              eme(1:6,1:6,nelem)=ep
@@ -160,11 +163,14 @@ C       The copied record starts at state_values(1); offsets are zero-based.
             nmethod=-999
             return
           endif
+          call mitc3p_recover_nl(xg,du,rot,vbub,h,emitc,numitc,
+     &       st,ep,stmid,irecover,nelem)
+          if(irecover.ne.0) then
+            return
+           endif
           state_values=vbub
           call ccx_element_state_set_trial(nelem,state_values,
      &         state_length_out,state_schema_out)
-          call mitc3p_recover_nl(xg,du,rot,vbub,h,emitc,numitc,
-     &       st,ep,stmid)
          stx(1:6,1:6,nelem)=st
          stx(1:6,7:9,nelem)=stmid
          eme(1:6,1:6,nelem)=ep
