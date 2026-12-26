@@ -1093,6 +1093,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     
     if((*iexpl<=1)||(*mortar==-1)){intscheme=1;}
 
+    ccx_element_state_set_active(element_state,1);
     mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xbounact,
                  nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
@@ -1113,6 +1114,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		 iponoeln,inoeln,network,ntrans,inotr,trab,smscale,&mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
 	         imastload,pmastload,element_state);
+    ccx_element_state_set_active(NULL,0);
     
     intscheme=0;
     
@@ -2642,6 +2644,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  DOUMEMSET(fnext,0,mt**nk,0.);
 	}
 
+	ccx_element_state_set_active(element_state,1);
 	mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xbounact,
 	             nboun,
 		     ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
@@ -2662,6 +2665,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		     iponoeln,inoeln,network,ntrans,inotr,trab,smscale,
 		     &mscalmethod,set,nset,islavquadel,aut,irowt,jqt,
 		     &mortartrafoflag,imastload,pmastload,element_state);
+	ccx_element_state_set_active(NULL,0);
 
 	/* A local MITC3+ bubble failure rejects this Newton attempt. The
 	   worker assembly has already been discarded; force the established

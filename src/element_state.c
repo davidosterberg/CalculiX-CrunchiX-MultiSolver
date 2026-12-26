@@ -8,6 +8,11 @@
 
 #define CCX_ELEMENT_STATE_RESTART_VERSION UINT32_C(1)
 #define CCX_ELEMENT_STATE_RESTART_NAME_MAX 256
+typedef struct {
+    double key[12];
+    double cm[21 * 21];
+    double mref[21];
+} CcxMitc3pMetricCacheEntry;
 
 struct CcxElementState {
     size_t element_count;
@@ -17,12 +22,84 @@ struct CcxElementState {
     double *committed;
     double *baseline;
     double *trial;
+    int has_mitc3p;
+    int mitc3p_metric_cache_disabled;
+    CcxMitc3pMetricCacheEntry **mitc3p_metric_cache_by_element;
     size_t payload_size;
     int increment_open;
 };
 
 static CcxElementState *active_element_state=NULL;
 static ITG active_element_nlgeom=0;
+
+void FORTRAN(ccx_element_state_mitc3p_metric_get,(ITG *element,
+        const double *key,double *cm,double *mref,ITG *found))
+{
+    CcxElementState *state = active_element_state;
+    CcxMitc3pMetricCacheEntry *entry;
+    size_t e;
+    if (found == NULL) return;
+    *found = 0;
+    if (state == NULL || !state->has_mitc3p || element == NULL ||
+        *element <= 0 || key == NULL || cm == NULL || mref == NULL) return;
+    e = (size_t)(*element - 1);
+    if (e >= state->element_count) return;
+#pragma omp critical(ccx_mitc3p_metric_cache)
+    {
+        if (!state->mitc3p_metric_cache_disabled &&
+            state->mitc3p_metric_cache_by_element != NULL &&
+            (entry = state->mitc3p_metric_cache_by_element[e]) != NULL &&
+            memcmp(entry->key, key, sizeof(entry->key)) == 0) {
+            memcpy(cm, entry->cm, sizeof(entry->cm));
+            memcpy(mref, entry->mref, sizeof(entry->mref));
+            *found = 1;
+        }
+    }
+}
+
+void FORTRAN(ccx_element_state_mitc3p_metric_put,(ITG *element,
+        const double *key,const double *cm,const double *mref))
+{
+    CcxElementState *state = active_element_state;
+    CcxMitc3pMetricCacheEntry *entry;
+    size_t e;
+    if (state == NULL || !state->has_mitc3p || element == NULL ||
+        *element <= 0 || key == NULL || cm == NULL || mref == NULL) return;
+    e = (size_t)(*element - 1);
+    if (e >= state->element_count) return;
+#pragma omp critical(ccx_mitc3p_metric_cache)
+    {
+        if (!state->mitc3p_metric_cache_disabled) {
+            if (state->mitc3p_metric_cache_by_element == NULL) {
+                state->mitc3p_metric_cache_by_element =
+                    (CcxMitc3pMetricCacheEntry **)calloc(
+                        state->element_count,
+                        sizeof(*state->mitc3p_metric_cache_by_element));
+                if (state->mitc3p_metric_cache_by_element == NULL)
+                    state->mitc3p_metric_cache_disabled = 1;
+            }
+            if (!state->mitc3p_metric_cache_disabled) {
+                entry = state->mitc3p_metric_cache_by_element[e];
+                if (entry == NULL) {
+                    entry = (CcxMitc3pMetricCacheEntry *)malloc(
+                        sizeof(*entry));
+                    if (entry == NULL) {
+                        state->mitc3p_metric_cache_disabled = 1;
+                    } else {
+                        state->mitc3p_metric_cache_by_element[e] = entry;
+                    }
+                }
+                if (entry != NULL) {
+                    memcpy(entry->key, key, sizeof(entry->key));
+                    memcpy(entry->cm, cm, sizeof(entry->cm));
+                    memcpy(entry->mref, mref, sizeof(entry->mref));
+                } else {
+                    state->mitc3p_metric_cache_disabled = 1;
+                }
+            }
+        }
+    }
+}
 
 void ccx_element_state_set_active(CcxElementState *state, int nonlinear_geometry)
 {
@@ -237,6 +314,8 @@ CcxElementState *ccx_element_state_create(
         if (entry != NULL && entry->record_length != 0) {
             if (total > (size_t)-1 - entry->record_length) goto fail;
             total += entry->record_length;
+            if (entry->type != NULL && strcmp(entry->type, "MITC3P") == 0)
+                state->has_mitc3p = 1;
         }
     }
     if (total == 0) return state;
@@ -299,6 +378,12 @@ void ccx_element_state_destroy(CcxElementState *state)
     free(state->committed);
     free(state->baseline);
     free(state->trial);
+    if (state->mitc3p_metric_cache_by_element != NULL) {
+        size_t i;
+        for (i = 0; i < state->element_count; ++i)
+            free(state->mitc3p_metric_cache_by_element[i]);
+        free(state->mitc3p_metric_cache_by_element);
+    }
     free(state);
 }
 

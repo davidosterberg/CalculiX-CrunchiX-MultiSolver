@@ -2590,12 +2590,16 @@ C     Shared integration rule and geometry/material validation.
        REAL*8 :: KOLD(18,18),KMEAN(18,18),BOLD(3),BMEAN(3),DIST
        REAL*8 :: CM(21,21),MREF(21)
        INTEGER :: IFDEFERFULL
-        REAL*8 :: TSTART,TSEEDLOOP,TSEEDFINAL,TSEEDHESS
-       REAL*8 :: TSEEDSTRAIN,TSEEDMATERIAL,TSEEDGEOMETRIC
+         REAL*8 :: TSTART,TSEEDLOOP,TSEEDFINAL,TSEEDHESS
+         REAL*8 :: METRIC_KEY(12)
+        REAL*8 :: TSEEDSTRAIN,TSEEDMATERIAL,TSEEDGEOMETRIC
        REAL*8 :: TSEEDFULLSTRAIN,TSEEDFULLMATERIAL
        REAL*8 :: TSEEDFULLHESS,TSEEDFULLGEOMETRIC
-      INTEGER :: IOLD,IMEAN,IFOLD,IFMEAN
-      REAL*8, EXTERNAL :: OMP_GET_WTIME
+       INTEGER :: IOLD,IMEAN,IFOLD,IFMEAN
+       INTEGER :: METRIC_CACHE_HIT
+       REAL*8, EXTERNAL :: OMP_GET_WTIME
+       EXTERNAL ccx_element_state_mitc3p_metric_get
+      EXTERNAL ccx_element_state_mitc3p_metric_put
       TTOTAL=0.D0
        TLOOP=0.D0
        TFINAL=0.D0
@@ -2607,10 +2611,20 @@ C     Shared integration rule and geometry/material validation.
        TFULLMATERIAL=0.D0
        TFULLHESS=0.D0
        TFULLGEOMETRIC=0.D0
-      IF(ITIMER.NE.0) TSTART=OMP_GET_WTIME()
+       IF(ITIMER.NE.0) TSTART=OMP_GET_WTIME()
 C     Reference-only preparation is local to this element invocation.
 C     Share it across both seeds, every Newton iterate and final response.
-       CALL mitc3p_tl_metric_prepare(XG,H,E,NU,CM,MREF)
+       METRIC_KEY(1:9)=RESHAPE(XG,(/9/))
+       METRIC_KEY(10)=H
+       METRIC_KEY(11)=E
+       METRIC_KEY(12)=NU
+       CALL ccx_element_state_mitc3p_metric_get(IELEM,METRIC_KEY,
+     &     CM,MREF,METRIC_CACHE_HIT)
+        IF(METRIC_CACHE_HIT.EQ.0) THEN
+          CALL mitc3p_tl_metric_prepare(XG,H,E,NU,CM,MREF)
+          CALL ccx_element_state_mitc3p_metric_put(IELEM,METRIC_KEY,CM,
+     &       MREF)
+        ENDIF
        IF(ITIMER.NE.0) TLOOP=OMP_GET_WTIME()-TSTART
        CALL mitc3p_nodal_director(XG,ROT,VMEAN)
        DIST=SQRT(DOT_PRODUCT(VBUB-VMEAN,VBUB-VMEAN))

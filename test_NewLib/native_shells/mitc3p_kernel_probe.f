@@ -1384,7 +1384,28 @@ C     the branch-free pass and sparse overwrites are tested independently.
       WRITE(*,*) 'PASS packed Hessian in-plane/general/zero weights'
       END
 
-      SUBROUTINE probe_bubble_eval(XG,DU0,ROT0,VBUB,V1B,V2B,IDOF,
+       SUBROUTINE ccx_element_state_mitc3p_metric_get(IELEM,KEY,CM,MREF,
+     &     FOUND)
+       IMPLICIT NONE
+       INTEGER IELEM
+       REAL*8 KEY(12),CM(21,21),MREF(21)
+       INTEGER FOUND
+       FOUND=0
+       END
+
+       SUBROUTINE ccx_element_state_mitc3p_metric_put(IELEM,KEY,CM,MREF)
+       IMPLICIT NONE
+       INTEGER IELEM
+       REAL*8 KEY(12),CM(21,21),MREF(21)
+       END
+
+       SUBROUTINE ccx_nldiag_bubble_reference_prepare_add(SECONDS,HIT)
+       IMPLICIT NONE
+       REAL*8 SECONDS
+       INTEGER HIT
+       END
+
+       SUBROUTINE probe_bubble_eval(XG,DU0,ROT0,VBUB,V1B,V2B,IDOF,
      &     DDOF,ALPHA,BETA,ESTRAIN)
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),DU0(3,3),ROT0(3,3),VBUB(3)

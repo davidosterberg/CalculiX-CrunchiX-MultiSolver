@@ -184,3 +184,24 @@ contains
     endif
   end subroutine
 end program
+
+subroutine ccx_element_state_mitc3p_metric_get(ielem,key,cm,mref,found)
+  implicit none
+  integer, intent(in) :: ielem
+  real*8, intent(in) :: key(12)
+  real*8, intent(out) :: cm(21,21),mref(21)
+  integer, intent(out) :: found
+  found=0
+end subroutine
+
+subroutine ccx_element_state_mitc3p_metric_put(ielem,key,cm,mref)
+  implicit none
+  integer, intent(in) :: ielem
+  real*8, intent(in) :: key(12),cm(21,21),mref(21)
+end subroutine
+
+subroutine ccx_nldiag_bubble_reference_prepare_add(seconds,hit)
+  implicit none
+  real*8, intent(in) :: seconds
+  integer, intent(in) :: hit
+end subroutine
