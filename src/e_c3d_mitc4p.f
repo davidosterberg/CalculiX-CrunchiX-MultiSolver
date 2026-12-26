@@ -18,7 +18,7 @@
      &     nelemload(2,*),
      &     nbody,
      &     imat,iorien,ihyper,istiff,mattyp,kode,iint,i,j,k,l,node,
-     &     nlgeom_mitc4p,id,iload
+     &     id,iload
       real*8 co(3,*),vcur(0:mi(2),*),element_state_values(*),
      &     xload(2,*),p1(3),
      &     s(60,60),sm(60,60),ff(60),p2(3),
@@ -33,8 +33,8 @@
      &     stiff(21),rho,coords(3),t0l,t1l,elconloc(ncmat_),eth(6),
      &     plconloc(802),h,e,un,g,ul(24),uoff(24),aoff(24,24),
      &     kbase(24,24),kdrill(24,24),fint(24),ktl(24,24),energy,
-     &     du(3,4),rot(3,4),duzero(3,4),rotzero(3,4),
-     &     ktzero(24,24),fzero(24),fdrill(24),accnod(24),mgload(24,24),
+     &     du(3,4),rot(3,4),
+     &     fdrill(24),accnod(24),mgload(24,24),
      &     axisproj,const
       real*8 tmg(24,24),tm(3,3)
       real*8 hn(4)
@@ -149,9 +149,9 @@
           call exit(201)
         endif
       endif
-      call ccx_results_get_nlgeom(nlgeom_mitc4p)
-      if((element_state_length.eq.1).and.(nmethod.eq.1).and.
-     &   (nlgeom_mitc4p.eq.1)) then
+C     A state record is supplied only during active nonlinear increments.
+C     The results-output flag is not set during Newton assembly.
+      if((element_state_length.eq.1).and.(nmethod.eq.1)) then
         do j=1,4
           node=kon(indexe+j)
           do i=1,6
@@ -166,27 +166,26 @@
             rot(i,j)=uoff(6*(j-1)+i+3)
           enddo
         enddo
+C       Use nodal thickness kinematics and total additive rotation-vector
+C       derivatives, matching resultsini's active DOF update.
         call mitc4p_tl_integral_nodal(xg,du,rot,hn,e,un,energy,
      &       fint,ktl)
-        call mitc4p_tl_incremental_map(rot,fint,ktl)
         call mitc4p_csys(xg,tm,tmg)
         fint=matmul(transpose(tmg),fint)
         ktl=matmul(transpose(tmg),matmul(ktl,tmg))
         fint=matmul(transpose(aoff),fint)
         ktl=matmul(transpose(aoff),matmul(ktl,aoff))
-        duzero=0.d0
-        rotzero=0.d0
-        call mitc4p_tl_integral_nodal(xg,duzero,rotzero,hn,e,un,energy,
-     &       fzero,ktzero)
-        ktzero=matmul(transpose(tmg),matmul(ktzero,tmg))
-        ktzero=matmul(transpose(aoff),matmul(ktzero,aoff))
-C       Retain the native S4 drilling stabilization and any small linear
-C       baseline difference between the TL and linear kernels.
-        kdrill=kbase-ktzero
         call mitc4p_tl_drilling_force(xg,du,rot,g*h,fdrill)
         fint=fint+matmul(transpose(aoff),fdrill)
-        ktl=ktl+kdrill
-        ff(1:24)=matmul(kbase,ul)-fint
+        call mitc4p_tl_drilling_tangent(xg,du,rot,g*h,kdrill)
+        ktl=ktl+matmul(transpose(aoff),matmul(kdrill,aoff))
+C       RHS assembly accumulates ff into fext; resultsmech independently
+C       recovers fint. Only force recovery needs the baseline correction.
+        if(rhsi.eq.1) then
+          ff(1:24)=0.d0
+        else
+          ff(1:24)=matmul(kbase,ul)-fint
+        endif
         s(1:24,1:24)=ktl
       endif
       if(nload.gt.0) then

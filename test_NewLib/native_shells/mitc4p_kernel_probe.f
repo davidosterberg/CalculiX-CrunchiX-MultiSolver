@@ -14,13 +14,13 @@
       real*8 vm(3),dvp(3,3),dvm(3,3),fdiff
       real*8 hstr(6,24,24),bp(6,24),bm(6,24),du_save(3,4)
       real*8 rot_save(3,4),epsh
-      real*8 fint24(24),kt24(24,24),energy24,symerr
+      real*8 fint24(24),kt24(24,24),ktbase(24,24),energy24,symerr
       real*8 hn4(4),hlocal
       real*8 mgconst(24,24),mgvar(24,24),masscheck
       real*8 stres4(6,8),kgconst(24,24)
       real*8 cgconst(24,24),cgvar(24,24)
       real*8 str4(6,8),ep4(6,8),str4n(6,8),ep4n(6,8)
-      real*8 fbase24(24),kbase24(24,24),ebase24
+      real*8 fbase24(24),kbase24(24,24),ebase24,fdscale
       real*8 fdrill(24),edrill
       real*8 xpert(4,3),fpres(24),fplus(24),fminus(24)
       real*8 kpres(24,24),epsp
@@ -492,10 +492,47 @@ C     integrates variable thickness to its area-weighted mean.
       call mitc4p_recover_nl_nodal(x,du_save,rot_save,hn4,
      &     210000.d0,0.3d0,str4n,ep4n)
       if(maxval(abs(str4-str4n)).gt.
-     &     1.d-10*max(1.d0,maxval(abs(str4)))) stop 42
+     &     1.d-10*max(1.d0,maxval(abs(str4)))) then
+         print *, 'constant/nodal recovery difference ',
+     &        maxval(abs(str4-str4n))
+         stop 42
+       endif
       symerr=maxval(abs(kt24-transpose(kt24)))
       if(symerr.gt.1.d-8*max(1.d0,maxval(abs(kt24)))) stop 26
       if(energy24.le.0.d0.or.maxval(abs(fint24)).le.0.d0) stop 27
+      ktbase=kt24
+      fdiff=0.d0
+      fdscale=max(1.d0,maxval(abs(kt24)))
+      epsh=1.d-7
+      do j=1,24
+        i=(j-1)/6+1
+        k=mod(j-1,6)+1
+        if(k.le.3) then
+          du_save(k,i)=du_save(k,i)+epsh
+          call mitc4p_tl_integral(x,du_save,rot_save,0.1d0,
+     &         210000.d0,0.3d0,energy24,fplus,kt24)
+          du_save(k,i)=du_save(k,i)-2.d0*epsh
+          call mitc4p_tl_integral(x,du_save,rot_save,0.1d0,
+     &         210000.d0,0.3d0,energy24,fminus,kt24)
+          du_save(k,i)=du_save(k,i)+epsh
+        else
+          rot_save(k-3,i)=rot_save(k-3,i)+epsh
+          call mitc4p_tl_integral(x,du_save,rot_save,0.1d0,
+     &         210000.d0,0.3d0,energy24,fplus,kt24)
+          rot_save(k-3,i)=rot_save(k-3,i)-2.d0*epsh
+          call mitc4p_tl_integral(x,du_save,rot_save,0.1d0,
+     &         210000.d0,0.3d0,energy24,fminus,kt24)
+          rot_save(k-3,i)=rot_save(k-3,i)+epsh
+        endif
+        fdiff=max(fdiff,maxval(abs((fplus-fminus)/(2.d0*epsh)-
+     &       ktbase(:,j))))
+      enddo
+      if(fdiff.gt.2.d-5*fdscale) then
+        print *, 'MITC4 integrated force/tangent error ',fdiff,
+     &       ' scaled ',fdiff/fdscale
+        stop 32
+      endif
+      kt24=ktbase
       call mitc4p_tl_incremental_map(rot_save,fint24,kt24)
       symerr=maxval(abs(kt24-transpose(kt24)))
       if(symerr.gt.1.d-5*max(1.d0,maxval(abs(kt24)))) then
@@ -536,11 +573,128 @@ C     integrates variable thickness to its area-weighted mean.
         print *, 'MITC4 pressure tangent error ',fdiff
         stop 31
       endif
+      call check_mitc4p_total_response
       print *, 'PASS MITC4+ local/global and drilling kernel checks'
       print *, 'PASS MITC4+ finite rigid-rotation objectivity and linear limit'
       print *, 'PASS MITC4+ analytical director Hessian'
       print *, 'PASS MITC4+ analytical assumed-strain Hessian'
       print *, 'PASS MITC4+ StVK material/geometric integral'
+      print *, 'PASS MITC4+ integrated force/tangent finite difference'
       print *, 'PASS MITC4+ objective drilling under finite rigid rotation'
       print *, 'PASS MITC4+ consistent follower-pressure tangent'
+      end
+
+      subroutine check_mitc4p_total_response
+      implicit none
+      real*8 x(4,3),xr(4,3),du(3,4),rv(3,4),up(3,4),rp(3,4)
+      real*8 f(24),fp(24),fm(24),kt(24,24),dummy(24,24)
+      real*8 energy
+      real*8 eps,err,scale,h,g,dm(3,3),db(3,3),ds(2,2),kl(24,24)
+      real*8 stress(6,8),strain(6,8)
+      integer i,j,c,n,icase
+      h=0.1d0
+      g=210000.d0/(2.d0*1.3d0)
+      x(1,:)=(/0.d0,0.d0,0.d0/)
+      x(2,:)=(/2.d0,0.d0,0.d0/)
+      x(3,:)=(/2.d0,1.d0,0.d0/)
+      x(4,:)=(/0.d0,1.d0,0.d0/)
+      du=0.d0
+      rv=0.d0
+      call mitc4p_tl_integral(x,du,rv,h,210000.d0,0.3d0,
+     &     energy,f,kt)
+      dm=0.d0
+      dm(1,1)=210000.d0/(1.d0-0.3d0**2)*h
+      dm(2,2)=dm(1,1)
+      dm(1,2)=0.3d0*dm(1,1)
+      dm(2,1)=dm(1,2)
+      dm(3,3)=g*h
+      db=dm*h*h/12.d0
+      ds=0.d0
+      ds(1,1)=5.d0*g*h/6.d0
+      ds(2,2)=ds(1,1)
+      call mitc4p_kglobal(x,dm,db,ds,kl)
+C     Transverse translation columns exclude membrane/drilling terms.
+C     Check the physical shear scale, not just force/tangent consistency.
+      do i=3,24,6
+        if(maxval(abs(kt(:,i)-kl(:,i))).gt.1.d-8*
+     &       maxval(abs(kl))) stop 33
+      enddo
+      du(3,:)=1.d-4*x(:,1)
+      call mitc4p_recover_nl(x,du,rv,h,210000.d0,0.3d0,
+     &     stress,strain)
+      if(maxval(abs(stress(5,:)-5.d0*g*1.d-4/6.d0)).gt.
+     &     1.d-8) then
+        print *, 'MITC4 recovered shear ',stress(5,:),
+     &       ' expected ',5.d0*g*1.d-4/6.d0
+        stop 35
+      endif
+      if(maxval(abs(strain(5,:)-0.5d-4)).gt.1.d-12) stop 36
+      do icase=1,2
+        if(icase.eq.2) then
+          x(3,:)=(/2.3d0,1.2d0,0.d0/)
+          x(4,:)=(/-0.2d0,0.9d0,0.d0/)
+        endif
+C       Tilt and translate the element so local/global confusion is visible.
+        do i=1,4
+          xr(i,:)=(/x(i,1)+3.d0,0.8d0*x(i,2)-2.d0,
+     &         0.6d0*x(i,2)+4.d0/)
+          do j=1,3
+            du(j,i)=0.03d0*sin(dble(3*i+j))
+            rv(j,i)=0.08d0*cos(dble(2*i+j))
+          enddo
+        enddo
+        call mitc4p_probe_response(xr,du,rv,h,f,kt)
+        scale=max(1.d0,maxval(abs(kt)))
+        err=0.d0
+        eps=1.d-5
+        do j=1,24
+          n=(j-1)/6+1
+          c=mod(j-1,6)+1
+          up=du
+          rp=rv
+          if(c.le.3) then
+            up(c,n)=du(c,n)+eps
+          else
+            rp(c-3,n)=rv(c-3,n)+eps
+          endif
+          call mitc4p_probe_response(xr,up,rp,h,fp,dummy)
+          if(c.le.3) then
+            up(c,n)=du(c,n)-eps
+          else
+            rp(c-3,n)=rv(c-3,n)-eps
+          endif
+          call mitc4p_probe_response(xr,up,rp,h,fm,dummy)
+          err=max(err,maxval(abs((fp-fm)/(2.d0*eps)-kt(:,j))))
+        enddo
+        if(err.gt.2.d-5*scale) then
+          print *, 'MITC4 total global response error ',err/scale
+          stop 34
+        endif
+      enddo
+      print *, 'PASS MITC4+ physical transverse shear linear limit'
+      print *, 'PASS MITC4+ global tangent including drilling Hessian'
+      end
+
+      subroutine mitc4p_probe_response(x,du,rv,h,f,kt)
+      implicit none
+      real*8 x(4,3),du(3,4),rv(3,4),h,f(24),kt(24,24)
+      real*8 tm(3,3),tmg(24,24),kd(24,24),fd(24),energy,gamma
+      real*8 aoff(24,24),state(6,4),uoff(24),um(3,4),rm(3,4)
+      gamma=210000.d0/(2.d0*1.3d0)*h
+      call mitc4p_offset_matrix(x,h,0.35d0,aoff)
+      state(1:3,:)=du
+      state(4:6,:)=rv
+      uoff=matmul(aoff,reshape(state,(/24/)))
+      state=reshape(uoff,(/6,4/))
+      um=state(1:3,:)
+      rm=state(4:6,:)
+      call mitc4p_tl_integral(x,um,rm,h,210000.d0,0.3d0,
+     &     energy,f,kt)
+      call mitc4p_csys(x,tm,tmg)
+      f=matmul(transpose(tmg),f)
+      kt=matmul(transpose(tmg),matmul(kt,tmg))
+      call mitc4p_tl_drilling_force(x,um,rm,gamma,fd)
+      call mitc4p_tl_drilling_tangent(x,um,rm,gamma,kd)
+      f=matmul(transpose(aoff),f+fd)
+      kt=matmul(transpose(aoff),matmul(kt+kd,aoff))
       end

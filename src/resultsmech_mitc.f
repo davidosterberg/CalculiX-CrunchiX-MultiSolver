@@ -204,7 +204,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
      &     j,k,node,indexe,nlgeom_mitc4p,state_capacity,
-     &     state_length_out
+     &     state_length_out,iperturb_base(2)
        integer*8 state_offset,state_length,state_schema,state_schema_out
        character*80 matname(*)
        character*20 sideloadzero(1)
@@ -263,7 +263,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
        state_length=0
        state_schema=0
        state_values=0.d0
-       call ccx_results_get_nlgeom(nlgeom_mitc4p)
+       call ccx_element_state_get_nlgeom(nlgeom_mitc4p)
        if((nlgeom_mitc4p.eq.1).and.(nmethod.eq.1)) then
          state_capacity=1
          call ccx_element_state_get_trial(nelem,state_values,
@@ -301,12 +301,15 @@ C       The copied record starts at state_values(1); offsets are zero-based.
        bodyzero=0.d0
        if((state_length.eq.1).and.(nlgeom_mitc4p.eq.1).and.
      &     (nmethod.eq.1)) then
-C        Save the linear baseline used by the S3 nonlinear force convention.
+C        Match kbase in assembly: exclude initial-stress stiffness from
+C        this purely linear baseline used to reconstruct internal force.
+         iperturb_base=0
          state_length=0
          state_schema=0
          call e_c3d_mitc4p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
-     &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &       orab,ntmat_,t0,t1,ithermal,iperturb_base,plicon,nplicon,
+     &       plkcon,
      &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
      &       masszero,nmethod,0,0,stx,stx,offset,nloadzero,neldummy,
      &       sideloadzero,xloadzero,nbodyzero,p2,omzero,p2,0,bodyzero,

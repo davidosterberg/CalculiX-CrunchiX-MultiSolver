@@ -415,6 +415,62 @@ C     rotation of the deformed quadrilateral midsurface.
       RETURN
       END
 
+      SUBROUTINE mitc4p_tl_drilling_tangent(XG,DU,ROT,GAMMA,KD)
+C     Energy Hessian in the additive coordinates used by resultsini.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),GAMMA
+      REAL*8, INTENT(OUT) :: KD(24,24)
+      REAL*8 :: U(6,4),U0(6,4),EPS(24),LSCALE,E0,EP,EM
+      REAL*8 :: EPP,EPM,EMP,EMM
+      INTEGER :: I,J,N1,N2,C1,C2
+      KD=0.D0
+      IF(GAMMA.LE.0.D0) RETURN
+      U0(1:3,:)=DU
+      U0(4:6,:)=ROT
+      U=U0
+      LSCALE=1.D0
+      DO I=1,4
+        LSCALE=MAX(LSCALE,SQRT(SUM((XG(I,:)-XG(1,:))**2)))
+      ENDDO
+      DO I=1,24
+        EPS(I)=1.D-4
+        IF(MOD(I-1,6).LT.3) EPS(I)=EPS(I)*LSCALE
+      ENDDO
+      CALL mitc4p_tl_drilling_energy(XG,DU,ROT,GAMMA,E0)
+      DO I=1,24
+        N1=(I-1)/6+1
+        C1=MOD(I-1,6)+1
+        U(C1,N1)=U0(C1,N1)+EPS(I)
+        CALL mitc4p_tl_drilling_energy(XG,U(1:3,:),U(4:6,:),
+     &       GAMMA,EP)
+        U(C1,N1)=U0(C1,N1)-EPS(I)
+        CALL mitc4p_tl_drilling_energy(XG,U(1:3,:),U(4:6,:),
+     &       GAMMA,EM)
+        U=U0
+        KD(I,I)=(EP-2.D0*E0+EM)/EPS(I)**2
+        DO J=I+1,24
+          N2=(J-1)/6+1
+          C2=MOD(J-1,6)+1
+          U(C1,N1)=U0(C1,N1)+EPS(I)
+          U(C2,N2)=U0(C2,N2)+EPS(J)
+          CALL mitc4p_tl_drilling_energy(XG,U(1:3,:),U(4:6,:),
+     &         GAMMA,EPP)
+          U(C2,N2)=U0(C2,N2)-EPS(J)
+          CALL mitc4p_tl_drilling_energy(XG,U(1:3,:),U(4:6,:),
+     &         GAMMA,EPM)
+          U(C1,N1)=U0(C1,N1)-EPS(I)
+          CALL mitc4p_tl_drilling_energy(XG,U(1:3,:),U(4:6,:),
+     &         GAMMA,EMM)
+          U(C2,N2)=U0(C2,N2)+EPS(J)
+          CALL mitc4p_tl_drilling_energy(XG,U(1:3,:),U(4:6,:),
+     &         GAMMA,EMP)
+          U=U0
+          KD(I,J)=(EPP-EPM-EMP+EMM)/(4.D0*EPS(I)*EPS(J))
+          KD(J,I)=KD(I,J)
+        ENDDO
+      ENDDO
+      END
+
       SUBROUTINE mitc4p_rotation_matrix(ROT,C)
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: ROT(3)
@@ -530,10 +586,10 @@ C     Stress/strain tensors are returned in global axes, as in recover().
           P(3,1)=2.D0*A1*B1
           P(3,2)=2.D0*A2*B2
           P(3,3)=A1*B2+A2*B1
-          P(4,4)=A1
-          P(4,5)=A2
-          P(5,4)=B1
-          P(5,5)=B2
+          P(4,4)=2.D0*A1/H
+          P(4,5)=2.D0*A2/H
+          P(5,4)=2.D0*B1/H
+          P(5,5)=2.D0*B2/H
           RLOC(1,:)=E1(1)*TM(1,:)+E1(2)*TM(2,:)
           RLOC(2,:)=E2(1)*TM(1,:)+E2(2)*TM(2,:)
           RLOC(3,:)=TM(3,:)
@@ -541,7 +597,7 @@ C     Stress/strain tensors are returned in global axes, as in recover().
             CALL mitc4p_tl_assumed_current(XG,DU,ROT,H,Q(I),Q(J),
      &           DBLE(2*ISIDE-3),EST,BM)
             HS=0.D0
-            CALL mitc4p_tl_point(XG,Q(I),Q(J),EST,BM,HS,E,NU,
+            CALL mitc4p_tl_point(XG,Q(I),Q(J),H,EST,BM,HS,E,NU,
      &           5.D0*E/(12.D0*(1.D0+NU)),ENPT,SPT,FPT,KPT)
             ECOV=(/EST(1),EST(2),2.D0*EST(4),
      &           2.D0*EST(5),2.D0*EST(6)/)
@@ -571,9 +627,9 @@ C     Stress/strain tensors are returned in global axes, as in recover().
             EG=MATMUL(TRANSPOSE(RLOC),MATMUL(EL,RLOC))
             K=2*(IP-1)+ISIDE
             ST(:,K)=(/SG(1,1),SG(2,2),SG(3,3),SG(1,2),
-     &           SG(2,3),SG(3,1)/)
+     &           SG(1,3),SG(2,3)/)
             EP(:,K)=(/EG(1,1),EG(2,2),EG(3,3),EG(1,2),
-     &           EG(2,3),EG(3,1)/)
+     &           EG(1,3),EG(2,3)/)
           ENDDO
         ENDDO
       ENDDO
@@ -592,7 +648,7 @@ C     Stress/strain tensors are returned in global axes, as in recover().
       REAL*8 :: A1,A2,B1,B2,P(5,5),EST(6),BM(6,24),HS(6,24,24)
       REAL*8 :: SPT(5),FPT(24),KPT(24,24),ENPT,ECOV(5),ELOC(6)
       REAL*8 :: SL(3,3),EL(3,3),RLOC(3,3),SG(3,3),EG(3,3),DET
-      REAL*8 :: E33
+      REAL*8 :: E33,H
       INTEGER :: I,J,K,IP,ISIDE
       Q=(/-1.D0/SQRT(3.D0),1.D0/SQRT(3.D0)/)
       CALL mitc4p_csys(XG,TM,TMG)
@@ -606,6 +662,7 @@ C     Stress/strain tensors are returned in global axes, as in recover().
           IP=I+2*(J-1)
           CALL mitc4p_parent(Q(I),Q(J),XL,N,DNR,DNS,JM,IJM,
      &         DJ,DIJ,DX,DY)
+          CALL mitc4p_thickness(Q(I),Q(J),HN,H)
           GR=0.D0
           GSS=0.D0
           DO K=1,4
@@ -631,10 +688,10 @@ C     Stress/strain tensors are returned in global axes, as in recover().
           P(3,1)=2.D0*A1*B1
           P(3,2)=2.D0*A2*B2
           P(3,3)=A1*B2+A2*B1
-          P(4,4)=A1
-          P(4,5)=A2
-          P(5,4)=B1
-          P(5,5)=B2
+          P(4,4)=2.D0*A1/H
+          P(4,5)=2.D0*A2/H
+          P(5,4)=2.D0*B1/H
+          P(5,5)=2.D0*B2/H
           RLOC(1,:)=E1(1)*TM(1,:)+E1(2)*TM(2,:)
           RLOC(2,:)=E2(1)*TM(1,:)+E2(2)*TM(2,:)
           RLOC(3,:)=TM(3,:)
@@ -642,7 +699,7 @@ C     Stress/strain tensors are returned in global axes, as in recover().
             CALL mitc4p_tl_assumed_current_nodal(XG,DU,ROT,HN,Q(I),Q(J),
      &           DBLE(2*ISIDE-3),EST,BM)
             HS=0.D0
-            CALL mitc4p_tl_point(XG,Q(I),Q(J),EST,BM,HS,E,NU,
+            CALL mitc4p_tl_point(XG,Q(I),Q(J),H,EST,BM,HS,E,NU,
      &           5.D0*E/(12.D0*(1.D0+NU)),ENPT,SPT,FPT,KPT)
             ECOV=(/EST(1),EST(2),2.D0*EST(4),
      &           2.D0*EST(5),2.D0*EST(6)/)
@@ -672,9 +729,9 @@ C     Stress/strain tensors are returned in global axes, as in recover().
             EG=MATMUL(TRANSPOSE(RLOC),MATMUL(EL,RLOC))
             K=2*(IP-1)+ISIDE
             ST(:,K)=(/SG(1,1),SG(2,2),SG(3,3),SG(1,2),
-     &           SG(2,3),SG(3,1)/)
+     &           SG(1,3),SG(2,3)/)
             EP(:,K)=(/EG(1,1),EG(2,2),EG(3,3),EG(1,2),
-     &           EG(2,3),EG(3,1)/)
+     &           EG(1,3),EG(2,3)/)
           ENDDO
         ENDDO
       ENDDO
@@ -717,7 +774,7 @@ C     using the same StVK/plane-stress principle as MITC3+.
      &           ZQ(K),EST,BM)
             CALL mitc4p_tl_assumed_hessian(XG,DU,ROT,H,Q(I),Q(J),
      &           ZQ(K),HS)
-            CALL mitc4p_tl_point(XG,Q(I),Q(J),EST,BM,HS,E,NU,
+            CALL mitc4p_tl_point(XG,Q(I),Q(J),H,EST,BM,HS,E,NU,
      &           5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
             FACTOR=DJ*H*WZ(K)/2.D0
             ENERGY=ENERGY+FACTOR*ENPT
@@ -767,7 +824,7 @@ C     local bilinear shell thickness at each MITC4+ quadrature point.
      &           Q(I),Q(J),ZQ(K),EST,BM)
             CALL mitc4p_tl_assumed_hessian_nodal(XG,DU,ROT,HN,
      &           Q(I),Q(J),ZQ(K),HS)
-            CALL mitc4p_tl_point(XG,Q(I),Q(J),EST,BM,HS,E,NU,
+            CALL mitc4p_tl_point(XG,Q(I),Q(J),H,EST,BM,HS,E,NU,
      &           5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
             FACTOR=DJ*H*WZ(K)/2.D0
             ENERGY=ENERGY+FACTOR*ENPT
@@ -779,13 +836,13 @@ C     local bilinear shell thickness at each MITC4+ quadrature point.
       RETURN
       END
 
-      SUBROUTINE mitc4p_tl_point(XG,R,S,ESTRAIN,BMAT,HSTRAIN,
+      SUBROUTINE mitc4p_tl_point(XG,R,S,H,ESTRAIN,BMAT,HSTRAIN,
      &     E,NU,GS,ENERGY,STRESS,FINT,KT)
 C     Plane-stress StVK response in the local orthonormal shell frame.
 C     Unlike the triangular S3 map, this uses the pointwise bilinear
 C     quadrilateral metric to transform covariant strains and Hessians.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: XG(4,3),R,S,ESTRAIN(6),BMAT(6,24)
+      REAL*8, INTENT(IN) :: XG(4,3),R,S,H,ESTRAIN(6),BMAT(6,24)
       REAL*8, INTENT(IN) :: HSTRAIN(6,24,24),E,NU,GS
       REAL*8, INTENT(OUT) :: ENERGY,STRESS(5),FINT(24),KT(24,24)
       REAL*8 :: TM(3,3),TMG(24,24),XL(4,3),N(4),DNR(4),DNS(4)
@@ -829,10 +886,12 @@ C     quadrilateral metric to transform covariant strains and Hessians.
       P(3,1)=2.D0*A1*B1
       P(3,2)=2.D0*A2*B2
       P(3,3)=A1*B2+A2*B1
-      P(4,4)=A1
-      P(4,5)=A2
-      P(5,4)=B1
-      P(5,5)=B2
+C     The third covariant tangent is dX/dzeta=(H/2)*normal.
+C     Its dual contributes 2/H to physical transverse shear strains.
+      P(4,4)=2.D0*A1/H
+      P(4,5)=2.D0*A2/H
+      P(5,4)=2.D0*B1/H
+      P(5,5)=2.D0*B2/H
       ECOV=(/ESTRAIN(1),ESTRAIN(2),2.D0*ESTRAIN(4),
      &     2.D0*ESTRAIN(5),2.D0*ESTRAIN(6)/)
       BENG(1,:)=BMAT(1,:)

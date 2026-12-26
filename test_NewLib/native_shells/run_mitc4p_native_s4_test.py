@@ -429,8 +429,12 @@ S,SMID,SNEG,SPOS
             raise AssertionError(f"nonlinear S4 top-face stress is zero: {nl_pos}")
         for node in range(1, 5):
             for component in range(6):
+                # Bending normal/in-plane shear stresses change sign;
+                # transverse shear is even through the thickness.
+                face_sign = 1 if component in (4, 5) else -1
                 close(
-                    nl_neg[node][component], -nl_pos[node][component], 2.e-3,
+                    nl_neg[node][component],
+                    face_sign * nl_pos[node][component], 2.e-3,
                     f"nonlinear S4 opposite face stress node {node} "
                     f"component {component + 1}",
                 )

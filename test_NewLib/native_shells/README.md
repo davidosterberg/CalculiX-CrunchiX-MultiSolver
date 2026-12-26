@@ -447,6 +447,34 @@ python test_NewLib/native_shells/run_nodal_thickness_taper.py \
   --ccx build/mitc3p/CalculiX.exe
 ```
 
+## Native MITC4+ nonlinear equilibrium
+
+```bash
+python test_NewLib/native_shells/run_mitc4p_kernel_tests.py
+python test_NewLib/native_shells/run_mitc4p_nonlinear_equilibrium_test.py \
+  --ccx C:/path/to/CalculiX.exe
+```
+
+The kernel probe checks integrated force/tangent finite differences, the
+physical transverse-shear linear limit, and the complete global tangent
+including drilling and offset mapping on tilted/distorted elements.
+The solver regression checks force-controlled 10% uniform extension against
+the analytical plane-stress StVK nominal traction with transverse contraction
+suppressed, and identical response with diagnostics enabled and disabled.
+It also runs a consistently oriented 20-quad circular thin plate to full
+follower pressure with default solver controls, checks JSONL contexts against
+CVG/STA, and balances pressure against support reaction. Printed shell RF
+contains internal nodal forces; the test subtracts pressure applied directly
+at constrained rim nodes to obtain net reaction. The coarse center-deflection
+bound guards against missing geometric stiffening, not mesh-accuracy error.
+Use `--work-dir` with a new directory to retain decks, logs, executable hash,
+and results. No reference study files are changed.
+
+These checks cover the corrected S4 nonlinear activation, external RHS
+counting, additive rotation coordinates, recovery baseline, shear metric,
+and drilling Hessian. They do not establish general nonlinear qualification;
+older linear-only scope descriptions below predate these corrections.
+
 ## Native MITC4+ modal probe
 
 `run_mitc4p_modal_test.py` exercises the supported native MITC4+ linear

@@ -12,6 +12,41 @@ shell formulations based on the Mixed Interpolation of Tensorial Components
 | Ordinary S3 (3-node triangle) | Native MITC3+ | Implemented for the documented linear and linear-perturbation paths; see the capability matrix below |
 | S4R, S6, S8, and other unsupported shell topologies | Existing expanded route, with a warning | MITC6/MITC8 targets remain proposed; other topologies are not implemented |
 
+### S4 nonlinear equilibrium corrections (December 2026)
+
+The native S4 total-Lagrangian path is activated by its active nonlinear
+element-state record, not by `ccx_results_get_nlgeom` (an output-only flag).
+Recovery uses `ccx_element_state_get_nlgeom`, so Newton residual evaluation
+and output evaluate the same nonlinear force. The active `resultsini` update
+adds total rotation-vector coordinates; the tangent must not be remapped to
+left-composed spatial increments.
+
+`mafillsm` accumulates element `ff` into **external** force. Consequently the
+linear-baseline-minus-nonlinear-force reconstruction is returned only for
+force recovery (`rhsi=0`), not external RHS assembly (`rhsi=1`). Recovery's
+linear baseline excludes initial-stress stiffness, matching assembly's
+`kbase`. The nonlinear drilling force is differentiated with its energy
+Hessian, rather than approximated by a constant linear/TL baseline difference.
+Physical transverse shear uses the thickness dual factor `2/h` in both
+constitutive response and stress/strain recovery. Nonlinear recovery returns
+the CalculiX tensor order `xx,yy,zz,xy,xz,yz`, matching linear recovery;
+the two transverse-shear slots had been interchanged.
+
+Validation covers the integrated force/tangent, global frame and offset maps
+on tilted/distorted quads including drilling, transverse-shear linear-limit
+scaling, a 10% extension analytical StVK force-controlled equilibrium, and
+completion/equilibrium of a 20-element thin circular follower-pressure ramp.
+Recording enabled/disabled gives identical extension displacements. These
+checks do not qualify general finite-strain accuracy, mesh convergence,
+nonlinear dynamics, or arbitrary shell/contact coupling.
+
+The development circular comparison deck had opposite normals in its four
+core quads and sixteen ring quads, hence opposite pressure directions. Keep
+that loading issue separate from solver activation/RHS/tangent defects;
+consistent orientation is required for a uniform-pressure benchmark. A huge
+linear deflection is expected for its `h=0.1 mm`, `a=50 mm` plate and does not
+by itself diagnose stiffness failure.
+
 ### Native MITC3+ compatibility matrix
 
 This matrix describes the current `FORM=MITC3+` implementation, not general
