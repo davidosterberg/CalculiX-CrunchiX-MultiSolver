@@ -35,7 +35,8 @@
       integer niter,ifail
       character*80 matname(*),amat
       character*20 sideload(*)
-       real*8 xload(2,*),xcur(3,3),pres,fpres(18),kpres(18,18)
+        real*8 xload(2,*),xcur(3,3),pres,fpres(18),kpres(18,18)
+        real*8 hn(3)
 
        if(element_state_length.gt.0) then
         if(element_state_schema.ne.1.or.element_state_length.lt.3) then
@@ -74,12 +75,14 @@
       endif
 
       h=0.d0
+      hn=0.d0
       coords=0.d0
       t0l=0.d0
       t1l=0.d0
       do j=1,3
         node=kon(indexe+j)
-        h=h+thicke(1,indexe+j)/3.d0
+        hn(j)=thicke(1,indexe+j)
+        h=h+hn(j)/3.d0
         do i=1,6
           ul(6*(j-1)+i)=vcur(i,node)
         enddo
@@ -92,13 +95,16 @@
         write(*,*) '*ERROR in e_c3d_mitc3p: nonpositive thickness'
         call exit(201)
       endif
-      do j=1,3
-        if(dabs(thicke(1,indexe+j)-h).gt.1.d-10*h) then
-          write(*,*) '*ERROR in e_c3d_mitc3p: nonuniform nodal'
-          write(*,*) '       thickness is not yet supported'
-          call exit(201)
-        endif
-      enddo
+      if(minval(hn).le.0.d0) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: nonpositive nodal thickness'
+        call exit(201)
+      endif
+      if((element_state_length.gt.0).and.
+     &   (maxval(abs(hn-h)).gt.1.d-10*h)) then
+        write(*,*) '*ERROR in e_c3d_mitc3p: nonlinear nodal thickness'
+        write(*,*) '       is not yet supported'
+        call exit(201)
+      endif
       amat=matname(imat)
       kode=nelcon(1,imat)
       ihyper=0
@@ -132,19 +138,19 @@
       sm=0.d0
       ff=0.d0
       kbase=0.d0
-       call mitc3p_kglobal(xg,dm,db,ds,g*h,kg)
-       call mitc3p_offset_transform(xg,h,offset1,kg)
+       call mitc3p_kglobal_nodal(xg,hn,e,un,kg)
+       call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
        kbase=kg
       if(buckling.eq.1) then
-        call mitc3p_kg(xg,stx(1,1,nelem),h,kg)
-        call mitc3p_offset_transform(xg,h,offset1,kg)
+        call mitc3p_kg_nodal(xg,stx(1,1,nelem),hn,kg)
+        call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
         sm(1:18,1:18)=kg
         return
       endif
       s(1:18,1:18)=kg
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-        call mitc3p_kg(xg,sti(1,1,nelem),h,kg)
-        call mitc3p_offset_transform(xg,h,offset1,kg)
+        call mitc3p_kg_nodal(xg,sti(1,1,nelem),hn,kg)
+        call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
         s(1:18,1:18)=s(1:18,1:18)-kg
       endif
 C     During an active nonlinear increment, replace the linear shell
@@ -234,12 +240,12 @@ C       internal-force reconstruction correction into fext.
           write(*,*) '       required for modal analysis'
           call exit(201)
         endif
-        call mitc3p_mglobal(xg,rho,h,kg)
-        call mitc3p_offset_transform(xg,h,offset1,kg)
+         call mitc3p_mglobal_nodal(xg,rho,hn,kg)
+         call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
         sm(1:18,1:18)=kg
         if(coriolis.eq.1) then
           cg=0.d0
-          call mitc3p_coriolis(xg,rho,h,omx,p2,offset1,cg)
+           call mitc3p_coriolis_nodal(xg,rho,hn,omx,p2,offset1,cg)
           sm(1:18,1:18)=sm(1:18,1:18)+cg
         endif
       endif
@@ -252,8 +258,8 @@ C       internal-force reconstruction correction into fext.
           write(*,*) '       required for body-force loading'
           call exit(201)
         endif
-        call mitc3p_mglobal(xg,rho,h,mg)
-        call mitc3p_offset_transform(xg,h,offset1,mg)
+         call mitc3p_mglobal_nodal(xg,rho,hn,mg)
+         call mitc3p_offset_transform_nodal(xg,hn,offset1,mg)
 C       Centrifugal-load stiffness, matching the US3 convention:
 C       rho*N_i*N_j*omega^2*(axis*axis^T-I).
         if(omx.gt.0.d0) then

@@ -424,6 +424,29 @@ python test_NewLib/native_shells/run_mitc4p_native_s4_test.py \
   --ccx build/nldiag-dev/CalculiX.exe
 ```
 
+## Nodal-thickness tapered cantilever
+
+`run_nodal_thickness_taper.py` checks native MITC3+ and MITC4+ using a
+1000-by-100 mm cantilever whose thickness varies linearly from 20 mm at the
+clamp to 10 mm at the tip. It applies a 1000 N tip load and self-weight. The
+runner compares total weight (from the clamp reactions), centreline tip
+deflection, and root outer-fibre stress with Euler-Bernoulli references using
+the variable section inertia `I(x)=width*thickness(x)^3/12`. The default 20-by-4
+mesh gives about 0.8% tip-displacement error and 7.7% (MITC3+) / 9.7% (MITC4+)
+root-stress error. Summed `RF` under-reports weight by 3.3% because the manual
+defines `RF` as reaction plus applied nodal load; at prescribed DOFs these
+contributions cancel. This matches the root-edge tributary volume
+`width*(length/nx)*root_thickness/2`; adding that analytically known share gives
+0.03% weight error. Refinement from 10 to 40 lengthwise elements halves the raw
+reaction shortfall each time, matching this boundary-share explanation. The
+displacement/stress tolerances are an initial beam check, not a mesh-convergence
+or general tapered-shell validation.
+
+```bash
+python test_NewLib/native_shells/run_nodal_thickness_taper.py \
+  --ccx build/mitc3p/CalculiX.exe
+```
+
 ## Native MITC4+ modal probe
 
 `run_mitc4p_modal_test.py` exercises the supported native MITC4+ linear

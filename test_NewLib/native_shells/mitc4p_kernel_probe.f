@@ -15,10 +15,27 @@
       real*8 hstr(6,24,24),bp(6,24),bm(6,24),du_save(3,4)
       real*8 rot_save(3,4),epsh
       real*8 fint24(24),kt24(24,24),energy24,symerr
+      real*8 hn4(4),hlocal
+      real*8 mgconst(24,24),mgvar(24,24),masscheck
+      real*8 stres4(6,8),kgconst(24,24)
+      real*8 cgconst(24,24),cgvar(24,24)
+      real*8 str4(6,8),ep4(6,8),str4n(6,8),ep4n(6,8)
+      real*8 fbase24(24),kbase24(24,24),ebase24
       real*8 fdrill(24),edrill
       real*8 xpert(4,3),fpres(24),fplus(24),fminus(24)
       real*8 kpres(24,24),epsp
       integer i,j,k,p,icase
+      hn4=(/1.d0,2.d0,4.d0,3.d0/)
+      call mitc4p_thickness(-1.d0,-1.d0,hn4,hlocal)
+      if(abs(hlocal-1.d0).gt.1.d-14) stop 20
+      call mitc4p_thickness(1.d0,-1.d0,hn4,hlocal)
+      if(abs(hlocal-2.d0).gt.1.d-14) stop 21
+      call mitc4p_thickness(1.d0,1.d0,hn4,hlocal)
+      if(abs(hlocal-4.d0).gt.1.d-14) stop 22
+      call mitc4p_thickness(-1.d0,1.d0,hn4,hlocal)
+      if(abs(hlocal-3.d0).gt.1.d-14) stop 23
+      call mitc4p_thickness(0.d0,0.d0,hn4,hlocal)
+      if(abs(hlocal-2.5d0).gt.1.d-14) stop 24
       dm=0.d0
       dm(1,1)=230769.230769d0
       dm(2,2)=230769.230769d0
@@ -286,6 +303,91 @@
       x(2,:)=(/2.d0,0.d0,0.d0/)
       x(3,:)=(/2.d0,1.d0,0.d0/)
       x(4,:)=(/0.d0,1.d0,0.d0/)
+C     Linear stiffness profile preserves the uniform MITC4+ kernel.
+      dtest=0.d0
+      dtest(1,1)=210000.d0/(1.d0-0.3d0**2)
+      dtest(1,2)=0.3d0*dtest(1,1)
+      dtest(2,1)=dtest(1,2)
+      dtest(2,2)=dtest(1,1)
+      dtest(3,3)=210000.d0/(2.d0*(1.d0+0.3d0))
+      dm=2.d0*dtest
+      db=(2.d0**3/12.d0)*dtest
+      ds=0.d0
+      ds(1,1)=5.d0*dtest(3,3)*2.d0/6.d0
+      ds(2,2)=ds(1,1)
+      hn4=2.d0
+      call mitc4p_kglobal(x,dm,db,ds,kgconst)
+      call mitc4p_kglobal_nodal(x,hn4,210000.d0,0.3d0,kg)
+      if(maxval(abs(kgconst-kg)).gt.
+     &     1.d-11*maxval(abs(kgconst))) stop 33
+      hn4=(/1.d0,2.d0,4.d0,3.d0/)
+      call mitc4p_kglobal_nodal(x,hn4,210000.d0,0.3d0,kg)
+      if(maxval(abs(kgconst-kg)).lt.
+     &     1.d-8*maxval(abs(kgconst))) stop 34
+      do i=1,24
+        u(i)=sin(dble(i))
+      enddo
+      call mitc4p_recover(x,dtest,u,2.d0,str4,ep4)
+      hn4=2.d0
+      call mitc4p_recover_nodal(x,dtest,u,hn4,str4n,ep4n)
+      if(maxval(abs(str4-str4n)).gt.
+     &     1.d-12*maxval(abs(str4))) stop 35
+      if(maxval(abs(ep4-ep4n)).gt.
+     &     1.d-12*maxval(abs(ep4))) stop 36
+      hn4=(/1.d0,2.d0,4.d0,3.d0/)
+      call mitc4p_recover_nodal(x,dtest,u,hn4,str4n,ep4n)
+      if(maxval(abs(str4-str4n)).lt.
+     &     1.d-8*maxval(abs(str4))) stop 37
+C     Nodal mass integration preserves the constant-thickness operator and
+C     integrates variable thickness to its area-weighted mean.
+      hn4=2.d0
+      call mitc4p_mglobal(x,7.d0,2.d0,mgconst)
+      call mitc4p_mglobal_nodal(x,7.d0,hn4,mgvar)
+      if(maxval(abs(mgconst-mgvar)).gt.
+     &     1.d-12*maxval(abs(mgconst))) stop 25
+      hn4=(/1.d0,2.d0,4.d0,3.d0/)
+      call mitc4p_mglobal_nodal(x,7.d0,hn4,mgvar)
+      masscheck=0.d0
+      do i=1,4
+        do j=1,4
+          masscheck=masscheck+mgvar(6*(i-1)+1,6*(j-1)+1)
+        enddo
+      enddo
+      if(abs(masscheck-35.d0).gt.1.d-10) stop 26
+      stres4=0.d0
+      stres4(1,:)=3.d0
+      stres4(2,:)=-1.d0
+      stres4(4,:)=0.4d0
+      hn4=2.d0
+      call mitc4p_kg(x,stres4,2.d0,kgconst)
+      call mitc4p_kg_nodal(x,stres4,hn4,kg)
+      if(maxval(abs(kgconst-kg)).gt.
+     &     1.d-12*maxval(abs(kgconst))) stop 27
+      hn4=(/1.d0,2.d0,4.d0,3.d0/)
+      call mitc4p_kg_nodal(x,stres4,hn4,kg)
+      if(maxval(abs(kgconst-kg)).lt.
+     &     1.d-8*maxval(abs(kgconst))) stop 28
+      if(maxval(abs(kg-transpose(kg))).gt.
+     &     1.d-12*maxval(abs(kg))) stop 29
+      hn4=2.d0
+      call mitc4p_offset_matrix(x,2.d0,0.25d0,kgconst)
+      call mitc4p_offset_matrix_nodal(x,hn4,0.25d0,kg)
+      if(maxval(abs(kgconst-kg)).gt.1.d-14) stop 30
+      hn4=2.d0
+      cgconst=0.d0
+      call mitc4p_coriolis(x,7.d0,2.d0,4.d0,
+     &     (/0.d0,0.d0,1.d0/),0.d0,cgconst)
+      cgvar=0.d0
+      call mitc4p_coriolis_nodal(x,7.d0,hn4,4.d0,
+     &     (/0.d0,0.d0,1.d0/),0.d0,cgvar)
+      if(maxval(abs(cgconst-cgvar)).gt.
+     &     1.d-12*maxval(abs(cgconst))) stop 31
+      hn4=(/1.d0,2.d0,4.d0,3.d0/)
+      cgvar=0.d0
+      call mitc4p_coriolis_nodal(x,7.d0,hn4,4.d0,
+     &     (/0.d0,0.d0,1.d0/),0.d0,cgvar)
+      if(maxval(abs(cgconst-cgvar)).lt.
+     &     1.d-8*maxval(abs(cgconst))) stop 32
       ang=0.43d0
       du4=0.d0
       rot4=0.d0
@@ -364,6 +466,33 @@
       endif
       call mitc4p_tl_integral(x,du_save,rot_save,0.1d0,
      &     210000.d0,0.3d0,energy24,fint24,kt24)
+      ebase24=energy24
+      fbase24=fint24
+      kbase24=kt24
+      hn4=0.1d0
+      call mitc4p_tl_integral_nodal(x,du_save,rot_save,hn4,
+     &     210000.d0,0.3d0,energy24,fint24,kt24)
+      if(abs(energy24-ebase24).gt.1.d-10*max(1.d0,ebase24))
+     &     stop 38
+      if(maxval(abs(fint24-fbase24)).gt.
+     &     1.d-10*max(1.d0,maxval(abs(fbase24)))) stop 39
+      if(maxval(abs(kt24-kbase24)).gt.
+     &     1.d-10*max(1.d0,maxval(abs(kbase24)))) stop 40
+      hn4=(/0.05d0,0.1d0,0.15d0,0.2d0/)
+      call mitc4p_tl_integral_nodal(x,du_save,rot_save,hn4,
+     &     210000.d0,0.3d0,energy24,fint24,kt24)
+      if(abs(energy24-ebase24).lt.1.d-8*max(1.d0,ebase24))
+     &     stop 41
+      energy24=ebase24
+      fint24=fbase24
+      kt24=kbase24
+      call mitc4p_recover_nl(x,du_save,rot_save,0.1d0,
+     &     210000.d0,0.3d0,str4,ep4)
+      hn4=0.1d0
+      call mitc4p_recover_nl_nodal(x,du_save,rot_save,hn4,
+     &     210000.d0,0.3d0,str4n,ep4n)
+      if(maxval(abs(str4-str4n)).gt.
+     &     1.d-10*max(1.d0,maxval(abs(str4)))) stop 42
       symerr=maxval(abs(kt24-transpose(kt24)))
       if(symerr.gt.1.d-8*max(1.d0,maxval(abs(kt24)))) stop 26
       if(energy24.le.0.d0.or.maxval(abs(fint24)).le.0.d0) stop 27

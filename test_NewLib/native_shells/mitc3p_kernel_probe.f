@@ -47,6 +47,7 @@
       REAL*8 KINTFD(20,20),FIP(20),FIM(20)
       REAL*8 EINTEG,FEL(20),KEL(20,20)
       REAL*8 KBASE(20,20),KFD(20,20),FPLUS20(20),FMINUS20(20)
+      REAL*8 HN3(3),HLOCAL
       REAL*8 ROTV(3),DV(3,3),VPLUS(3),VMINUS(3),VSTATE(3)
       REAL*8 HESS3(3,3,3),DVP(3,3),DVM(3,3)
       REAL*8 ROTA(3),ROTB(3),RVA(3),RVB(3),RVC(3)
@@ -54,8 +55,19 @@
       REAL*8 ROT3(3,3),U3(3,3),C3(3,3),E6(6),AXIS3(3)
       REAL*8 FMAP18(18),KMAP18(18,18),FAP18(18),FAM18(18)
       REAL*8 KTMP18(18,18),ROTSAV3(3,3),ROTPERT3(3,3),DUSAV3(3,3)
+      REAL*8 DMSAVE3(3,3),DBSAVE3(3,3),DSSAVE3(2,2)
+      REAL*8 QMAT3(3,3),ST6N(6,6),EP6N(6,6)
       REAL*8 DELT3(3),ROTNEW3(3),VBASE3(3),VOUT3(3)
       INTEGER I,J,IU,IDOF,INODE,ICOMP,K,IBUB,LOC(2),NITER,IFAIL
+      HN3=(/1.D0,2.D0,4.D0/)
+      CALL mitc3p_thickness(0.D0,0.D0,HN3,HLOCAL)
+      IF(ABS(HLOCAL-1.D0).GT.1.D-14) STOP 99
+      CALL mitc3p_thickness(1.D0,0.D0,HN3,HLOCAL)
+      IF(ABS(HLOCAL-2.D0).GT.1.D-14) STOP 100
+      CALL mitc3p_thickness(0.D0,1.D0,HN3,HLOCAL)
+      IF(ABS(HLOCAL-4.D0).GT.1.D-14) STOP 101
+      CALL mitc3p_thickness(1.D0/3.D0,1.D0/3.D0,HN3,HLOCAL)
+      IF(ABS(HLOCAL-7.D0/3.D0).GT.1.D-14) STOP 102
       D=1.D-4
       SCOM(:,1)=(/0.D0,0.D0,1.D0/)
       SCOM(:,2)=(/1.D0,0.D0,0.D0/)
@@ -347,6 +359,109 @@ C     Global transform and reference-surface offset preserve rigid modes.
       XG(1,:)=(/1.D0,2.D0,3.D0/)
       XG(2,:)=(/1.D0,4.D0,4.D0/)
       XG(3,:)=(/0.D0,2.D0,4.D0/)
+C     Linear stiffness profile preserves the uniform MITC3+ kernel.
+      DMSAVE3=DM
+      DBSAVE3=DB
+      DSSAVE3=DS
+      DM=0.D0
+      DM(1,1)=210000.D0/(1.D0-0.3D0**2)
+      DM(1,2)=0.3D0*DM(1,1)
+      DM(2,1)=DM(1,2)
+      DM(2,2)=DM(1,1)
+      DM(3,3)=210000.D0/(2.D0*(1.D0+0.3D0))
+      DB=(2.D0**3/12.D0)*DM
+      DS=0.D0
+      DS(1,1)=5.D0*DM(3,3)*2.D0/6.D0
+      DS(2,2)=DS(1,1)
+      DM=2.D0*DM
+      HN3=2.D0
+      CALL mitc3p_kglobal(XG,DM,DB,DS,DM(3,3),KG)
+      CALL mitc3p_kglobal_nodal(XG,HN3,210000.D0,0.3D0,KOFF)
+      IF(MAXVAL(ABS(KG-KOFF)).GT.1.D-11*
+     &     MAXVAL(ABS(KG))) THEN
+        WRITE(*,*) 'uniform nodal stiffness difference',
+     &       MAXVAL(ABS(KG-KOFF)),MAXVAL(ABS(KG))
+        STOP 111
+      ENDIF
+      HN3=(/1.D0,2.D0,4.D0/)
+      CALL mitc3p_kglobal_nodal(XG,HN3,210000.D0,0.3D0,KOFF)
+      IF(MAXVAL(ABS(KG-KOFF)).LT.1.D-8*
+     &     MAXVAL(ABS(KG))) STOP 112
+      DM=DMSAVE3
+      DB=DBSAVE3
+      DS=DSSAVE3
+      QMAT3=0.D0
+      QMAT3(1,1)=210000.D0/(1.D0-0.3D0**2)
+      QMAT3(1,2)=0.3D0*QMAT3(1,1)
+      QMAT3(2,1)=QMAT3(1,2)
+      QMAT3(2,2)=QMAT3(1,1)
+      QMAT3(3,3)=210000.D0/(2.D0*(1.D0+0.3D0))
+      DO I=1,18
+        V18(I)=SIN(DBLE(I))
+      ENDDO
+      HN3=2.D0
+      CALL mitc3p_recover(XG,QMAT3,V18,2.D0,0.25D0,ST6,EP6)
+      CALL mitc3p_recover_nodal(XG,QMAT3,V18,HN3,0.25D0,
+     &     ST6N,EP6N)
+      IF(MAXVAL(ABS(ST6-ST6N)).GT.1.D-11*
+     &     MAXVAL(ABS(ST6))) STOP 113
+      IF(MAXVAL(ABS(EP6-EP6N)).GT.1.D-11*
+     &     MAXVAL(ABS(EP6))) STOP 114
+      HN3=(/1.D0,2.D0,4.D0/)
+      CALL mitc3p_recover_nodal(XG,QMAT3,V18,HN3,0.25D0,
+     &     ST6N,EP6N)
+      IF(MAXVAL(ABS(ST6-ST6N)).LT.1.D-8*
+     &     MAXVAL(ABS(ST6))) STOP 115
+C     Constant nodal thickness reproduces the legacy mass exactly.
+      HN3=2.D0
+      CALL mitc3p_mglobal(XG,7.D0,2.D0,MG)
+      CALL mitc3p_mglobal_nodal(XG,7.D0,HN3,CG)
+      IF(MAXVAL(ABS(MG-CG)).GT.1.D-12*MAXVAL(ABS(MG))) STOP 103
+C     Variable thickness integrates to area times the nodal mean.
+      HN3=(/1.D0,2.D0,4.D0/)
+      CALL mitc3p_mglobal_nodal(XG,7.D0,HN3,CG)
+      SCALE=0.D0
+      DO I=1,3
+        DO J=1,3
+          SCALE=SCALE+CG(6*(I-1)+1,6*(J-1)+1)
+        ENDDO
+      ENDDO
+      IF(ABS(SCALE-24.5D0).GT.1.D-10) STOP 104
+C     The nodal initial-stress operator matches its uniform counterpart.
+      ST6=0.D0
+      ST6(1,:)=3.D0
+      ST6(2,:)=-1.D0
+      ST6(4,:)=0.4D0
+      HN3=2.D0
+      CALL mitc3p_kg(XG,ST6,2.D0,KG)
+      CALL mitc3p_kg_nodal(XG,ST6,HN3,KOFF)
+      IF(MAXVAL(ABS(KG-KOFF)).GT.1.D-12*
+     &     MAXVAL(ABS(KG))) STOP 105
+      HN3=(/1.D0,2.D0,4.D0/)
+      CALL mitc3p_kg_nodal(XG,ST6,HN3,KOFF)
+      IF(MAXVAL(ABS(KG-KOFF)).LT.1.D-8*
+     &     MAXVAL(ABS(KG))) STOP 106
+      IF(MAXVAL(ABS(KOFF-TRANSPOSE(KOFF))).GT.1.D-12*
+     &     MAXVAL(ABS(KOFF))) STOP 107
+      HN3=2.D0
+      CALL mitc3p_offset_matrix(XG,2.D0,0.25D0,KG)
+      CALL mitc3p_offset_matrix_nodal(XG,HN3,0.25D0,KOFF)
+      IF(MAXVAL(ABS(KG-KOFF)).GT.1.D-14) STOP 108
+      HN3=2.D0
+      CG=0.D0
+      CALL mitc3p_coriolis(XG,7.D0,2.D0,4.D0,
+     &     (/0.D0,0.D0,1.D0/),0.D0,CG)
+      MG=0.D0
+      CALL mitc3p_coriolis_nodal(XG,7.D0,HN3,4.D0,
+     &     (/0.D0,0.D0,1.D0/),0.D0,MG)
+      IF(MAXVAL(ABS(CG-MG)).GT.1.D-12*
+     &     MAXVAL(ABS(CG))) STOP 109
+      HN3=(/1.D0,2.D0,4.D0/)
+      MG=0.D0
+      CALL mitc3p_coriolis_nodal(XG,7.D0,HN3,4.D0,
+     &     (/0.D0,0.D0,1.D0/),0.D0,MG)
+      IF(MAXVAL(ABS(CG-MG)).LT.1.D-8*
+     &     MAXVAL(ABS(CG))) STOP 110
 C     Total-current-configuration strain is objective under a large rigid
 C     rotation of the flat element, including its director field.
       AXIS3=(/0.3D0,-0.4D0,0.5D0/)

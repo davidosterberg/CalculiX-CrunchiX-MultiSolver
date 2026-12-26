@@ -25,6 +25,7 @@ alone.
 | Linear static | Supported | Small-displacement linear elastic response; isotropic material only. |
 | Stress and strain output | Supported | Native section recovery at three triangle points and two faces; nodal output includes the S3-specific averaging path. |
 | Section offset | Supported, constrained | Offset is included in stiffness and recovery. The current kernel requires a planar triangle and uniform positive nodal thickness. |
+| Nodal thickness | Partially supported | MITC3+ and MITC4+ solver paths use formulation-specific nodal thickness for linear stiffness, mass, initial-stress stiffness, offset mapping, Coriolis weighting, and linear stress recovery. The tapered-cantilever regression checks weight (with the omitted constrained-boundary DLOAD share added analytically), deflection, and root stress for both formulations. MITC4+ also uses nodal thickness in nonlinear integration and recovery. Nonuniform-thickness nonlinear MITC3+ remains explicitly rejected. |
 | Ordinary modal / `*FREQUENCY` | Supported | Requires positive density; uses consistent translational and in-plane rotary inertia (no drilling rotary inertia). |
 | Prestressed / stress-stiffened modal analysis | Supported | Initial-stress stiffness is included for linear perturbation analysis; nonlinear preload analysis is not supported. |
 | Linear buckling / `*BUCKLE` | Supported | Linear initial-stress stiffness is returned for the buckling eigenproblem. |

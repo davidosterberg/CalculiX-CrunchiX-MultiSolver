@@ -37,6 +37,7 @@
      &     ktzero(24,24),fzero(24),fdrill(24),accnod(24),mgload(24,24),
      &     axisproj,const
       real*8 tmg(24,24),tm(3,3)
+      real*8 hn(4)
       real*8 xcur(4,3),pres,fpres(24),kpres(24,24)
       character*20 sideload(*)
       character*80 matname(*),amat
@@ -72,12 +73,14 @@
       endif
 
       h=0.d0
+      hn=0.d0
       coords=0.d0
       t0l=0.d0
       t1l=0.d0
       do j=1,4
         node=kon(indexe+j)
-        h=h+0.25d0*thicke(1,indexe+j)
+        hn(j)=thicke(1,indexe+j)
+        h=h+0.25d0*hn(j)
         do i=1,3
           xg(j,i)=co(i,node)
           coords(i)=coords(i)+0.25d0*co(i,node)
@@ -87,13 +90,10 @@
         write(*,*) '*ERROR in e_c3d_mitc4p: nonpositive thickness'
         call exit(201)
       endif
-      do j=1,4
-        if(dabs(thicke(1,indexe+j)-h).gt.1.d-10*h) then
-          write(*,*) '*ERROR in e_c3d_mitc4p: nonuniform nodal'
-          write(*,*) '       thickness is not yet supported'
-          call exit(201)
-        endif
-      enddo
+      if(minval(hn).le.0.d0) then
+        write(*,*) '*ERROR in e_c3d_mitc4p: nonpositive nodal thickness'
+        call exit(201)
+      endif
 
       amat=matname(imat)
       kode=nelcon(1,imat)
@@ -124,22 +124,22 @@
       ds=0.d0
       ds(1,1)=5.d0*g*h/6.d0
       ds(2,2)=ds(1,1)
-      call mitc4p_kglobal(xg,dm,db,ds,kg)
-      call mitc4p_offset_transform(xg,h,offset1,kg)
+      call mitc4p_kglobal_nodal(xg,hn,e,un,kg)
+      call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
       kbase=kg
       s=0.d0
       sm=0.d0
       ff=0.d0
       if(buckling.eq.1) then
-        call mitc4p_kg(xg,stx(1,1,nelem),h,kg)
-        call mitc4p_offset_transform(xg,h,offset1,kg)
+        call mitc4p_kg_nodal(xg,stx(1,1,nelem),hn,kg)
+        call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
         sm(1:24,1:24)=kg
         return
       endif
       s(1:24,1:24)=kg
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-        call mitc4p_kg(xg,sti(1,1,nelem),h,kg)
-        call mitc4p_offset_transform(xg,h,offset1,kg)
+        call mitc4p_kg_nodal(xg,sti(1,1,nelem),hn,kg)
+        call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
         s(1:24,1:24)=s(1:24,1:24)-kg
       endif
       if(element_state_length.gt.0) then
@@ -158,7 +158,7 @@
             ul(6*(j-1)+i)=vcur(i,node)
           enddo
         enddo
-        call mitc4p_offset_matrix(xg,h,offset1,aoff)
+        call mitc4p_offset_matrix_nodal(xg,hn,offset1,aoff)
         uoff=matmul(aoff,ul)
         do j=1,4
           do i=1,3
@@ -166,7 +166,8 @@
             rot(i,j)=uoff(6*(j-1)+i+3)
           enddo
         enddo
-        call mitc4p_tl_integral(xg,du,rot,h,e,un,energy,fint,ktl)
+        call mitc4p_tl_integral_nodal(xg,du,rot,hn,e,un,energy,
+     &       fint,ktl)
         call mitc4p_tl_incremental_map(rot,fint,ktl)
         call mitc4p_csys(xg,tm,tmg)
         fint=matmul(transpose(tmg),fint)
@@ -175,7 +176,7 @@
         ktl=matmul(transpose(aoff),matmul(ktl,aoff))
         duzero=0.d0
         rotzero=0.d0
-        call mitc4p_tl_integral(xg,duzero,rotzero,h,e,un,energy,
+        call mitc4p_tl_integral_nodal(xg,duzero,rotzero,hn,e,un,energy,
      &       fzero,ktzero)
         ktzero=matmul(transpose(tmg),matmul(ktzero,tmg))
         ktzero=matmul(transpose(aoff),matmul(ktzero,aoff))
@@ -227,8 +228,8 @@ C       baseline difference between the TL and linear kernels.
           write(*,*) '       required for body-force loading'
           call exit(201)
         endif
-        call mitc4p_mglobal(xg,rho,h,mgload)
-        call mitc4p_offset_transform(xg,h,offset1,mgload)
+        call mitc4p_mglobal_nodal(xg,rho,hn,mgload)
+        call mitc4p_offset_transform_nodal(xg,hn,offset1,mgload)
 C       Centrifugal stiffness matches the native S3 / US3 convention.
         if(omx.gt.0.d0) then
           do i=1,4
@@ -272,11 +273,11 @@ C       Centrifugal stiffness matches the native S3 / US3 convention.
           write(*,*) '       required for modal analysis'
           call exit(201)
         endif
-        call mitc4p_mglobal(xg,rho,h,mg)
-        call mitc4p_offset_transform(xg,h,offset1,mg)
+        call mitc4p_mglobal_nodal(xg,rho,hn,mg)
+        call mitc4p_offset_transform_nodal(xg,hn,offset1,mg)
         sm(1:24,1:24)=mg
         if(coriolis.eq.1) then
-          call mitc4p_coriolis(xg,rho,h,omx,p2,offset1,sm)
+          call mitc4p_coriolis_nodal(xg,rho,hn,omx,p2,offset1,sm)
         endif
       endif
       return

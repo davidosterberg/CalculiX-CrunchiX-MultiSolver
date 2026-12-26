@@ -31,11 +31,14 @@
       real*8 bubble_total_time,bubble_loop_time,bubble_final_time,
      &     bubble_hessian_time,bubble_strain_time,
      &     bubble_material_time,bubble_geometric_time,energy
-      indexe=ipkon(nelem)
-      h=0.d0
-      do j=1,3
-        node=kon(indexe+j)
-        h=h+thicke(1,indexe+j)/3.d0
+       real*8 hn3(3)
+       indexe=ipkon(nelem)
+       h=0.d0
+       hn3=0.d0
+       do j=1,3
+         node=kon(indexe+j)
+         hn3(j)=thicke(1,indexe+j)
+         h=h+hn3(j)/3.d0
         do k=1,3
           xg(j,k)=co(k,node)
         enddo
@@ -64,9 +67,9 @@
       q(3,3)=gmitc
       offset=prop(ielprop(nelem)+1)
        call ccx_element_state_get_nlgeom(nlgeom_mitc3p)
-      call mitc3p_recover(xg,q,ul,h,offset,st,ep)
+      call mitc3p_recover_nodal(xg,q,ul,hn3,offset,st,ep)
       if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
-        call mitc3p_offset_matrix(xg,h,offset,aoff)
+        call mitc3p_offset_matrix_nodal(xg,hn3,offset,aoff)
         uoff=matmul(aoff,ul)
         do j=1,3
           do k=1,3
@@ -216,12 +219,15 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     h,offset,emitc,numitc,gmitc,omzero,p2(3),bodyzero(3),
      &     state_values(1),uoff(24),du(3,4),rot(3,4),stmid(6,4),
      &     xloadzero(2,1)
-      indexe=ipkon(nelem)
-      h=0.d0
-      ul=0.d0
-      do j=1,4
-        node=kon(indexe+j)
-        h=h+0.25d0*thicke(1,indexe+j)
+       real*8 hn(4)
+       indexe=ipkon(nelem)
+       h=0.d0
+       hn=0.d0
+       ul=0.d0
+       do j=1,4
+         node=kon(indexe+j)
+         hn(j)=thicke(1,indexe+j)
+         h=h+0.25d0*hn(j)
         do k=1,3
           xg(j,k)=co(k,node)
         enddo
@@ -245,9 +251,9 @@ C       The copied record starts at state_values(1); offsets are zero-based.
       q(2,2)=q(1,1)
       q(3,3)=gmitc
       offset=prop(ielprop(nelem)+1)
-      call mitc4p_offset_matrix(xg,h,offset,aoff)
-      ul=matmul(aoff,ul)
-       call mitc4p_recover(xg,q,ul,h,st,ep)
+       call mitc4p_offset_matrix_nodal(xg,hn,offset,aoff)
+       ul=matmul(aoff,ul)
+        call mitc4p_recover_nodal(xg,q,ul,hn,st,ep)
        stx(1:6,1:8,nelem)=st
        do j=1,4
          stx(1:6,8+j,nelem)=0.5d0*(st(1:6,2*j-1)+st(1:6,2*j))
@@ -265,7 +271,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
          if((state_length_out.eq.1).and.(state_schema_out.eq.1)) then
            state_length=1
            state_schema=1
-           call mitc4p_offset_matrix(xg,h,offset,aoff)
+            call mitc4p_offset_matrix_nodal(xg,hn,offset,aoff)
            uoff=matmul(aoff,ul)
            do j=1,4
              do k=1,3
@@ -273,7 +279,8 @@ C       The copied record starts at state_values(1); offsets are zero-based.
                rot(k,j)=uoff(6*(j-1)+k+3)
              enddo
            enddo
-           call mitc4p_recover_nl(xg,du,rot,h,emitc,numitc,st,ep)
+            call mitc4p_recover_nl_nodal(xg,du,rot,hn,emitc,
+     &           numitc,st,ep)
            stx(1:6,1:8,nelem)=st
            do j=1,4
              stmid(:,j)=0.5d0*(st(:,2*j-1)+st(:,2*j))
