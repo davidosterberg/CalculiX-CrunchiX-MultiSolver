@@ -380,6 +380,20 @@ remain under qualification.
 python test_NewLib/native_shells/run_mitc3p_kernel_tests.py
 ```
 
+This also builds `mitc3p_metric_probe.f90`: the prepared StVK metric response
+is compared with the retained quadrature operators for energy, forces, and
+material/full/bubble tangents. The probe checks both bubble seeds, force-only
+recovery, iteration-limit failure/retry, concurrent evaluation, and timer
+neutrality. Preparation is local to an element invocation and changes neither
+the integration rule nor the existing state ownership.
+
+For the committed-state restart regression, run:
+
+```bash
+python test_NewLib/native_shells/run_mitc3p_restart_test.py \
+  --ccx build/mitc3p/CalculiX.exe
+```
+
 Run the solver-level dynamics and stability checks with:
 
 ```bash

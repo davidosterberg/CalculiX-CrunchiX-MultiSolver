@@ -35,9 +35,9 @@
       integer niter,ifail
       character*80 matname(*),amat
       character*20 sideload(*)
-      real*8 xload(2,*),xcur(3,3),pres,fpres(18),kpres(18,18)
+       real*8 xload(2,*),xcur(3,3),pres,fpres(18),kpres(18,18)
 
-      if(element_state_length.gt.0) then
+       if(element_state_length.gt.0) then
         if(element_state_schema.ne.1.or.element_state_length.lt.3) then
           write(*,*) '*ERROR in e_c3d_mitc3p: invalid element state'
           write(*,*) ' element ',nelem
@@ -128,12 +128,13 @@
       ds=0.d0
       ds(1,1)=5.d0*g*h/6.d0
       ds(2,2)=ds(1,1)
-      call mitc3p_kglobal(xg,dm,db,ds,g*h,kg)
-      call mitc3p_offset_transform(xg,h,offset1,kg)
-      kbase=kg
       s=0.d0
       sm=0.d0
       ff=0.d0
+      kbase=0.d0
+       call mitc3p_kglobal(xg,dm,db,ds,g*h,kg)
+       call mitc3p_offset_transform(xg,h,offset1,kg)
+       kbase=kg
       if(buckling.eq.1) then
         call mitc3p_kg(xg,stx(1,1,nelem),h,kg)
         call mitc3p_offset_transform(xg,h,offset1,kg)
@@ -175,18 +176,18 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
           return
         endif
         f18=matmul(transpose(aoff),f18)
-        ktl=matmul(transpose(aoff),matmul(ktl,aoff))
 C       Keep the force and tangent in the element kernel's total
 C       rotation-vector coordinates. The active solver update is additive;
 C       the left-composed addshell update is dormant.
         call mitc3p_tl_drilling_force(xg,du,rot,g*h,fdrill)
         f18=f18+matmul(transpose(aoff),fdrill)
-        call mitc3p_tl_drilling_tangent(xg,du,rot,g*h,kdrill)
-        ktl=ktl+matmul(transpose(aoff),matmul(kdrill,aoff))
 C       ff is accumulated into fext during RHS assembly, whereas the
 C       nonlinear internal force is recovered separately by resultsmech.
 C       Keep applied pressure/body terms below in ff but do not leak the
 C       internal-force reconstruction correction into fext.
+        ktl=matmul(transpose(aoff),matmul(ktl,aoff))
+        call mitc3p_tl_drilling_tangent(xg,du,rot,g*h,kdrill)
+        ktl=ktl+matmul(transpose(aoff),matmul(kdrill,aoff))
         if(rhsi.eq.1) then
           ff(1:18)=0.d0
         else

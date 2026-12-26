@@ -248,25 +248,87 @@ differences check the integrated bubble force, both bubble diagonal tangent
 terms, their cross term, all 36 corner/bubble mixed entries, and all 400
 entries of the full 20-DOF tangent against centered force differences. For
 bubble force comparisons, the local resultants are pulled back to the fixed
-base convected frame using the director-map Jacobian. A local Newton routine
-now iterates the two bubble equilibrium equations, updates the bubble director
-in its convected frame, and returns the condensed force/tangent; the probe
-checks convergence and the final bubble residual. The caller must retain and
-restore the returned director across accepted/rejected increments. This local
-routine is not connected to CalculiX assembly; the original 18-corner path
-remains unchanged. The element entry currently receives `vcur` and no
-`xstate`/`xstateini`; an assembly call alone would therefore lose the returned
-bubble director on every call. No lifecycle-safe persistence or rollback path
-has been selected, so nonlinear assembly integration remains blocked.
+base convected frame using the director-map Jacobian. The local Newton routine
+iterates the two bubble equilibrium equations and updates the bubble director
+in its convected frame. In force recovery it forms only the 2-by-2 bubble
+tangent needed by those iterations, then evaluates the converged corner force
+without forming a final tangent. Global assembly retains the full tangent path.
+The probe checks the reduced bubble block and force against the full 20-DOF
+integral, in addition to convergence and final bubble residual. The element
+state path retains and restores the returned director across accepted and
+rejected increments.
+Within the retained quadrature reference integral, the six assumed-shear tying responses are
+evaluated once at each of the three thickness points and reused across the
+seven in-plane quadrature points. This cache is local to one integral
+evaluation and is refreshed after each bubble-state update; only the
+reference-element interpolation coordinates and weights are state-independent.
+In the converged full-tangent response, the stress-weighted geometric tangent
+is contracted directly: raw normal-strain Hessians are contracted without
+forming the full six-component point Hessian, while the assumed-shear stress
+weights are transferred to the cached raw shear Hessians at the six ties.
+Tie preparation forms only the two raw transverse-shear Hessian channels needed
+by that transfer, rather than forming all six strain-Hessian channels and
+discarding four. The element integral also prepares the three nodal director
+states, their first and second derivatives, and current nodal positions once;
+this element-state cache is shared across the in-plane quadrature points and
+all six shear ties at each thickness point. It is local to one integral call
+and rebuilt when the element state changes.
+During bubble local equilibrium, a lighter version of the same cache—director
+values, first derivatives, and current nodal positions—is prepared once per
+seed solve and reused across its Newton iterations. Nodal director Hessians
+are not formed for those local iterations; they are prepared by the converged
+full-tangent path only.
+The kernel probe compares this tied direct contraction against the original
+full-Hessian-plus-contraction path at a deformed state.
+
+The production bubble solve now uses a **preintegrated metric response** for
+the existing flat, constant-thickness, homogeneous isotropic StVK formulation.
+Let `Y` contain the two current corner-to-corner edge vectors, three current
+corner directors, and the current bubble director. The covariant basis at
+every quadrature and tying site is a fixed scalar linear combination of these
+six spatial vectors. The 21 upper-triangular entries of `Y^T Y` form `m`.
+Including the assumed-shear interpolation, engineering strain is a linear map
+of `dm = m - m_reference`. The unchanged material law and seven-by-three rule
+therefore give a reference-only 21-by-21 matrix `C` such that:
+
+```text
+energy = dm^T C dm / 2
+force  = (dm/dq)^T C dm
+Kmat   = (dm/dq)^T C (dm/dq)
+Kfull  = Kmat + sum_a (C dm)_a * d2m_a/dq2
+```
+
+`mitc3p_tl_metric_prepare` folds the original quadrature weights, six tying
+sites, stress transform, thickness, and material constants into this matrix.
+`mitc3p_tl_metric_eval_cached` evaluates energy, all 20 forces, and either no
+tangent, the 2-by-2 bubble block, or the full material/geometric tangent. It
+composes the Gram derivatives with the existing director Jacobians/Hessians;
+it does not construct dense quadrature-point or tying-site strain Hessians.
+The two-seed driver prepares once per element invocation and shares the
+read-only matrix across both seeds and all local iterations. It preserves both
+seed solves and the existing energy/status selection rule; candidate seeds get
+a final force-only evaluation, then only the selected seed gets the full tangent
+and condensation. Force recovery remains force-only.
+There is no persistent preparation or current-state cache: changes in geometry,
+thickness, or material are incorporated on the next call without invalidation
+logic, and no new data enter committed/restart state. Preparation cost is
+included in the reported local Newton work and total element-call timing.
+
+The quadrature routines remain independently callable reference operators.
+The metric probe checks their energy, force, material/full/bubble tangents,
+complete seed selection, iteration-limit failure/retry behavior, and timer
+neutrality. The algebraic regrouping is not bitwise identical to quadrature;
+solver-level result comparisons must use numerical tolerances. This optimized
+path does not extend material or geometric capabilities beyond the stated
+StVK formulation, nor alter drilling, offset mapping, condensation, seed
+selection, residual scaling, or the bubble-state ownership contract.
 
 The working kinematic contract uses the current total global nodal rotation
 vector provided at the element call to reconstruct each corner director and
 chains the MITC3+ current-frame incremental kinematics through the
 rotation-vector derivative. The independent bubble director is internal
-element state and must be carried between accepted increments. The integrated
-20-DOF local prototype now evolves and condenses that state, but it is not
-connected to CalculiX assembly or stress recovery. The `vcur` argument exposes
-the nodal state only; it does not provide storage for the bubble director.
+element state carried through the element-state path; the force-recovery
+optimization does not change its updates or rollback behavior.
 
 ### 3. Formulation-specific kernels
 

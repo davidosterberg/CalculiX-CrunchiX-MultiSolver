@@ -55,6 +55,22 @@ void FORTRAN(ccx_element_state_get_trial,(ITG *element,double *values,
     *schema=view.schema[e];
 }
 
+void FORTRAN(ccx_element_state_set_trial,(ITG *element,const double *values,
+                                          ITG *length,uint64_t *schema))
+{
+    CcxElementStateView view;
+    size_t e,n;
+    if(active_element_state==NULL || element==NULL || values==NULL ||
+       length==NULL || schema==NULL || *element<=0 || *length<0) return;
+    e=(size_t)(*element-1);
+    if(ccx_element_state_trial_view(active_element_state,&view)!=0 ||
+       e>=view.element_count || view.length==NULL || view.offset==NULL ||
+       view.schema==NULL || view.trial_values==NULL ||
+       view.length[e]!=(uint64_t)*length || view.schema[e]!=*schema) return;
+    n=(size_t)view.length[e];
+    if(n>0) memcpy(view.trial_values+view.offset[e],values,n*sizeof(double));
+}
+
 static int restart_path(char *path, size_t capacity, const char *jobname)
 {
     size_t length = 0;

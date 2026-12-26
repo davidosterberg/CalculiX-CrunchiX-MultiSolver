@@ -22,6 +22,8 @@
       REAL*8 ROTMAT(3,3),SBASEMAT(3,3),SRMAT(3,3)
       REAL*8 VMBASE,VMROT
       REAL*8 HSTRAIN(6,20,20),BPLUS(6,20),BMINUS(6,20)
+      REAL*8 HRTIEPROBE(6,20,20),HSTIEPROBE(6,20,20)
+      REAL*8 KDIRPROBE(20,20),KGREFPROBE(20,20)
       REAL*8 KGEO(20,20),KFULL(20,20)
       REAL*8 STRESSBASE(5)
       REAL*8 VBUB(3),VBPLUS(3),VBMINUS(3),VBSAVE(3),VZERO(3)
@@ -33,6 +35,9 @@
       REAL*8 FBUB(20),KMBUB(20,20),KFBUB(20,20)
       REAL*8 FBUB0(20)
       REAL*8 KFBUB0(20,20),ENBASE
+      REAL*8 FBO(20),FBMOPT(20)
+      REAL*8 KBBPROBE(2,2),EFORCEONLY,THESSTIME
+      REAL*8 TSTRAINPROBE,TMATERIALPROBE,TGEOPROBE
       REAL*8 EPPB,EPMB,EMPB,EMMB
       REAL*8 VNBASE(3),FBP(20),FBM(20),FDFB(20,20)
       REAL*8 F18B(18),K18B(18,18),VBOUT(3)
@@ -617,17 +622,52 @@ C     perturbing its two local incremental rotation coordinates.
       IF(ABS(EBUB).GT.1.D-10) STOP 79
       IF(MAXVAL(ABS(FBUB)).GT.1.D-7) STOP 80
       SCALE=MAXVAL(ABS(KFBUB))
-      IF(MAXVAL(ABS(KFBUB-TRANSPOSE(KFBUB))).GT.
+       IF(MAXVAL(ABS(KFBUB-TRANSPOSE(KFBUB))).GT.
      &     2.D-10*SCALE) STOP 81
-      UZERO(3,3)=0.025D0
-      RZERO(1,2)=0.08D0
-      CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,
+       UZERO(3,3)=0.025D0
+       RZERO(1,2)=0.08D0
+       VNBASE=(/0.D0,0.D0,1.D0/)
+       CALL mitc3p_tl_assumed_current(XFLAT,UZERO,RZERO,0.1D0,
+     &     1.D0/3.D0,1.D0/3.D0,0.D0,ESTRAIN,BMAT,VNBASE)
+       CALL mitc3p_tl_point_material(XFLAT,ESTRAIN,BMAT,210000.D0,
+     &     0.3D0,5.D0*210000.D0/(6.D0*2.6D0),ENMAT,STRESS5,
+     &     FINT20,KMAT20)
+       CALL mitc3p_tl_assumed_hessian_prepare(XFLAT,UZERO,RZERO,
+     &     0.1D0,0.D0,VNBASE,HRTIEPROBE,HSTIEPROBE)
+       CALL mitc3p_tl_assumed_hessian_eval(XFLAT,UZERO,RZERO,0.1D0,
+     &     1.D0/3.D0,1.D0/3.D0,0.D0,VNBASE,HRTIEPROBE,
+     &     HSTIEPROBE,HSTRAIN)
+       CALL mitc3p_tl_point_geometric(XFLAT,HSTRAIN,STRESS5,KGREFPROBE)
+       CALL mitc3p_tl_assumed_point_geometric_direct(XFLAT,UZERO,
+     &     RZERO,0.1D0,1.D0/3.D0,1.D0/3.D0,0.D0,VNBASE,STRESS5,
+     &     HRTIEPROBE,HSTIEPROBE,KDIRPROBE)
+       IF(MAXVAL(ABS(KDIRPROBE-KGREFPROBE)).GT.1.D-10*
+     &     MAX(1.D0,MAXVAL(ABS(KGREFPROBE)))) THEN
+         WRITE(*,*) 'direct tied geometric mismatch',
+     &       MAXVAL(ABS(KDIRPROBE-KGREFPROBE))
+         STOP 123
+       ENDIF
+       CALL mitc3p_tl_full_integral_bubble(XFLAT,UZERO,RZERO,
      &     (/0.D0,0.D0,1.D0/),0.1D0,210000.D0,0.3D0,
      &     EBUB,FBUB,KMBUB,KFBUB)
       SCALE=MAXVAL(ABS(KFBUB))
       IF(MAXVAL(ABS(KFBUB-TRANSPOSE(KFBUB))).GT.
      &     2.D-10*SCALE) STOP 82
       IF(MIN(KFBUB(19,19),KFBUB(20,20)).LE.0.D0) STOP 83
+      CALL mitc3p_tl_bubble_equilibrium_integral(XFLAT,UZERO,RZERO,
+     &     (/0.D0,0.D0,1.D0/),0.1D0,210000.D0,0.3D0,
+     &     EBUB,FBO,KBBPROBE,0,THESSTIME,TSTRAINPROBE,
+     &     TMATERIALPROBE,TGEOPROBE)
+      SCALE=MAX(1.D0,MAXVAL(ABS(KFBUB)))
+      IF(MAXVAL(ABS(FBO-FBUB)).GT.1.D-12*
+     &     MAX(1.D0,MAXVAL(ABS(FBUB)))) STOP 120
+      IF(MAXVAL(ABS(KBBPROBE-KFBUB(19:20,19:20))).GT.
+     &     1.D-10*SCALE) STOP 121
+      CALL mitc3p_tl_bubble_force_integral(XFLAT,UZERO,RZERO,
+     &     (/0.D0,0.D0,1.D0/),0.1D0,210000.D0,0.3D0,
+     &     EFORCEONLY,FBMOPT)
+      IF(MAXVAL(ABS(FBMOPT-FBUB)).GT.1.D-12*
+     &     MAX(1.D0,MAXVAL(ABS(FBUB)))) STOP 122
       FBUB0=FBUB
       KFBUB0=KFBUB
       ENBASE=EBUB
@@ -815,7 +855,7 @@ C     The full point energy Hessian contains geometric terms beyond B^T*C*B.
         ENDIF
         CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &       0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VZERO)
-        CALL mitc3p_tl_point_material(XG,EPLUS,BMAT,210000.D0,
+      CALL mitc3p_tl_point_material(XG,EPLUS,BMAT,210000.D0,
      &       0.3D0,5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,
      &       STRESS5,FPLUS20,KMAT20)
         IF(ICOMP.LE.3) THEN
@@ -825,7 +865,7 @@ C     The full point energy Hessian contains geometric terms beyond B^T*C*B.
         ENDIF
         CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &       0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VZERO)
-        CALL mitc3p_tl_point_material(XG,EMINUS,BMAT,210000.D0,
+      CALL mitc3p_tl_point_material(XG,EMINUS,BMAT,210000.D0,
      &       0.3D0,5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,
      &       STRESS5,FMINUS20,KMAT20)
         IF(ICOMP.LE.3) THEN
@@ -1274,9 +1314,74 @@ C     the noncommutative derivative of the increment Jacobian.
           STOP 107
         ENDIF
       ENDDO
+      CALL probe_weighted_packed_hessian()
       WRITE(*,*) 'PASS MITC3+ bubble interpolation and shear ties'
       WRITE(*,*) 'PASS MITC3+ stiffness, recovery, condensation, frame, offset'
       WRITE(*,*) 'PASS MITC3+ mass, initial-stress, and Coriolis operators'
+      END
+
+      SUBROUTINE probe_weighted_packed_hessian()
+C     Compare both packed contraction paths with the independent dense
+C     raw Hessian, including the zero-bubble fallback and bubble diagonals.
+C     Include vertices, the midsurface, and sparse in-plane weights so
+C     the branch-free pass and sparse overwrites are tested independently.
+      IMPLICIT NONE
+      REAL*8 X(3,3),U(3,3),ROT(3,3),VB(3),W(3,3)
+      REAL*8 VN(3,3),DV(3,3,3),HV(3,3,3,3),XC(3,3)
+      REAL*8 HS(6,20,20),KG(20,20),REF(20,20),ERR,SCALE
+      REAL*8 RP(5),SP(5),ZP(5)
+      INTEGER IB,IW,IP
+      RP=(/0.21D0,0.D0,1.D0,0.D0,0.27D0/)
+      SP=(/0.32D0,0.D0,0.D0,1.D0,0.41D0/)
+      ZP=(/-0.4D0,0.D0,-1.D0,1.D0,0.7D0/)
+      X(1,:)=(/0.D0,0.D0,0.D0/)
+      X(2,:)=(/2.D0,0.2D0,0.4D0/)
+      X(3,:)=(/0.1D0,1.3D0,0.26D0/)
+      U=0.D0
+      U(:,2)=(/0.01D0,-0.002D0,0.003D0/)
+      ROT(:,1)=(/0.13D0,-0.09D0,0.07D0/)
+      ROT(:,2)=(/-0.05D0,0.04D0,0.08D0/)
+      ROT(:,3)=(/0.06D0,0.02D0,-0.03D0/)
+      CALL mitc3p_tl_director_cache(X,U,ROT,VN,DV,HV,XC)
+      DO IP=1,5
+        DO IB=1,3
+          VB=0.D0
+          IF(IB.EQ.2) VB=(/0.17D0,-0.11D0,0.97D0/)
+          IF(IB.EQ.3) VB=(/0.17D-16,-0.11D-16,0.97D-16/)
+          CALL mitc3p_tl_current_hessian(X,U,ROT,0.1D0,RP(IP),
+     &        SP(IP),ZP(IP),HS,VB)
+          DO IW=1,5
+            W(1,:)=(/1.2D0,-0.3D0,0.17D0/)
+            W(2,:)=(/-0.3D0,-0.4D0,0.23D0/)
+            W(3,:)=(/0.17D0,0.23D0,0.8D0/)
+            IF(IW.NE.2) THEN
+              W(3,:)=0.D0
+              W(:,3)=0.D0
+            ENDIF
+            IF(IW.EQ.3) W=0.D0
+            IF(IW.EQ.4) THEN
+              W(1,1)=0.D0
+              W(2,2)=0.D0
+            ELSEIF(IW.EQ.5) THEN
+              W(1,2)=0.D0
+              W(2,1)=0.D0
+            ENDIF
+            CALL mitc3p_tl_current_hessian_weighted(X,U,ROT,0.1D0,
+     &          RP(IP),SP(IP),ZP(IP),W,KG,VB,VN,DV,HV,XC)
+            REF=W(1,1)*HS(1,:,:)+W(2,2)*HS(2,:,:)+
+     &          W(3,3)*HS(3,:,:)+2.D0*W(1,2)*HS(4,:,:)+
+     &          2.D0*W(1,3)*HS(5,:,:)+2.D0*W(2,3)*HS(6,:,:)
+            SCALE=MAX(1.D0,MAXVAL(ABS(REF)))
+            ERR=MAXVAL(ABS(KG-REF))/SCALE
+            IF(ERR.GT.1.D-12) THEN
+              WRITE(*,*) 'packed weighted Hessian mismatch',
+     &            IP,IB,IW,ERR
+              STOP 108
+            ENDIF
+          ENDDO
+        ENDDO
+      ENDDO
+      WRITE(*,*) 'PASS packed Hessian in-plane/general/zero weights'
       END
 
       SUBROUTINE probe_bubble_eval(XG,DU0,ROT0,VBUB,V1B,V2B,IDOF,

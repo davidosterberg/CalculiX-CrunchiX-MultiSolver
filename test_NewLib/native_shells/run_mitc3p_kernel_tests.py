@@ -23,16 +23,17 @@ def main() -> int:
         parser.error("gfortran was not found; pass --gfortran explicitly")
     WORK.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="mitc3p-kernel-", dir=WORK) as temp:
-        exe = Path(temp) / "mitc3p_kernel_probe.exe"
-        subprocess.run(
-            [args.gfortran, "-ffixed-line-length-none", "-o", str(exe),
-              str(HERE / "mitc3p_kernel_probe.f"),
-              str(ROOT / "src" / "mitc3p_sub.f"),
-              str(ROOT / "src" / "rotationvectorinv.f"),
-              str(ROOT / "src" / "rotationvector.f")],
-            check=True,
-        )
-        subprocess.run([str(exe)], check=True)
+        for probe in ("mitc3p_kernel_probe.f", "mitc3p_metric_probe.f90"):
+            exe = Path(temp) / (Path(probe).stem + ".exe")
+            subprocess.run(
+                [args.gfortran, "-ffixed-line-length-none", "-fopenmp", "-o", str(exe),
+                 str(HERE / probe),
+                 str(ROOT / "src" / "mitc3p_sub.f"),
+                 str(ROOT / "src" / "rotationvectorinv.f"),
+                 str(ROOT / "src" / "rotationvector.f")],
+                check=True,
+            )
+            subprocess.run([str(exe)], check=True)
     return 0
 
 
