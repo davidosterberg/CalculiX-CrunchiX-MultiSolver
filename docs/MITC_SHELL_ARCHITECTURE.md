@@ -32,6 +32,19 @@ constitutive response and stress/strain recovery. Nonlinear recovery returns
 the CalculiX tensor order `xx,yy,zz,xy,xz,yz`, matching linear recovery;
 the two transverse-shear slots had been interchanged.
 
+The nonlinear constitutive/recovery maps use reciprocal surface tangents:
+for `g_r=(rx,ry)` and `g_s=(sx,sy)`, these are
+`g^r=(sy,-sx)/det` and `g^s=(-ry,rx)/det`. Using rows instead of columns of
+the inverse surface metric transposes its off-diagonal entries and produces
+incorrect strains on skew quads. The same correction applies to constant-
+and nodal-thickness recovery. Kernel regressions check independent affine
+Green-Lagrange stress/strain recovery and cyclic/reversed-node invariance of
+energy, global force/tangent and global recovered tensors on a tilted
+trapezoid, including varying nodal thickness. Reversed normals swap the
+corresponding section faces; Gauss sites are matched by physical position.
+This metric correction alone does not establish removal of coarse-mesh
+deflection artifacts in the circular membrane study.
+
 Validation covers the integrated force/tangent, global frame and offset maps
 on tilted/distorted quads including drilling, transverse-shear linear-limit
 scaling, a 10% extension analytical StVK force-controlled equilibrium, and

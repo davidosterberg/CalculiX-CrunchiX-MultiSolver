@@ -568,8 +568,9 @@ C     Stress/strain tensors are returned in global axes, as in recover().
             GSS=GSS+DNS(K)*XL(K,1:2)
           ENDDO
           DET=GR(1)*GSS(2)-GR(2)*GSS(1)
-          DUALR=(/GSS(2),-GR(2)/)/DET
-          DUALS=(/-GSS(1),GR(1)/)/DET
+C         Reciprocal tangents satisfy dual_i . g_j = delta_ij.
+          DUALR=(/GSS(2),-GSS(1)/)/DET
+          DUALS=(/-GR(2),GR(1)/)/DET
           E1=GR/SQRT(DOT_PRODUCT(GR,GR))
           E2=(/-E1(2),E1(1)/)
           A1=DOT_PRODUCT(E1,DUALR)
@@ -670,8 +671,9 @@ C     Stress/strain tensors are returned in global axes, as in recover().
             GSS=GSS+DNS(K)*XL(K,1:2)
           ENDDO
           DET=GR(1)*GSS(2)-GR(2)*GSS(1)
-          DUALR=(/GSS(2),-GR(2)/)/DET
-          DUALS=(/-GSS(1),GR(1)/)/DET
+C         Use the same reciprocal metric as the constant-thickness path.
+          DUALR=(/GSS(2),-GSS(1)/)/DET
+          DUALS=(/-GR(2),GR(1)/)/DET
           E1=GR/SQRT(DOT_PRODUCT(GR,GR))
           E2=(/-E1(2),E1(1)/)
           A1=DOT_PRODUCT(E1,DUALR)
@@ -868,8 +870,9 @@ C     quadrilateral metric to transform covariant strains and Hessians.
         WRITE(*,*) '*ERROR in mitc4p_tl_point: singular metric'
         CALL EXIT(201)
       ENDIF
-      DUALR=(/GSS(2),-GR(2)/)/DET
-      DUALS=(/-GSS(1),GR(1)/)/DET
+C     Columns of the inverse surface metric, not its rows.
+      DUALR=(/GSS(2),-GSS(1)/)/DET
+      DUALS=(/-GR(2),GR(1)/)/DET
       E1=GR/SQRT(DOT_PRODUCT(GR,GR))
       E2=(/-E1(2),E1(1)/)
       A1=DOT_PRODUCT(E1,DUALR)

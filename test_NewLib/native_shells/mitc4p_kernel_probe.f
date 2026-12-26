@@ -574,6 +574,7 @@ C     integrates variable thickness to its area-weighted mean.
         stop 31
       endif
       call check_mitc4p_total_response
+      call check_mitc4p_reciprocal_basis
       print *, 'PASS MITC4+ local/global and drilling kernel checks'
       print *, 'PASS MITC4+ finite rigid-rotation objectivity and linear limit'
       print *, 'PASS MITC4+ analytical director Hessian'
@@ -582,6 +583,192 @@ C     integrates variable thickness to its area-weighted mean.
       print *, 'PASS MITC4+ integrated force/tangent finite difference'
       print *, 'PASS MITC4+ objective drilling under finite rigid rotation'
       print *, 'PASS MITC4+ consistent follower-pressure tangent'
+      end
+
+      subroutine check_mitc4p_reciprocal_basis
+C     Independent affine-strain check plus D4 node-order invariance on a
+C     skew element. A transposed reciprocal basis passes axis-aligned and
+C     energy/force finite-difference tests, but fails these checks.
+      implicit none
+      real*8 x(4,3),xp(4,3),xr(4,3),du(3,4),up(3,4)
+      real*8 rv(3,4),rp(3,4),hn(4),hp(4),h,e,nu,g
+      real*8 st(6,8),ep(6,8),sp(6,8),epp(6,8),exact(6),sig(6)
+      real*8 f(24),fp(24),kt(24,24),kp(24,24),energy,energy_p
+      real*8 tm(3,3),tmg(24,24),points(3,4),ppoints(3,4)
+      real*8 errf,errk,errs,erre,dist,best
+      integer i,j,c,d,mode,shift,reverse,perm(4),idx,base
+      integer ip,jp,match,side,other,islot,jslot
+      h=0.1d0
+      e=210000.d0
+      nu=0.3d0
+      g=e/(2.d0*(1.d0+nu))
+      x(1,:)=(/-10.d0,-10.d0,0.d0/)
+      x(2,:)=(/-22.6776695297d0,-22.6776695297d0,0.d0/)
+      x(3,:)=(/0.d0,-30.d0,0.d0/)
+      x(4,:)=(/0.d0,-10.d0,0.d0/)
+      do i=1,4
+        du(1,i)=0.001d0*x(i,1)+0.0002d0*x(i,2)
+        du(2,i)=-0.0003d0*x(i,1)+0.0007d0*x(i,2)
+        du(3,i)=0.0004d0*x(i,1)-0.0005d0*x(i,2)
+      enddo
+      rv=0.d0
+C     E_GL = (F^T F - I)/2, with tensor shear in slots xy,xz,yz.
+      exact(1)=0.001d0+0.5d0*(0.001d0**2+0.0003d0**2+
+     &     0.0004d0**2)
+      exact(2)=0.0007d0+0.5d0*(0.0002d0**2+0.0007d0**2+
+     &     0.0005d0**2)
+      exact(3)=-nu*(exact(1)+exact(2))/(1.d0-nu)
+      exact(4)=0.5d0*(1.001d0*0.0002d0-
+     &     0.0003d0*1.0007d0-0.0004d0*0.0005d0)
+      exact(5)=0.5d0*0.0004d0
+      exact(6)=-0.5d0*0.0005d0
+      sig(1)=e/(1.d0-nu**2)*(exact(1)+nu*exact(2))
+      sig(2)=e/(1.d0-nu**2)*(exact(2)+nu*exact(1))
+      sig(3)=0.d0
+      sig(4)=2.d0*g*exact(4)
+      sig(5:6)=5.d0*g*exact(5:6)/3.d0
+      hn=h
+      do mode=1,2
+        if(mode.eq.1) then
+          call mitc4p_recover_nl(x,du,rv,h,e,nu,st,ep)
+        else
+          call mitc4p_recover_nl_nodal(x,du,rv,hn,e,nu,st,ep)
+        endif
+        do i=1,8
+          if(maxval(abs(st(:,i)-sig)).gt.1.d-8.or.
+     &       maxval(abs(ep(:,i)-exact)).gt.1.d-12) then
+            print *, 'MITC4 skew affine recovery error, mode ',mode
+            print *, 'stress ',st(:,i),' expected ',sig
+            print *, 'strain ',ep(:,i),' expected ',exact
+            stop 43
+          endif
+        enddo
+      enddo
+C     Tilt the actual annular trapezoid; use arbitrary total translations
+C     and rotations so all three global stress/shear components are tested.
+      do i=1,4
+        xr(i,:)=(/x(i,1)+3.d0,0.8d0*x(i,2)-2.d0,
+     &       0.6d0*x(i,2)+4.d0/)
+        do j=1,3
+          du(j,i)=0.03d0*sin(dble(3*i+j))
+          rv(j,i)=0.08d0*cos(dble(2*i+j))
+        enddo
+      enddo
+      x=xr
+      hn=(/0.05d0,0.10d0,0.15d0,0.20d0/)
+      call mitc4p_probe_gauss_points(x,points)
+      do mode=1,2
+        if(mode.eq.1) then
+          call mitc4p_tl_integral(x,du,rv,h,e,nu,energy,f,kt)
+          call mitc4p_recover_nl(x,du,rv,h,e,nu,st,ep)
+        else
+          call mitc4p_tl_integral_nodal(x,du,rv,hn,e,nu,
+     &         energy,f,kt)
+          call mitc4p_recover_nl_nodal(x,du,rv,hn,e,nu,st,ep)
+        endif
+        call mitc4p_csys(x,tm,tmg)
+        f=matmul(transpose(tmg),f)
+        kt=matmul(transpose(tmg),matmul(kt,tmg))
+        do reverse=0,1
+          do shift=0,3
+            do i=1,4
+              idx=mod(i-1+shift,4)
+              if(reverse.eq.1) idx=mod(4-idx,4)
+              perm(i)=idx+1
+              xp(i,:)=x(perm(i),:)
+              up(:,i)=du(:,perm(i))
+              rp(:,i)=rv(:,perm(i))
+              hp(i)=hn(perm(i))
+            enddo
+            if(mode.eq.1) then
+              call mitc4p_tl_integral(xp,up,rp,h,e,nu,
+     &             energy_p,fp,kp)
+              call mitc4p_recover_nl(xp,up,rp,h,e,nu,sp,epp)
+            else
+              call mitc4p_tl_integral_nodal(xp,up,rp,hp,e,nu,
+     &             energy_p,fp,kp)
+              call mitc4p_recover_nl_nodal(xp,up,rp,hp,e,nu,sp,epp)
+            endif
+            call mitc4p_csys(xp,tm,tmg)
+            fp=matmul(transpose(tmg),fp)
+            kp=matmul(transpose(tmg),matmul(kp,tmg))
+            errf=0.d0
+            errk=0.d0
+            do i=1,4
+              do c=1,6
+                idx=6*(i-1)+c
+                base=6*(perm(i)-1)+c
+                errf=max(errf,abs(fp(idx)-f(base)))
+                do j=1,4
+                  do d=1,6
+                    errk=max(errk,abs(kp(idx,6*(j-1)+d)-
+     &                   kt(base,6*(perm(j)-1)+d)))
+                  enddo
+                enddo
+              enddo
+            enddo
+C           Match Gauss sites by world position, swapping section faces
+C           when the element's normal is reversed.
+            call mitc4p_probe_gauss_points(xp,ppoints)
+            errs=0.d0
+            erre=0.d0
+            do ip=1,4
+              best=huge(1.d0)
+              match=0
+              do jp=1,4
+                dist=sum((ppoints(:,ip)-points(:,jp))**2)
+                if(dist.lt.best) then
+                  best=dist
+                  match=jp
+                endif
+              enddo
+              if(best.gt.1.d-20) stop 44
+              do side=1,2
+                other=side
+                if(reverse.eq.1) other=3-side
+                islot=2*(ip-1)+side
+                jslot=2*(match-1)+other
+                errs=max(errs,maxval(abs(sp(:,islot)-st(:,jslot))))
+                erre=max(erre,maxval(abs(epp(:,islot)-ep(:,jslot))))
+              enddo
+            enddo
+            if(abs(energy_p-energy).gt.1.d-10*max(1.d0,energy)
+     &       .or.errf.gt.1.d-9*max(1.d0,maxval(abs(f)))
+     &       .or.errk.gt.1.d-9*max(1.d0,maxval(abs(kt)))
+     &       .or.errs.gt.1.d-9*max(1.d0,maxval(abs(st)))
+     &       .or.erre.gt.1.d-10) then
+              print *, 'MITC4 skew node-order invariance error ',
+     &             mode,reverse,shift
+              print *, 'energy,force,tangent,stress,strain ',
+     &             energy_p-energy,errf,errk,errs,erre
+              stop 45
+            endif
+          enddo
+        enddo
+      enddo
+      print *, 'PASS MITC4+ skew affine stress/strain recovery'
+      print *, 'PASS MITC4+ skew energy/force/tangent/recovery',
+     &     ' cyclic/reversed-node invariance; constant/nodal thickness'
+      end
+
+      subroutine mitc4p_probe_gauss_points(x,points)
+      implicit none
+      real*8 x(4,3),points(3,4),q(2),r,s,n(4)
+      integer i,j,ip,k
+      q=(/-1.d0/sqrt(3.d0),1.d0/sqrt(3.d0)/)
+      do j=1,2
+        do i=1,2
+          r=q(i)
+          s=q(j)
+          n=(/(1.d0-r)*(1.d0-s),(1.d0+r)*(1.d0-s),
+     &         (1.d0+r)*(1.d0+s),(1.d0-r)*(1.d0+s)/)/4.d0
+          ip=i+2*(j-1)
+          points(:,ip)=0.d0
+          do k=1,4
+            points(:,ip)=points(:,ip)+n(k)*x(k,:)
+          enddo
+        enddo
+      enddo
       end
 
       subroutine check_mitc4p_total_response

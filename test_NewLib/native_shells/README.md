@@ -458,6 +458,14 @@ python test_NewLib/native_shells/run_mitc4p_nonlinear_equilibrium_test.py \
 The kernel probe checks integrated force/tangent finite differences, the
 physical transverse-shear linear limit, and the complete global tangent
 including drilling and offset mapping on tilted/distorted elements.
+It also checks an independent affine Green-Lagrange stress/strain solution
+on a skew trapezoid (uniform thickness through both recovery entry points).
+On a tilted trapezoid, all four cyclic orderings and their reversed-normal
+counterparts must preserve energy, permuted global force/tangent and recovered
+global stress/strain tensors, for constant and varying nodal thickness.
+Recovery Gauss sites are matched by physical position and section faces are
+swapped on normal reversal. This catches transposed reciprocal surface bases,
+which axis-aligned and self-consistent force/tangent finite differences miss.
 The solver regression checks force-controlled 10% uniform extension against
 the analytical plane-stress StVK nominal traction with transverse contraction
 suppressed, and identical response with diagnostics enabled and disabled.
