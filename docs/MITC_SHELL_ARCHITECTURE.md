@@ -387,14 +387,23 @@ the evaluated force (`mitc3p_tl_bubble_noise`); lightly loaded elements could
 otherwise never converge. A bubble failure during force recovery requests an
 increment cutback through `qa(3)`, as material routines do.
 
-Known S4 limitation: the **linear** assumed membrane strain interpolates the
-covariant tie strains bilinearly. A constant physical strain has quadratic
-covariant components on a trapezoid, so linear S4 fails the membrane patch
-test on trapezoidal elements (stress errors above 100% with exact nodal
-displacements on a strongly tapered element). Rectangles and parallelograms
-are exact. The nonlinear S4 path uses the displacement-based membrane strain
-and passes. Linear static, modal and buckling results on tapered S4 meshes
-should not be trusted until this is resolved.
+The **linear** S4 membrane field uses the four triangular tie domains of the
+2016 MITC4+ paper with two deliberate changes, in `mitc4p_membrane_ties`: the
+tie strains are interpolated in Cartesian element axes instead of covariant
+components, and the constant term is shifted to the area mean of the
+displacement-based strain. The published interpolation passes the membrane
+patch test only approximately; on strongly trapezoidal elements stress errors
+exceeded 100% even with exact nodal displacements. The modified field passes
+exactly on any flat quadrilateral and equals the published one on
+parallelograms. It does not improve in-plane bending: slender single-layer
+membrane beams still lock, as with the displacement-based element.
+
+Known S4 limitation: the **linear** bending and shear operators use the
+element projected on its mean plane. Warped (non-planar) elements are far too
+stiff. On the MacNeal-Harder twisted beam (t=0.32, 12x2) linear S4 gives 0.72
+of the reference deflection, against 0.98 for S4 with `NLGEOM` at small load
+and 0.97 for linear S3; thin warped shells are much worse. Planar elements,
+including regular cylinder and sphere meshes, are not affected.
 
 S4 contributes its nodal forces to the average force used by the convergence
 check, like S3 and solids. It previously contributed zero, which required an

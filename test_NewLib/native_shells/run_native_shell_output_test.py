@@ -2,9 +2,9 @@
 """Check native S3/S4 *EL PRINT output, S4 shear stress, OFFSET and convergence.
 
 * A uniform membrane strain on skew (parallelogram) elements gives the exact
-  S and E at every printed section point. Trapezoidal S4 elements are left out
-  on purpose: the linear MITC4+ membrane interpolation does not reproduce a
-  constant strain on them.
+  S and E at every printed section point.
+* Membrane patch test: with free interior nodes and trapezoidal or irregular
+  elements, a uniform strain must be reproduced exactly.
 * COORD prints the section points on the bottom and top surface, with OFFSET.
 * The mean transverse shear stress of a cantilever balances the tip load.
 * NLGEOM with OFFSET matches the linear result at small load.
@@ -94,6 +94,29 @@ def patch(exe: Path, folder: Path, kind: str, nlgeom: bool) -> None:
               f"{len(rows)} points, error {error:.1e}")
 
 
+def irregular_patch(exe: Path, folder: Path, kind: str) -> None:
+    pts = [(0, 0), (4, 0), (4, 2), (0, 2), (1.1, 0.4), (2.9, 0.7), (2.4, 1.6), (0.8, 1.3)]
+    quads = [(1, 2, 6, 5), (2, 3, 7, 6), (3, 4, 8, 7), (4, 1, 5, 8), (5, 6, 7, 8)]
+    elements = quads if kind == "S4" else [t for a, b, c, d in quads
+                                           for t in ((a, b, c), (a, c, d))]
+    exx, eyy, gxy = 1e-3, -2e-4, 6e-4
+    lines = ["*NODE,NSET=N"] + [f"{n + 1},{x},{y},0." for n, (x, y) in enumerate(pts)]
+    lines += [f"*ELEMENT,TYPE={kind},ELSET=E"]
+    lines += [f"{k + 1}," + ",".join(map(str, e)) for k, e in enumerate(elements)]
+    lines += [f"*SHELL SECTION,ELSET=E,MATERIAL=M,FORM={FORM[kind]}", "0.1",
+              "*MATERIAL,NAME=M", "*ELASTIC", f"{E},{NU}", "*STEP", "*STATIC", "1.,1.",
+              "*BOUNDARY", "N,3,6"]
+    for n, (x, y) in enumerate(pts[:4]):
+        lines += [f"{n + 1},1,1,{exx * x + gxy / 2 * y:.12g}",
+                  f"{n + 1},2,2,{gxy / 2 * x + eyy * y:.12g}"]
+    lines += ["*EL PRINT,ELSET=E", "S", "*END STEP"]
+    rows = table(solve(exe, folder, f"irregular_{kind}", lines), "stresses", 2)
+    c = E / (1 - NU**2)
+    exact = [c * (exx + NU * eyy), c * (eyy + NU * exx), 0, E / (2 + 2 * NU) * gxy, 0, 0]
+    error = max(abs(a - b) for r in rows.values() for a, b in zip(r, exact)) / max(exact)
+    check(error < 1e-5, f"{kind} linear membrane patch test, irregular elements: error {error:.1e}")
+
+
 def coordinates(exe: Path, folder: Path, kind: str) -> None:
     xy, lines = strip(kind, 1, 1, 2.0, 1.0, 0.2, offset=0.5)
     lines += ["*BOUNDARY", "N,1,6", "*STEP", "*STATIC", "*EL PRINT,ELSET=E", "COORD", "*END STEP"]
@@ -163,6 +186,7 @@ def main() -> int:
         for kind in ("S3", "S4"):
             for nlgeom in (False, True):
                 patch(exe, folder, kind, nlgeom)
+            irregular_patch(exe, folder, kind)
             coordinates(exe, folder, kind)
             shear(exe, folder, kind)
             offset(exe, folder, kind)

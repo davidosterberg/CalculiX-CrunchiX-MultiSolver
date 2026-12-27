@@ -12,18 +12,23 @@ C     4=(-1,1) in the parent coordinate system.
       RETURN
       END
 
-      SUBROUTINE mitc4p_kmem(X,Dm,Ki)
+      SUBROUTINE mitc4p_membrane_ties(X,B0,Br,Bs)
+C     Assumed membrane strain B0+r*Br+s*Bs (xx,yy,engineering xy) from the
+C     four triangular domains of Ko, Lee and Bathe (2016). Two changes make
+C     the membrane patch test exact on any flat quadrilateral:
+C     - the tie strains are interpolated in Cartesian components of the
+C       element axes. Covariant components of a constant strain vary
+C       quadratically on a trapezoid and cannot be interpolated linearly;
+C     - B0 is shifted so that the area mean equals that of the
+C       displacement-based strain, giving exact constant-stress forces.
+C     Neither changes the element on parallelograms.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: X(4,3),Dm(3,3)
-      REAL*8, INTENT(OUT) :: Ki(24,24)
-      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
-      REAL*8 :: detJm,detinvJm,dx(4),dy(4),g(2),area(4)
-      REAL*8 :: gamma(4),BA(3,24),BB(3,24),BC(3,24),BD(3,24)
-      REAL*8 :: B0(3,24),Br(3,24),Bs(3,24),B(3,24),Bt(3,24)
-      REAL*8 :: ri,si,tri_area3,gr(3),gs(3),gn(3),e1(3),e2(3)
-      REAL*8 :: dualr(3),duals(3),normr,normn,detmetric
-      REAL*8 :: a1,a2,b1,b2,weight
-      INTEGER :: i,j,k
+      REAL*8, INTENT(IN) :: X(4,3)
+      REAL*8, INTENT(OUT) :: B0(3,24),Br(3,24),Bs(3,24)
+      REAL*8 :: area(4),gamma(4),tri_area3
+      REAL*8 :: BA(3,24),BB(3,24),BC(3,24),BD(3,24)
+      REAL*8 :: Bu(3,24),dB(3,24),g(2),dA,atot
+      INTEGER :: i,j
       ! MITC4+ membrane ties are formed from four flat triangular domains.
       ! CalculiX S4 order is rotated relative to the paper's node order:
       ! paper nodes (1,2,3,4) map to CalculiX nodes (3,4,1,2).
@@ -48,151 +53,111 @@ C     4=(-1,1) in the parent coordinate system.
       gamma(2)=area(1)/(6.d0*(area(1)+area(2)))+
      &         area(2)/(6.d0*(area(1)+area(2)))+
      &         area(4)/(6.d0*(area(3)+area(4)))
-      CALL mitc4p_tritie(X,gamma,3,4,0.d0, 1.d0,BA)
-      CALL mitc4p_tritie(X,gamma,1,2,0.d0,-1.d0,BB)
-      CALL mitc4p_tritie(X,gamma,2,3,1.d0, 0.d0,BC)
-      CALL mitc4p_tritie(X,gamma,4,1,-1.d0,0.d0,BD)
+      CALL mitc4p_tritie(X,gamma,3,4,BA)
+      CALL mitc4p_tritie(X,gamma,1,2,BB)
+      CALL mitc4p_tritie(X,gamma,2,3,BC)
+      CALL mitc4p_tritie(X,gamma,4,1,BD)
       B0=0.25d0*(BA+BB+BC+BD)
       Br=0.5d0*(-BD+BC)
       Bs=0.5d0*(-BB+BA)
-      Ki=0.d0
       g(1)=-1.d0/dsqrt(3.d0)
       g(2)= 1.d0/dsqrt(3.d0)
+      dB=0.d0
+      atot=0.d0
       DO j=1,2
         DO i=1,2
-          ri=g(i)
-          si=g(j)
-          CALL mitc4p_parent(ri,si,X,N,dNr,dNs,Jm,invJm,
-     &         detJm,detinvJm,dx,dy)
-          B=B0+ri*Br+si*Bs
-          gr=0.d0
-          gs=0.d0
-          DO k=1,4
-            gr=gr+dNr(k)*X(k,:)
-            gs=gs+dNs(k)*X(k,:)
-          ENDDO
-          gn(1)=gr(2)*gs(3)-gr(3)*gs(2)
-          gn(2)=gr(3)*gs(1)-gr(1)*gs(3)
-          gn(3)=gr(1)*gs(2)-gr(2)*gs(1)
-          weight=SQRT(DOT_PRODUCT(gn,gn))
-          normr=SQRT(DOT_PRODUCT(gr,gr))
-          normn=SQRT(DOT_PRODUCT(gn,gn))
-          IF(weight.LE.1.d-14.OR.normr.LE.1.d-14) THEN
-            WRITE(*,*) '*ERROR in mitc4p_kmem: degenerate surface'
-            CALL EXIT(201)
-          ENDIF
-          e1=gr/normr
-          gn=gn/normn
-          e2(1)=gn(2)*e1(3)-gn(3)*e1(2)
-          e2(2)=gn(3)*e1(1)-gn(1)*e1(3)
-          e2(3)=gn(1)*e1(2)-gn(2)*e1(1)
-          detmetric=weight**2
-          dualr=(DOT_PRODUCT(gs,gs)*gr-
-     &         DOT_PRODUCT(gr,gs)*gs)/detmetric
-          duals=(DOT_PRODUCT(gr,gr)*gs-
-     &         DOT_PRODUCT(gr,gs)*gr)/detmetric
-          a1=DOT_PRODUCT(e1,dualr)
-          a2=DOT_PRODUCT(e1,duals)
-          b1=DOT_PRODUCT(e2,dualr)
-          b2=DOT_PRODUCT(e2,duals)
-          Bt(1,:)=a1**2*B(1,:)+a2**2*B(2,:)+a1*a2*B(3,:)
-          Bt(2,:)=b1**2*B(1,:)+b2**2*B(2,:)+b1*b2*B(3,:)
-          Bt(3,:)=2.d0*a1*b1*B(1,:)+2.d0*a2*b2*B(2,:)+
-     &         (a1*b2+a2*b1)*B(3,:)
-          Ki=Ki+MATMUL(MATMUL(TRANSPOSE(Bt),Dm),Bt)*weight
+          CALL mitc4p_membrane_displ(X,g(i),g(j),Bu,dA)
+          dB=dB+dA*(Bu-B0-g(i)*Br-g(j)*Bs)
+          atot=atot+dA
+        ENDDO
+      ENDDO
+      B0=B0+dB/atot
+      RETURN
+      END
+      SUBROUTINE mitc4p_membrane_displ(X,r,s,B,dA)
+C     Displacement-based membrane strain (xx,yy,engineering xy) in the
+C     element axes rotated onto the tangent plane, and the area factor.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),r,s
+      REAL*8, INTENT(OUT) :: B(3,24),dA
+      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4),gr(3),gs(3),gn(3)
+      REAL*8 :: dualr(3),duals(3),e1(3),e2(3),d1,d2
+      INTEGER :: i,q,icol
+      CALL mitc4p_parent(r,s,X,N,dNr,dNs,Jm,invJm,detJm,
+     &     detinvJm,dx,dy)
+      gr=MATMUL(TRANSPOSE(X),dNr)
+      gs=MATMUL(TRANSPOSE(X),dNs)
+      CALL mitc4p_cross(gr,gs,gn)
+      dA=SQRT(DOT_PRODUCT(gn,gn))
+      IF(dA.LE.1.d-14) THEN
+        WRITE(*,*) '*ERROR in mitc4p_membrane_displ: degenerate surface'
+        CALL EXIT(201)
+      ENDIF
+      dualr=(DOT_PRODUCT(gs,gs)*gr-DOT_PRODUCT(gr,gs)*gs)/dA**2
+      duals=(DOT_PRODUCT(gr,gr)*gs-DOT_PRODUCT(gr,gs)*gr)/dA**2
+      gn=gn/dA
+C     Smallest rotation of the element axes onto this plane: unlike a
+C     projected x axis it does not depend on the node numbering.
+      e1=-gn(1)/(1.d0+gn(3))*gn
+      e1(1)=e1(1)+1.d0
+      e1(3)=e1(3)-gn(1)/(1.d0+gn(3))
+      CALL mitc4p_cross(gn,e1,e2)
+      B=0.d0
+      DO i=1,4
+        d1=DOT_PRODUCT(e1,dualr)*dNr(i)+DOT_PRODUCT(e1,duals)*dNs(i)
+        d2=DOT_PRODUCT(e2,dualr)*dNr(i)+DOT_PRODUCT(e2,duals)*dNs(i)
+        DO q=1,3
+          icol=q+6*(i-1)
+          B(1,icol)=d1*e1(q)
+          B(2,icol)=d2*e2(q)
+          B(3,icol)=d2*e1(q)+d1*e2(q)
         ENDDO
       ENDDO
       RETURN
       END
+      SUBROUTINE mitc4p_kmem(X,Dm,Ki)
+C     Constant-thickness form; Dm is the thickness-integrated tangent.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3),Dm(3,3)
+      REAL*8, INTENT(OUT) :: Ki(24,24)
+      REAL*8 :: HN(4)
+      HN=1.D0
+      CALL mitc4p_kmem_nodal(X,HN,Dm,Ki)
+      RETURN
+      END
       SUBROUTINE mitc4p_kmem_nodal(X,HN,Q,Ki)
+C     Membrane stiffness with bilinear thickness; Q in the axes of X.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: X(4,3),HN(4),Q(3,3)
       REAL*8, INTENT(OUT) :: Ki(24,24)
-      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
-      REAL*8 :: detJm,detinvJm,dx(4),dy(4),g(2),area(4)
-      REAL*8 :: gamma(4),BA(3,24),BB(3,24),BC(3,24),BD(3,24)
-      REAL*8 :: B0(3,24),Br(3,24),Bs(3,24),B(3,24),Bt(3,24)
-      REAL*8 :: ri,si,tri_area3,gr(3),gs(3),gn(3),e1(3),e2(3)
-      REAL*8 :: dualr(3),duals(3),normr,normn,detmetric
-      REAL*8 :: a1,a2,b1,b2,weight,H
+      REAL*8 :: N(4),dNr(4),dNs(4),g(2),gr(3),gs(3),gn(3),weight,H
+      REAL*8 :: Jm(2,2),invJm(2,2),detJm,detinvJm,dx(4),dy(4)
+      REAL*8 :: B0(3,24),Br(3,24),Bs(3,24),Bt(3,24)
       INTEGER :: i,j,k
-      ! MITC4+ membrane ties are formed from four flat triangular domains.
-      ! CalculiX S4 order is rotated relative to the paper's node order:
-      ! paper nodes (1,2,3,4) map to CalculiX nodes (3,4,1,2).
-      area(1)=tri_area3(X(3,:),X(4,:),X(2,:))
-      area(2)=tri_area3(X(4,:),X(1,:),X(2,:))
-      area(3)=tri_area3(X(3,:),X(4,:),X(1,:))
-      area(4)=tri_area3(X(3,:),X(1,:),X(2,:))
-      IF((area(1)+area(2).LE.0.d0).OR.
-     &   (area(3)+area(4).LE.0.d0)) THEN
-        WRITE(*,*) '*ERROR in mitc4p_kmem: degenerate triangle area'
-        CALL EXIT(201)
-      ENDIF
-      gamma(3)=area(1)/(6.d0*(area(1)+area(2)))+
-     &         area(3)/(6.d0*(area(3)+area(4)))+
-     &         area(4)/(6.d0*(area(3)+area(4)))
-      gamma(4)=area(1)/(6.d0*(area(1)+area(2)))+
-     &         area(2)/(6.d0*(area(1)+area(2)))+
-     &         area(3)/(6.d0*(area(3)+area(4)))
-      gamma(1)=area(2)/(6.d0*(area(1)+area(2)))+
-     &         area(3)/(6.d0*(area(3)+area(4)))+
-     &         area(4)/(6.d0*(area(3)+area(4)))
-      gamma(2)=area(1)/(6.d0*(area(1)+area(2)))+
-     &         area(2)/(6.d0*(area(1)+area(2)))+
-     &         area(4)/(6.d0*(area(3)+area(4)))
-      CALL mitc4p_tritie(X,gamma,3,4,0.d0, 1.d0,BA)
-      CALL mitc4p_tritie(X,gamma,1,2,0.d0,-1.d0,BB)
-      CALL mitc4p_tritie(X,gamma,2,3,1.d0, 0.d0,BC)
-      CALL mitc4p_tritie(X,gamma,4,1,-1.d0,0.d0,BD)
-      B0=0.25d0*(BA+BB+BC+BD)
-      Br=0.5d0*(-BD+BC)
-      Bs=0.5d0*(-BB+BA)
+      CALL mitc4p_membrane_ties(X,B0,Br,Bs)
       Ki=0.d0
       g(1)=-1.d0/dsqrt(3.d0)
       g(2)= 1.d0/dsqrt(3.d0)
       DO j=1,2
         DO i=1,2
-          ri=g(i)
-          si=g(j)
-          CALL mitc4p_parent(ri,si,X,N,dNr,dNs,Jm,invJm,
+          CALL mitc4p_parent(g(i),g(j),X,N,dNr,dNs,Jm,invJm,
      &         detJm,detinvJm,dx,dy)
-          CALL mitc4p_thickness(ri,si,HN,H)
+          CALL mitc4p_thickness(g(i),g(j),HN,H)
           IF(H.LE.0.d0) CALL EXIT(201)
-          B=B0+ri*Br+si*Bs
+          Bt=B0+g(i)*Br+g(j)*Bs
           gr=0.d0
           gs=0.d0
           DO k=1,4
             gr=gr+dNr(k)*X(k,:)
             gs=gs+dNs(k)*X(k,:)
           ENDDO
-          gn(1)=gr(2)*gs(3)-gr(3)*gs(2)
-          gn(2)=gr(3)*gs(1)-gr(1)*gs(3)
-          gn(3)=gr(1)*gs(2)-gr(2)*gs(1)
+          CALL mitc4p_cross(gr,gs,gn)
           weight=SQRT(DOT_PRODUCT(gn,gn))
-          normr=SQRT(DOT_PRODUCT(gr,gr))
-          normn=SQRT(DOT_PRODUCT(gn,gn))
-          IF(weight.LE.1.d-14.OR.normr.LE.1.d-14) THEN
+          IF(weight.LE.1.d-14) THEN
             WRITE(*,*) '*ERROR in mitc4p_kmem: degenerate surface'
             CALL EXIT(201)
           ENDIF
-          e1=gr/normr
-          gn=gn/normn
-          e2(1)=gn(2)*e1(3)-gn(3)*e1(2)
-          e2(2)=gn(3)*e1(1)-gn(1)*e1(3)
-          e2(3)=gn(1)*e1(2)-gn(2)*e1(1)
-          detmetric=weight**2
-          dualr=(DOT_PRODUCT(gs,gs)*gr-
-     &         DOT_PRODUCT(gr,gs)*gs)/detmetric
-          duals=(DOT_PRODUCT(gr,gr)*gs-
-     &         DOT_PRODUCT(gr,gs)*gr)/detmetric
-          a1=DOT_PRODUCT(e1,dualr)
-          a2=DOT_PRODUCT(e1,duals)
-          b1=DOT_PRODUCT(e2,dualr)
-          b2=DOT_PRODUCT(e2,duals)
-          Bt(1,:)=a1**2*B(1,:)+a2**2*B(2,:)+a1*a2*B(3,:)
-          Bt(2,:)=b1**2*B(1,:)+b2**2*B(2,:)+b1*b2*B(3,:)
-          Bt(3,:)=2.d0*a1*b1*B(1,:)+2.d0*a2*b2*B(2,:)+
-     &         (a1*b2+a2*b1)*B(3,:)
           Ki=Ki+MATMUL(MATMUL(TRANSPOSE(Bt),Q),Bt)*
      &         (H*weight)
         ENDDO
@@ -1290,18 +1255,17 @@ C     the quadrilateral shape functions and four-node topology are S4-only.
       ENDDO
       RETURN
       END
-      SUBROUTINE mitc4p_tritie(X,gamma,n1,n2,r,s,B)
+      SUBROUTINE mitc4p_tritie(X,gamma,n1,n2,B)
+C     Constant membrane strain (xx,yy,engineering xy) of the flat triangle
+C     (n1,n2,interior point), in the element axes rotated onto its plane.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: X(4,3),gamma(4),r,s
+      REAL*8, INTENT(IN) :: X(4,3),gamma(4)
       INTEGER, INTENT(IN) :: n1,n2
       REAL*8, INTENT(OUT) :: B(3,24)
-      REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
-      REAL*8 :: detJm,detinvJm,dx(4),dy(4),x5(3),gr(3),gs(3)
-      REAL*8 :: dualr(3),duals(3),gpr(3),gps(3),dettri
+      REAL*8 :: x5(3),gr(3),gs(3),gn(3),dettri
+      REAL*8 :: dualr(3),duals(3),e1(3),e2(3)
       REAL*8 :: agr,bgr,ags,bgs,er,es,ers,dr,ds,detmetric
       INTEGER :: i,q,icol
-      CALL mitc4p_parent(r,s,X,N,dNr,dNs,Jm,invJm,detJm,
-     &     detinvJm,dx,dy)
       x5=0.d0
       DO i=1,4
         x5=x5+gamma(i)*X(i,:)
@@ -1339,17 +1303,19 @@ C     the quadrilateral shape functions and four-node topology are S4-only.
           B(3,icol)=ers
         ENDDO
       ENDDO
-      ! Parent tangents in 3D and their projections onto triangle duals.
-      gpr=0.d0
-      gps=0.d0
-      DO i=1,4
-        gpr=gpr+dNr(i)*X(i,:)
-        gps=gps+dNs(i)*X(i,:)
-      ENDDO
-      agr=DOT_PRODUCT(gpr,dualr)
-      bgr=DOT_PRODUCT(gpr,duals)
-      ags=DOT_PRODUCT(gps,dualr)
-      bgs=DOT_PRODUCT(gps,duals)
+      CALL mitc4p_cross(gr,gs,gn)
+      gn=gn/dettri
+      IF(gn(3).LT.0.d0) gn=-gn
+C     Smallest rotation of the element axes onto this plane: unlike a
+C     projected x axis it does not depend on the node numbering.
+      e1=-gn(1)/(1.d0+gn(3))*gn
+      e1(1)=e1(1)+1.d0
+      e1(3)=e1(3)-gn(1)/(1.d0+gn(3))
+      CALL mitc4p_cross(gn,e1,e2)
+      agr=DOT_PRODUCT(e1,dualr)
+      bgr=DOT_PRODUCT(e1,duals)
+      ags=DOT_PRODUCT(e2,dualr)
+      bgs=DOT_PRODUCT(e2,duals)
       DO icol=1,24
         er=B(1,icol)
         es=B(2,icol)
@@ -1904,17 +1870,14 @@ C     includes the 5/6 factor, as in the stiffness and nonlinear recovery.
       REAL*8, INTENT(OUT) :: ST(6,8),EP(6,8)
       REAL*8 :: X(4,3),tm(3,3),tmg(24,24),xc(3),ulocal(24)
       REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
-      REAL*8 :: detJm,detinvJm,dx(4),dy(4),gamma(4),area(4)
-      REAL*8 :: BA(3,24),BB(3,24),BC(3,24),BD(3,24)
-      REAL*8 :: B0(3,24),Br(3,24),Bs(3,24),Bm(3,24),Bt(3,24)
-      REAL*8 :: Bbend(3,24),gr(3),gs(3),gn(3),e1(3),e2(3)
-      REAL*8 :: dualr(3),duals(3),normr,normn,detmetric
-      REAL*8 :: a1,a2,b1,b2,gp(2),r,s,z,h,eps(3),kap(3),sig(3)
-      REAL*8 :: sl(3,3),el(3,3),sg(3,3),eg(3,3),weight
+      REAL*8 :: detJm,detinvJm,dx(4),dy(4)
+      REAL*8 :: B0(3,24),Br(3,24),Bs(3,24),Bt(3,24)
+      REAL*8 :: Bbend(3,24)
+      REAL*8 :: gp(2),r,s,z,h,eps(3),kap(3),sig(3)
+      REAL*8 :: sl(3,3),el(3,3),sg(3,3),eg(3,3)
       REAL*8 :: TA(2,24),TB(2,24),TC(2,24),TD(2,24),gt(2),gam(2)
       REAL*8 :: g1,g2
       INTEGER :: i,j,k,ip,iside,icol,nrx,nry
-      REAL*8 :: tri_area3
       xc=0.d0
       DO i=1,4
         xc=xc+0.25d0*Xg(i,:)
@@ -1924,29 +1887,7 @@ C     includes the 5/6 factor, as in the stiffness and nonlinear recovery.
         X(i,:)=MATMUL(tm,Xg(i,:)-xc)
       ENDDO
       ulocal=MATMUL(tmg,UL)
-      area(1)=tri_area3(X(3,:),X(4,:),X(2,:))
-      area(2)=tri_area3(X(4,:),X(1,:),X(2,:))
-      area(3)=tri_area3(X(3,:),X(4,:),X(1,:))
-      area(4)=tri_area3(X(3,:),X(1,:),X(2,:))
-      gamma(3)=area(1)/(6.d0*(area(1)+area(2)))+
-     &         area(3)/(6.d0*(area(3)+area(4)))+
-     &         area(4)/(6.d0*(area(3)+area(4)))
-      gamma(4)=area(1)/(6.d0*(area(1)+area(2)))+
-     &         area(2)/(6.d0*(area(1)+area(2)))+
-     &         area(3)/(6.d0*(area(3)+area(4)))
-      gamma(1)=area(2)/(6.d0*(area(1)+area(2)))+
-     &         area(3)/(6.d0*(area(3)+area(4)))+
-     &         area(4)/(6.d0*(area(3)+area(4)))
-      gamma(2)=area(1)/(6.d0*(area(1)+area(2)))+
-     &         area(2)/(6.d0*(area(1)+area(2)))+
-     &         area(4)/(6.d0*(area(3)+area(4)))
-      CALL mitc4p_tritie(X,gamma,3,4,0.d0, 1.d0,BA)
-      CALL mitc4p_tritie(X,gamma,1,2,0.d0,-1.d0,BB)
-      CALL mitc4p_tritie(X,gamma,2,3,1.d0, 0.d0,BC)
-      CALL mitc4p_tritie(X,gamma,4,1,-1.d0,0.d0,BD)
-      B0=0.25d0*(BA+BB+BC+BD)
-      Br=0.5d0*(-BD+BC)
-      Bs=0.5d0*(-BB+BA)
+      CALL mitc4p_membrane_ties(X,B0,Br,Bs)
       CALL mitc4p_shear_ties(X,TA,TC,TB,TD)
       gp(1)=-1.d0/dsqrt(3.d0)
       gp(2)= 1.d0/dsqrt(3.d0)
@@ -1961,46 +1902,7 @@ C     includes the 5/6 factor, as in the stiffness and nonlinear recovery.
      &         detJm,detinvJm,dx,dy)
           CALL mitc4p_thickness(r,s,HN,h)
           IF(h.LE.0.d0) CALL EXIT(201)
-          Bm=B0+r*Br+s*Bs
-          gr=0.d0
-          gs=0.d0
-          DO k=1,4
-            gr=gr+dNr(k)*X(k,:)
-            gs=gs+dNs(k)*X(k,:)
-          ENDDO
-          gn(1)=gr(2)*gs(3)-gr(3)*gs(2)
-          gn(2)=gr(3)*gs(1)-gr(1)*gs(3)
-          gn(3)=gr(1)*gs(2)-gr(2)*gs(1)
-          weight=SQRT(DOT_PRODUCT(gn,gn))
-          normr=SQRT(DOT_PRODUCT(gr,gr))
-          normn=SQRT(DOT_PRODUCT(gn,gn))
-          IF(weight.LE.1.d-14.OR.normr.LE.1.d-14.OR.
-     &       normn.LE.1.d-14) THEN
-            WRITE(*,*) '*ERROR in mitc4p_recover: degenerate surface'
-            CALL EXIT(201)
-          ENDIF
-          gn=gn/normn
-C         Tangent-plane projection of the element x axis: the rotation to
-C         global axes below uses TM, not the skew parent direction gr.
-          e1=-gn(1)*gn
-          e1(1)=e1(1)+1.d0
-          e1=e1/SQRT(DOT_PRODUCT(e1,e1))
-          e2(1)=gn(2)*e1(3)-gn(3)*e1(2)
-          e2(2)=gn(3)*e1(1)-gn(1)*e1(3)
-          e2(3)=gn(1)*e1(2)-gn(2)*e1(1)
-          detmetric=weight**2
-          dualr=(DOT_PRODUCT(gs,gs)*gr-
-     &         DOT_PRODUCT(gr,gs)*gs)/detmetric
-          duals=(DOT_PRODUCT(gr,gr)*gs-
-     &         DOT_PRODUCT(gr,gs)*gr)/detmetric
-          a1=DOT_PRODUCT(e1,dualr)
-          a2=DOT_PRODUCT(e1,duals)
-          b1=DOT_PRODUCT(e2,dualr)
-          b2=DOT_PRODUCT(e2,duals)
-          Bt(1,:)=a1**2*Bm(1,:)+a2**2*Bm(2,:)+a1*a2*Bm(3,:)
-          Bt(2,:)=b1**2*Bm(1,:)+b2**2*Bm(2,:)+b1*b2*Bm(3,:)
-          Bt(3,:)=2.d0*a1*b1*Bm(1,:)+2.d0*a2*b2*Bm(2,:)+
-     &         (a1*b2+a2*b1)*Bm(3,:)
+          Bt=B0+r*Br+s*Bs
           eps=MATMUL(Bt,ulocal)
           Bbend=0.d0
           DO nrx=1,4
