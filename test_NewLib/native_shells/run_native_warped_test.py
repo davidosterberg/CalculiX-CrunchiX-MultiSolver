@@ -6,6 +6,10 @@ with a distorted mesh. Nonlinear: the hemisphere at P=400, compared with the
 converged result of Ko, Lee and Bathe, Comput. Struct. 185 (2017) 1-14,
 Fig. 18. A membrane-sized drilling stiffness gives -uA of 5.1 for S4 (8x8)
 and 6.1 for S3 (12x12) instead of 8.15.
+
+OFFSET: a twisted strip under self-weight must deflect the same with its nodes
+on the midsurface or on either face. In NLGEOM the remaining difference is
+proportional to offset times curvature (2% here).
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ def grid(nx: int, ny: int, shape) -> tuple[list[Point], list[tuple[int, ...]]]:
 
 def solve(exe: Path, folder: Path, kind: str, job: str, mesh, thick: float, elastic: tuple[float, float],
           fixed: list[tuple[int, int, int]], loads: list[tuple[int, int, float]],
-          step: list[str]) -> dict[int, list[float]]:
+          step: list[str], offset: float = 0.0) -> dict[int, list[float]]:
     points, elements = mesh
     if kind == "S3":
         elements = [t for a, b, c, d in elements for t in ((a, b, c), (a, c, d))]
@@ -38,9 +42,9 @@ def solve(exe: Path, folder: Path, kind: str, job: str, mesh, thick: float, elas
                                 for n, (x, y, z) in enumerate(points)]
     lines += [f"*ELEMENT,TYPE={kind},ELSET=E"]
     lines += [f"{k + 1}," + ",".join(map(str, q)) for k, q in enumerate(elements)]
-    lines += ["*SHELL SECTION,ELSET=E,MATERIAL=M,FORM={}".format("MITC4+" if kind == "S4" else "MITC3+"), f"{thick}",
-              "*MATERIAL,NAME=M", "*ELASTIC", f"{elastic[0]},{elastic[1]}", "*BOUNDARY"]
-    lines += [f"{n},{a},{b}" for n, a, b in fixed] + step + ["*CLOAD"]
+    lines += ["*SHELL SECTION,ELSET=E,MATERIAL=M,FORM={}".format("MITC4+" if kind == "S4" else "MITC3+") + f",OFFSET={offset}", f"{thick}",
+              "*MATERIAL,NAME=M", "*ELASTIC", f"{elastic[0]},{elastic[1]}", "*DENSITY", "1.", "*BOUNDARY"]
+    lines += [f"{n},{a},{b}" for n, a, b in fixed] + step + (["*CLOAD"] if loads else [])
     lines += [f"{n},{d},{f:.12g}" for n, d, f in loads]
     lines += ["*NODE PRINT,NSET=N", "U", "*END STEP", ""]
     (folder / f"{job}.inp").write_text("\n".join(lines))
@@ -99,6 +103,40 @@ def hemisphere(exe: Path, folder: Path, kind: str, n: int, distortion: float, fo
     return -u[1][0], u[n + 1][1]
 
 
+def twisted_offset(exe: Path, folder: Path, kind: str, nlgeom: bool) -> None:
+    nx, ny, thick, rate = 24, 4, 0.32, math.pi / 24
+    tip = (nx + 1) * (ny // 2 + 1)
+    root = [(1 + (nx + 1) * j, 1, 6) for j in range(ny + 1)]
+    step = ["*STEP,NLGEOM,INC=200", "*STATIC", "0.1,1.,1e-5,0.1"] if nlgeom else ["*STEP", "*STATIC"]
+    step += ["*DLOAD", f"E,GRAV,{2500 if nlgeom else 1}.,0.,1.,0."]
+    middle = []
+    for offset in (0.0, 0.5, -0.5):
+        def shape(x: float, y: float) -> Point:
+            a, w = rate * 12 * x, 1.1 * (y - 0.5)
+            s = offset * thick / math.sqrt(1 + (rate * w) ** 2)
+            return (12 * x - s * rate * w, w * math.cos(a) - s * math.sin(a),
+                    w * math.sin(a) + s * math.cos(a))
+
+        u = solve(exe, folder, kind, f"twistoff_{int(nlgeom)}_{int(10 * offset)}".replace("-", "m"),
+                  grid(nx, ny, shape), thick, (29e6, 0.22), root, [], step, offset)[tip]
+        # The tip normal is -y; rotate the vector from the node to the midsurface.
+        d, r = (0.0, offset * thick, 0.0), u[3:]
+        t = math.sqrt(sum(v * v for v in r))
+        a, b = (math.sin(t) / t, (1 - math.cos(t)) / t**2) if nlgeom else (1.0, 0.0)
+
+        def cross(p, q):
+            return [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]
+
+        c = cross(r, d)
+        middle.append([v + a * e + b * f for v, e, f in zip(u, c, cross(r, c))])
+    size = max(map(abs, middle[0]))
+    error = max(abs(p - q) for m in middle[1:] for p, q in zip(m, middle[0])) / size
+    name = f"{kind} {'NLGEOM' if nlgeom else 'linear'} twisted strip with OFFSET"
+    if error > (0.02 if nlgeom else 0.01):
+        raise AssertionError(f"{name}: midsurface deflection differs by {error:.2%}")
+    print(f"PASS {name}: midsurface deflection {size:.4g}, difference {error:.2%}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ccx", required=True, type=Path)
@@ -114,6 +152,8 @@ def main() -> int:
                               ["*STEP,NLGEOM,INC=500", "*STATIC", "0.05,1.,1e-6,0.05"], "nl")
             check(f"{kind} NLGEOM hemisphere {n}x{n}, P=400, -uA", u, 8.15, 0.04)
             check(f"{kind} NLGEOM hemisphere {n}x{n}, P=400, vB", v, 4.07, 0.04)
+            for nlgeom in (False, True):
+                twisted_offset(exe, folder, kind, nlgeom)
     return 0
 
 

@@ -1871,12 +1871,13 @@ C     The drilling rotation has no independent rotary inertia.
       RETURN
       END
       SUBROUTINE mitc4p_offset_matrix(Xg,H,Offset,Aoff)
-C     Map reference-surface shell DOFs to midsurface DOFs for a planar S4.
+C     Map reference-surface shell DOFs to midsurface DOFs. The offset uses
+C     the element normal, which is also the director at all four nodes, so
+C     the midsurface is a translated copy and the element may be warped.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: Xg(4,3),H,Offset
       REAL*8, INTENT(OUT) :: Aoff(24,24)
-      REAL*8 :: tm(3,3),tmg(24,24),xc(3),normal(3),d(3)
-      REAL*8 :: scale,dist
+      REAL*8 :: tm(3,3),tmg(24,24),normal(3),d(3)
       INTEGER :: i,j,k,base
       Aoff=0.d0
       DO i=1,24
@@ -1884,22 +1885,7 @@ C     Map reference-surface shell DOFs to midsurface DOFs for a planar S4.
       ENDDO
       IF(Offset.EQ.0.d0) RETURN
       CALL mitc4p_csys(Xg,tm,tmg)
-      xc=0.d0
-      DO i=1,4
-        xc=xc+0.25d0*Xg(i,:)
-      ENDDO
       normal=tm(3,:)
-      scale=0.d0
-      DO i=1,4
-        scale=MAX(scale,SQRT(DOT_PRODUCT(Xg(i,:)-xc,
-     &       Xg(i,:)-xc)))
-        dist=ABS(DOT_PRODUCT(Xg(i,:)-xc,normal))
-        IF(dist.GT.1.d-8*MAX(scale,1.d0)) THEN
-          WRITE(*,*) '*ERROR in mitc4p_offset_matrix: nonzero OFFSET'
-          WRITE(*,*) '       currently requires a planar S4 element'
-          CALL EXIT(201)
-        ENDIF
-      ENDDO
       d=-Offset*H*normal
       DO i=1,4
         base=6*(i-1)
@@ -1914,12 +1900,13 @@ C       u_mid = u_ref + theta cross d.
       RETURN
       END
       SUBROUTINE mitc4p_offset_matrix_nodal(Xg,HN,Offset,Aoff)
-C     Map reference-surface shell DOFs to midsurface DOFs for a planar S4.
+C     Map reference-surface shell DOFs to midsurface DOFs. The offset uses
+C     the element normal, which is also the director at all four nodes, so
+C     the midsurface is a translated copy and the element may be warped.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: Xg(4,3),HN(4),Offset
       REAL*8, INTENT(OUT) :: Aoff(24,24)
-      REAL*8 :: tm(3,3),tmg(24,24),xc(3),normal(3),d(3)
-      REAL*8 :: scale,dist
+      REAL*8 :: tm(3,3),tmg(24,24),normal(3),d(3)
       INTEGER :: i,j,k,base
       Aoff=0.d0
       DO i=1,24
@@ -1927,22 +1914,7 @@ C     Map reference-surface shell DOFs to midsurface DOFs for a planar S4.
       ENDDO
       IF(Offset.EQ.0.d0) RETURN
       CALL mitc4p_csys(Xg,tm,tmg)
-      xc=0.d0
-      DO i=1,4
-        xc=xc+0.25d0*Xg(i,:)
-      ENDDO
       normal=tm(3,:)
-      scale=0.d0
-      DO i=1,4
-        scale=MAX(scale,SQRT(DOT_PRODUCT(Xg(i,:)-xc,
-     &       Xg(i,:)-xc)))
-        dist=ABS(DOT_PRODUCT(Xg(i,:)-xc,normal))
-        IF(dist.GT.1.d-8*MAX(scale,1.d0)) THEN
-          WRITE(*,*) '*ERROR in mitc4p_offset_matrix: nonzero OFFSET'
-          WRITE(*,*) '       currently requires a planar S4 element'
-          CALL EXIT(201)
-        ENDIF
-      ENDDO
       DO i=1,4
         IF(HN(i).LE.0.d0) THEN
           WRITE(*,*) '*ERROR in mitc4p_offset_matrix_nodal'

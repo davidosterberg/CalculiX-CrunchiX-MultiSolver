@@ -443,10 +443,23 @@ older results that combine `OFFSET` with large rotations should be rechecked.
 `run_native_shell_output_test.py` checks that the midsurface shape does not
 depend on the offset.
 
-Remaining `OFFSET` limits: a nonzero offset is rejected on S4 elements that are
-not planar to about 1e-8 of their size, and element geometry is taken from the
-reference surface, so on curved shells the area and radius are those of the
-node surface, a relative error of about offset distance over radius.
+S4 accepts `OFFSET` on warped elements. The offset uses the element normal,
+which is also the director at all four nodes, so the midsurface is a translated
+copy of the element and a rigid motion stays free of force. The former planarity
+check (1e-8 of the element size) had no kinematic reason.
+
+Remaining `OFFSET` limits, for S3 and S4:
+
+- Element geometry is taken from the node surface, so on curved or twisted
+  shells the result depends on the choice of that surface by about offset
+  distance times curvature, independent of the mesh. A strip twisted 90 degrees
+  with a product of 0.02 differs by 0.04% (S4) to 0.6% (S3) in linear analysis
+  and 1.1% to 1.6% at 1.1 rad rotation in `NLGEOM`
+  (`run_native_warped_test.py`). Removing this needs shared nodal normals.
+- With varying nodal thickness the slope of the midsurface relative to the node
+  surface is ignored, which leaves a small spurious force under rigid rotation.
+  Linear strips tapered from 0.5 to 0.3 over a length of 10 changed by at most
+  0.04% in deflection and peak stress; closed sections and `NLGEOM` are untested.
 
 Linear buckling still builds its initial-stress stiffness on the element
 projected to its mean plane; warped elements are not qualified there.

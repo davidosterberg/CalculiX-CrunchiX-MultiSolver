@@ -837,5 +837,49 @@ C     Half a turn about an in-plane axis reverses the offset vector.
         stop 36
       endif
       print *, 'PASS finite-rotation offset map and derivatives'
+      call mitc4p_probe_warped_offset()
       end
 
+      subroutine mitc4p_probe_warped_offset()
+C     A warped element with offset must not resist a rigid motion of its
+C     reference nodes, in linear and at finite rotation. Uniform
+C     thickness: a varying one tilts the midsurface, which the offset
+C     map does not account for.
+      implicit none
+      real*8 x(4,3),hn(4),ul(24),um(24),t(24,24),k(24,24),cm(28,28)
+      real*8 st(6,4),fi(24),kt(24,24),energy,w(3),v(3),dv(3,3),e1,e2
+      real*8 xn(3),fs(24)
+      integer i
+      x(:,1)=(/0.d0,2.d0,1.8d0,-.2d0/)
+      x(:,2)=(/0.d0,.2d0,1.4d0,1.2d0/)
+      x(:,3)=(/0.d0,.3d0,-.2d0,.4d0/)
+      hn=.12d0
+      w=(/.9d0,-.7d0,1.1d0/)
+      call mitc4p_kglobal_nodal(x,hn,2.1d5,.3d0,k)
+      call mitc4p_offset_transform_nodal(x,hn,.5d0,k)
+      do i=1,4
+        st(1:3,i)=(/.3d0+w(2)*x(i,3)-w(3)*x(i,2),
+     &       -.2d0+w(3)*x(i,1)-w(1)*x(i,3),
+     &       .1d0+w(1)*x(i,2)-w(2)*x(i,1)/)
+        st(4:6,i)=w
+      enddo
+      ul=reshape(st,(/24/))
+      e1=maxval(abs(matmul(k,ul)))/maxval(abs(k))
+      do i=1,4
+        xn=x(i,:)
+        call mitc4p_director_state(xn,w,v,dv)
+        st(1:3,i)=v-xn+(/.3d0,-.2d0,.1d0/)
+      enddo
+      ul=reshape(st,(/24/))
+      call mitc4p_offset_state(x,hn,.5d0,ul,um,t)
+      st=reshape(um,(/6,4/))
+      call mitc4p_tl_metric_prepare(x,hn,2.1d5,.3d0,cm)
+      call mitc4p_tl_metric_eval(cm,x,st(1:3,:),st(4:6,:),0,energy,
+     &     fi,kt)
+      call mitc4p_tl_drilling_response(x,st(1:3,:),st(4:6,:),1.d4,0,
+     &     fs,kt)
+      e2=maxval(abs(matmul(transpose(t),fi+fs)))/maxval(abs(k))
+      print *, 'warped offset rigid-motion residual ',e1,e2
+      if(max(e1,e2).gt.1.d-12) stop 37
+      print *, 'PASS MITC4+ warped element with offset, rigid motion'
+      end
