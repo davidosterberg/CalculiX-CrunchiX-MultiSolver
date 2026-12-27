@@ -84,7 +84,7 @@ alone.
 | `*DLOAD` / element distributed loads | Not supported | Structural pressure and edge distributed loads on S3 are rejected. Rotating `CENTRIF` loading for the Coriolis complex-frequency path is handled separately. |
 | Body loads | Not supported | General body-force acceleration is rejected; rotating centrifugal terms are supported only in the Coriolis complex-frequency workflow. |
 | Thermal coupling | Not supported | Thermal coupling is explicitly rejected. |
-| Material orientation / laminates | Supported | `*ELASTIC` isotropic, `TYPE=ORTHO` or `TYPE=ENGINEERING CONSTANTS` with an optional `*ORIENTATION`, one layer or `COMPOSITE`, linear and `NLGEOM`. `TYPE=ANISO`, stress output per layer and output in material axes are not supported. S4 is isotropic only. |
+| Material orientation / laminates | Supported | `*ELASTIC` isotropic, `TYPE=ORTHO` or `TYPE=ENGINEERING CONSTANTS` with an optional `*ORIENTATION`, one layer or `COMPOSITE`, linear and `NLGEOM`. Stress and strain per layer in material axes in the `.dat` file. `TYPE=ANISO` is not supported. S4 is isotropic only. |
 
 The element capability boundaries are enforced in `src/e_c3d_mitc3p.f`;
 complex-frequency Coriolis assembly also dispatches through `src/mafillcorio.f`.
@@ -509,14 +509,33 @@ Conventions and assumptions:
   outside shell theory: 3.5% too soft in that case, 0.8% at twice the length.
 - Mass, body forces and Coriolis terms act at the centre of mass of the layers.
 - The initial-stress stiffness of a laminate uses the linear stress distribution
-  with the same section force and moment (section points 10 to 15), not the face
+  with the same section force and moment (section points 13 to 18), not the face
   stresses.
 - `NLGEOM` applies the same matrices to the Green-Lagrange strain in reference
   axes, so the material axes turn with the shell. The drilling stabilization uses
   the mean `G12`.
-- Printed stresses are those at the bottom, the top and the midsurface, in
-  global axes, with the mean transverse shear stress. `GLOBAL=NO` gives a
-  warning.
+
+#### Output
+
+- `*EL PRINT` writes `S`, `E`, `ME` and `COORD` of a laminate at the bottom and the
+  top of every layer: point `6*(layer-1)+2*(point-1)+1` (bottom) or `+2` (top),
+  layer 1 at the bottom.
+- `GLOBAL=NO`, the default of `*EL PRINT` as for all CalculiX elements, writes S3
+  and S4 results in local axes: material axis 1 of the layer, or the projection
+  of global x without orientation; axis 3 is the shell normal. In `NLGEOM` the
+  axes of the stresses turn with the shell, unlike those of expanded shells;
+  the Green-Lagrange strains refer to the undeformed axes. The name of the
+  orientation is printed at the end of the line.
+- `*EL FILE, GLOBAL=NO` does the same for `SNEG`, `SMID` and `SPOS` (first, middle
+  and last layer) and, for one layer, for `S` and `E`. `S` and `E` of a laminate
+  are the mean of both faces and stay global, with a warning. As elsewhere in
+  CalculiX, local `.frd` output needs at least one `*ORIENTATION` in the model.
+- The transverse shear stresses of the layers are in equilibrium with the bending
+  stresses: continuous at the interfaces and zero at the faces. The transverse
+  shear strain, and the shear stress of a single layer, are section means.
+- Section points in `stx`/`eme`: S3 1-6 faces, 7-9 midsurface, 10-12 surface axes,
+  and for a laminate 13-18 linear section stress and from 19 the layers; S4 1-8,
+  9-12 and 13-16. The space is allocated only with a native `*SHELL SECTION`.
 
 `run_native_lamina_test.py` and `run_native_laminate_test.py` compare with
 laminate theory, a layered plane-stress mesh and S8R. In buckling analyses

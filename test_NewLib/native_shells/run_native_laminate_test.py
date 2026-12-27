@@ -9,6 +9,8 @@
 * A sandwich cantilever with a soft core against a fine plane-stress mesh.
 * An unsymmetric [45/0/-30] strip with layers of different density against
   S8R: same input, linear, NLGEOM and eigenfrequencies.
+* Stresses and strains per layer in material axes: against S8R, unchanged when the
+  shell turns by 90 degrees, and the interlaminar shear stress of a beam.
 * A layer without orientation uses that of the *SHELL SECTION card.
 """
 
@@ -228,6 +230,101 @@ def strip(exe: Path, folder: Path, kind: str, layers: list[Layer], step: str, of
     return u[tip[0]][:3] + u[tip[-1]][:3]
 
 
+def layer_rows(dat: str, title: str) -> dict[tuple[int, int], Vector]:
+    """Printed section points, without the orientation name."""
+    rows = {}
+    for line in dat[dat.rindex(title):].splitlines()[2:]:
+        f = line.split()
+        if len(f) < 8:
+            break
+        rows[int(f[0]), int(f[1])] = [float(v) for v in f[2:8]]
+    return rows
+
+
+def layer_stress(exe: Path, folder: Path) -> None:
+    layup = [(0.15, "PLY", 45.0), (0.2, "PLY", 0.0), (0.15, "PLY", -30.0)]
+    means = {}
+    for kind in ("S3", "S8R"):
+        nx, ny = 40, 8
+        points, elements = grid(kind, nx, ny, 50.0, 10.0)
+        if kind == "S8R":
+            ids, points = {}, []
+            for j in range(2 * ny + 1):
+                for i in range(2 * nx + 1):
+                    if not (i % 2 and j % 2):
+                        points.append([25.0 * i / nx, 5.0 * j / ny, 0.0])
+                        ids[i, j] = len(points)
+            elements = [tuple(ids[i + p, j + q] for p, q in
+                              ((0, 0), (2, 0), (2, 2), (0, 2), (1, 0), (2, 1), (1, 2), (0, 1)))
+                        for j in range(0, 2 * ny, 2) for i in range(0, 2 * nx, 2)]
+        middle = [k + 1 for k, e in enumerate(elements) if all(19.99 < points[n - 1][0] < 30.01 for n in e)]
+        lines = deck(kind, points, elements, layup) + ["*ELSET,ELSET=MID"] + [str(k) for k in middle]
+        lines += ["*BOUNDARY"] + [f"{k + 1},1,6" for k, p in enumerate(points) if p[0] == 0.0]
+        tip = [k + 1 for k, p in enumerate(points) if p[0] == 50.0]
+        weights = [(4.0 if k % 2 else 2.0) if kind == "S8R" else 1.0 for k in range(len(tip))]
+        weights[0] /= 2
+        weights[-1] /= 2
+        lines += ["*STEP", "*STATIC", "*CLOAD"]
+        lines += [f"{n},{d},{f * w / sum(weights):.10g}" for n, w in zip(tip, weights) for d, f in ((3, 1.0), (1, 50.0))]
+        dat = solve(exe, folder, f"layers_{kind}", lines + ["*EL PRINT,ELSET=MID", "S,E", "*END STEP"])
+        for title in ("stresses", "strains"):
+            groups: dict[int, list[Vector]] = {}
+            for (_, point), row in layer_rows(dat, f" {title} (elem").items():
+                groups.setdefault((point - 1) // (6 if kind == "S3" else 8), []).append(row)
+            means[kind, title] = [sum(r[c] for r in rows) / len(rows) for _, rows in sorted(groups.items())
+                                  for c in (0, 1, 3)]
+    for title in ("stresses", "strains"):
+        a, b = means["S3", title], means["S8R", title]
+        error = max(abs(p - q) for p, q in zip(a, b)) / max(map(abs, b))
+        check(len(a) == len(b) == 9 and error < 0.01, f"S3 {title} per layer in material axes against S8R: {error:.1e}")
+
+
+def turned_layers(exe: Path, folder: Path) -> None:
+    """Stretch a laminate by 0.1%, without and with a turn of 90 degrees."""
+    layup = [(0.03, "PLY", 45.0), (0.04, "PLY", -30.0), (0.03, "PLY", 45.0)]  # symmetric: no warping
+    results, steps = [], 40
+    for angle in (0.0, math.pi / 2):
+        points, elements = grid("S3", 1, 1, 2.0, 1.0)
+        lines = deck("S3", points, elements, layup)
+        for name, f in (("C", lambda t: 1 - math.cos(angle * t)), ("S", lambda t: math.sin(angle * t)),
+                        ("L", lambda t: t)):
+            pairs = [f"{k / steps:.6g},{f(k / steps):.10g}" for k in range(steps + 1)]
+            lines += [f"*AMPLITUDE,NAME={name}"] + [",".join(pairs[k:k + 4]) for k in range(0, steps + 1, 4)]
+        x = [p[0] for p in points]
+        lines += ["*STEP,NLGEOM,INC=100", "*STATIC,DIRECT", "0.05,1."]
+        if angle:
+            lines += ["*BOUNDARY,AMPLITUDE=C"] + [f"{n + 1},1,1,{-v}" for n, v in enumerate(x)]
+            lines += ["*BOUNDARY,AMPLITUDE=S"] + [f"{n + 1},3,3,{-1.001 * v}" for n, v in enumerate(x)]
+        else:
+            lines += ["*BOUNDARY,AMPLITUDE=L"] + [f"{n + 1},1,1,{0.001 * v}" for n, v in enumerate(x)]
+            lines += ["*BOUNDARY"] + [f"{n + 1},3,3" for n in range(4)]
+        lines += ["*BOUNDARY"] + [f"{n + 1},5,5,{angle:.14g}" for n in range(4)]
+        lines += ["1,2,2", "2,2,2", "1,4,4", "3,4,4", "1,6,6", "3,6,6"]
+        dat = solve(exe, folder, f"turn_{int(angle)}", lines + ["*EL PRINT,ELSET=E,FREQUENCY=100", "S,E", "*END STEP"])
+        results.append([v for title in (" stresses", " strains") for row in layer_rows(dat, title).values() for v in row])
+    size = max(map(abs, results[0]))
+    error = max(abs(a - b) for a, b in zip(*results)) / size
+    check(len(results[0]) == 2 * 2 * 18 * 6 and size > 10 and error < 1e-4,
+          f"S3 NLGEOM layer stresses follow the shell through 90 degrees: difference {error:.1e}")
+
+
+def interlaminar_shear(exe: Path, folder: Path) -> None:
+    points, elements = grid("S3", 40, 2, 20.0, 2.0)
+    middle = [k + 1 for k, e in enumerate(elements) if all(7.9 < points[n - 1][0] < 12.1 for n in e)]
+    lines = deck("S3", points, elements, [(0.1, "PLY", 0.0)] * 4) + ["*ELSET,ELSET=MID"] + [str(k) for k in middle]
+    lines += ["*BOUNDARY", "1,1,6", "42,1,6", "83,1,6", "*STEP", "*STATIC", "*CLOAD", "41,3,.25", "82,3,.5", "123,3,.25",
+              "*EL PRINT,ELSET=MID", "S", "*END STEP"]
+    rows = layer_rows(solve(exe, folder, "interlaminar", lines), " stresses")
+    value = []
+    for layer in range(4):
+        for side in (1, 0):
+            group = [r[4] for (_, point), r in rows.items() if (point - 1) // 6 == layer and point % 2 == side]
+            value.append(sum(group) / len(group) / (1.5 / (2.0 * 0.4)))
+    exact = (0, 0.75, 0.75, 1, 1, 0.75, 0.75, 0)
+    error = max(abs(a - b) for a, b in zip(value, exact))
+    check(error < 0.01, f"S3 shear stress at the layer interfaces of a beam, parabolic: error {error:.1e}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ccx", required=True, type=Path)
@@ -251,6 +348,10 @@ def main() -> int:
         a, b = (strip(exe, folder, kind, layup, "FREQUENCY") for kind in ("S3", "S8R"))
         error = max(abs(p / q - 1) for p, q in zip(a, b))
         check(error < 0.02, f"S3 [45/0/-30] strip, four frequencies against S8R: difference {error:.1e}")
+
+        layer_stress(exe, folder)
+        turned_layers(exe, folder)
+        interlaminar_shear(exe, folder)
 
         points, elements = grid("S3", 4, 2, 4.0, 2.0)
         load = ["*BOUNDARY", "1,1,6", "6,1,6", "11,1,6", "*STEP", "*STATIC", "*CLOAD", "5,3,1.",

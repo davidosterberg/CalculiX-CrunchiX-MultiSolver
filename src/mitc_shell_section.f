@@ -1,6 +1,6 @@
       subroutine mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
      &     ielmat,ielorien,norien,orab,thick,coords,tm,nelem,
-     &     sec,gd,df,rzf)
+     &     sec,gd,df,rzf,xl,ql,rzl,gl)
 !
 !     constitutive data of the section of one native shell element: one
 !     layer or a laminate, in the element axes tm (rows: local 1, local 2
@@ -21,6 +21,11 @@
 !                section, i.e. it yields the mean shear stress
 !     rzf(3,3)   thickness strain e33=rzf(:,i).(e11,e22,g12) at these
 !                places
+!     xl(0:nlayer)     layer interfaces z/h, from the bottom
+!     ql(3,3,nlayer)   plane-stress stiffness of the layers
+!     rzl(3,nlayer)    thickness strain, like rzf
+!     gl(2,2,0:nlayer) shear stresses (s13,s23) at the interfaces per mean
+!                      shear stress (Q1,Q2)/h
 !
       implicit none
 !
@@ -29,6 +34,7 @@
 !
       real*8 elcon(0:ncmat_,ntmat_,*),orab(7,*),thick(mi(3),*),
      &     coords(3),tm(3,3),sec(49),gd,df(5,5,3),rzf(3,3),h,z0,z1,
+     &     xl(0:*),ql(3,3,*),rzl(3,*),gl(2,2,0:*),
      &     q(3,3),gt(2),rz(3),cs,sn,cs1,sn1,c,s,qe(3,3),qr(3,3),
      &     gs(2,2),r(2,2),t(3,3),qm(3,3,0:4),abd(6,6),bs(3,3),ds(3,3),
      &     cum(3,3),f(3,3),fl(2,2),g(2,2),cinv(2,2),sh(2,2),det,x,w,
@@ -44,6 +50,7 @@
       abd=0.d0
       gd=0.d0
       z1=-0.5d0
+      xl(0)=z1
       do l=1,nlayer
         z0=z1
         z1=z0+thick(l,1)/h
@@ -68,6 +75,9 @@
           qm(:,:,k)=qm(:,:,k)+qe*(z1**(k+1)-z0**(k+1))/dble(k+1)
         enddo
         rz=matmul(rz,t)
+        xl(l)=z1
+        ql(:,:,l)=qe
+        rzl(:,l)=rz
         if(l.eq.1) then
           df(1:3,1:3,1)=qe
           rzf(:,1)=rz
@@ -107,6 +117,7 @@
       wg=(/5.d0,8.d0,5.d0/)/18.d0
       cum=0.d0
       fl=0.d0
+      gl(:,:,0)=0.d0
       z1=-0.5d0
       do l=1,nlayer
         z0=z1
@@ -131,14 +142,15 @@
           x=z1
           if(ig.le.3) x=0.5d0*(z0+z1+xg(ig)*(z1-z0))
           f=cum+matmul(qr,bs*(x-z0)+ds*(x*x-z0*z0)/2.d0)
+          g(1,1)=-f(1,1)
+          g(1,2)=-f(3,2)
+          g(2,1)=-f(3,1)
+          g(2,2)=-f(2,2)
           if(ig.eq.4) then
             cum=f
+            gl(:,:,l)=g
           else
             w=wg(ig)*(z1-z0)
-            g(1,1)=-f(1,1)
-            g(1,2)=-f(3,2)
-            g(2,1)=-f(3,1)
-            g(2,2)=-f(2,2)
             fl=fl+w*matmul(transpose(g),matmul(cinv,g))
           endif
         enddo
@@ -153,6 +165,10 @@
       sh=matmul(transpose(r),matmul(sh,r))
       sh=0.5d0*(sh+transpose(sh))
       sec(46:49)=reshape(sh,(/4/))
+      gl(:,:,nlayer)=0.d0
+      do l=1,nlayer-1
+        gl(:,:,l)=matmul(transpose(r),matmul(gl(:,:,l),r))
+      enddo
       do i=1,3
         df(4:5,1:3,i)=0.d0
         df(1:3,4:5,i)=0.d0
@@ -374,27 +390,218 @@
       return
       end
 !
-      subroutine mitc_local_output_warning(iorien)
+      subroutine mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,f3,
+     &     nonlin,st,ep)
 !
-!     native shells write tensors in global axes only: in a geometrically
-!     nonlinear analysis the material axes turn with the shell, which the
-!     output routines do not know
+!     stress and strain at the bottom and the top of every layer of an S3
+!     element, in global axes: (xx,yy,zz,xy,xz,yz), index
+!     6*(layer-1)+2*(point-1)+1 (bottom) or +2 (top)
+!
+!     e3(5,i,ip): strains (e11,e22,g12,g13,g23) at the bottom, the top and
+!                 the midsurface of the section in element axes tm
+!     f3(3,3,i,ip): deformation gradient at these places (nonlin=1)
+!
+!     the in-plane stresses follow from the strains; the transverse shear
+!     stresses are those in equilibrium with them, i.e. continuous across
+!     the interfaces and zero at the faces. The transverse shear strain is
+!     the mean one of the section.
 !
       implicit none
 !
-      integer iorien
+      integer nlayer,nonlin,ip,l,i,k,m
+!
+      real*8 tm(3,3),sec(49),xl(0:*),ql(3,3,*),rzl(3,*),gl(2,2,0:*),
+     &     e3(5,3,3),f3(3,3,3,3),st(6,*),ep(6,*),e1(5),e2(5),ev(5),
+     &     sm(2),s(5),x,sl(3,3),el(3,3),f(3,3),det,sh(2,2)
+!
+      sh=reshape(sec(46:49),(/2,2/))
+      do ip=1,3
+        e1=e3(:,2,ip)-e3(:,1,ip)
+        e2=2.d0*(e3(:,1,ip)+e3(:,2,ip))-4.d0*e3(:,3,ip)
+        sm=matmul(sh,e3(4:5,3,ip)+e2(4:5)/12.d0)
+        do l=1,nlayer
+          do i=1,2
+            x=xl(l+i-2)
+            ev=e3(:,3,ip)+x*e1+x*x*e2
+            s(1:3)=matmul(ql(:,:,l),ev(1:3))
+            s(4:5)=matmul(gl(:,:,l+i-2),sm)
+            ev(4:5)=e3(4:5,3,ip)+e2(4:5)/12.d0
+            sl(1,:)=(/s(1),s(3),s(4)/)
+            sl(2,:)=(/s(3),s(2),s(5)/)
+            sl(3,:)=(/s(4),s(5),0.d0/)
+            el(1,:)=(/ev(1),0.5d0*ev(3),0.5d0*ev(4)/)
+            el(2,:)=(/0.5d0*ev(3),ev(2),0.5d0*ev(5)/)
+            el(3,:)=(/0.5d0*ev(4),0.5d0*ev(5),
+     &           dot_product(rzl(:,l),ev(1:3))/)
+            sl=matmul(transpose(tm),matmul(sl,tm))
+            el=matmul(transpose(tm),matmul(el,tm))
+            if(nonlin.eq.1) then
+              f=f3(:,:,3,ip)+x*(f3(:,:,2,ip)-f3(:,:,1,ip))
+              det=f(1,1)*(f(2,2)*f(3,3)-f(2,3)*f(3,2))
+     &             -f(1,2)*(f(2,1)*f(3,3)-f(2,3)*f(3,1))
+     &             +f(1,3)*(f(2,1)*f(3,2)-f(2,2)*f(3,1))
+              sl=matmul(f,matmul(sl,transpose(f)))/det
+            endif
+            m=6*(l-1)+2*(ip-1)+i
+            st(:,m)=(/sl(1,1),sl(2,2),sl(3,3),sl(1,2),sl(1,3),
+     &           sl(2,3)/)
+            ep(:,m)=(/el(1,1),el(2,2),el(3,3),el(1,2),el(1,3),
+     &           el(2,3)/)
+          enddo
+        enddo
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_surface_frame(nope,xg,du,tm,fr)
+!
+!     images fr(1:3,ip), fr(4:6,ip) of the element axes 1 and 2 under the
+!     deformation of the midsurface, at the in-plane section points of an
+!     S3 (nope=3) or S4 (nope=4) element; du(3,nope) are the midsurface
+!     displacements (zero for the reference configuration)
+!
+      implicit none
+!
+      integer nope,ip,i
+!
+      real*8 xg(nope,3),du(3,nope),tm(3,3),fr(6,nope),dr(4),ds(4),
+     &     shp(4),r,s,gr(3),gs(3),a11,a12,a21,a22,det,d1,d2,x(3)
+!
+      do ip=1,nope
+        if(nope.eq.3) then
+          dr(1:3)=(/-1.d0,1.d0,0.d0/)
+          ds(1:3)=(/-1.d0,0.d0,1.d0/)
+        else
+          r=dble(2*mod(ip-1,2)-1)/dsqrt(3.d0)
+          s=dble(2*((ip-1)/2)-1)/dsqrt(3.d0)
+          call mitc4p_shape(r,s,shp,dr,ds)
+        endif
+        gr=matmul(dr(1:nope),xg)
+        gs=matmul(ds(1:nope),xg)
+        a11=dot_product(gr,tm(1,:))
+        a12=dot_product(gr,tm(2,:))
+        a21=dot_product(gs,tm(1,:))
+        a22=dot_product(gs,tm(2,:))
+        det=a11*a22-a12*a21
+        fr(:,ip)=0.d0
+        do i=1,nope
+          d1=(a22*dr(i)-a12*ds(i))/det
+          d2=(a11*ds(i)-a21*dr(i))/det
+          x=xg(i,:)+du(:,i)
+          fr(1:3,ip)=fr(1:3,ip)+d1*x
+          fr(4:6,ip)=fr(4:6,ip)+d2*x
+        enddo
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_output_axes(nope,co,konl,iorien,orab,fr,a)
+!
+!     local axes a(i,:) of a section point for output with GLOBAL=NO:
+!     1: material axis 1, turned with the surface (fr, see
+!     mitc_surface_frame), 3: normal of the surface, 2: 3 x 1
+!
+      implicit none
+!
+      integer nope,konl(*),iorien,i
+!
+      real*8 co(3,*),orab(7,*),fr(6),a(3,3),xg4(4,3),xg3(3,3),tm(3,3),
+     &     tmg4(24,24),tmg3(18,18),coords(3),cs,sn
+!
+      coords=0.d0
+      do i=1,nope
+        if(nope.eq.4) then
+          xg4(i,:)=co(:,konl(i))
+        else
+          xg3(i,:)=co(:,konl(i))
+        endif
+        coords=coords+co(:,konl(i))/dble(nope)
+      enddo
+      if(nope.eq.4) then
+        call mitc4p_csys(xg4,tm,tmg4)
+      else
+        call mitc3p_csys(xg3,tm,tmg3)
+      endif
+      call mitc_lamina_axis(iorien,orab,coords,tm,cs,sn)
+      a(1,:)=cs*fr(1:3)+sn*fr(4:6)
+      a(1,:)=a(1,:)/dsqrt(dot_product(a(1,:),a(1,:)))
+      a(3,1)=fr(2)*fr(6)-fr(3)*fr(5)
+      a(3,2)=fr(3)*fr(4)-fr(1)*fr(6)
+      a(3,3)=fr(1)*fr(5)-fr(2)*fr(4)
+      a(3,:)=a(3,:)/dsqrt(dot_product(a(3,:),a(3,:)))
+      a(2,1)=a(3,2)*a(1,3)-a(3,3)*a(1,2)
+      a(2,2)=a(3,3)*a(1,1)-a(3,1)*a(1,3)
+      a(2,3)=a(3,1)*a(1,2)-a(3,2)*a(1,1)
+!
+      return
+      end
+!
+      subroutine mitc_rotate_tensor(t,a,tl)
+!
+!     components tl of the tensor t (xx,yy,zz,xy,xz,yz) in the axes a(i,:)
+!
+      implicit none
+!
+      real*8 t(6),a(3,3),tl(6),b(3,3)
+!
+      b(1,:)=(/t(1),t(4),t(5)/)
+      b(2,:)=(/t(4),t(2),t(6)/)
+      b(3,:)=(/t(5),t(6),t(3)/)
+      b=matmul(a,matmul(b,transpose(a)))
+      tl=(/b(1,1),b(2,2),b(3,3),b(1,2),b(1,3),b(2,3)/)
+!
+      return
+      end
+!
+      subroutine mitc_laminate_mean_warning()
+!
+!     S and E in the .frd file are the mean of both faces
+!
+      implicit none
+!
       logical warned
 !
       save warned
       data warned /.false./
 !
-      if((iorien.le.0).or.warned) return
-      write(*,*) '*WARNING: GLOBAL=NO is not supported for native S3/S4'
-      write(*,*) '         shells with an *ORIENTATION: their stresses'
-      write(*,*) '         and strains are written in GLOBAL axes, not'
-      write(*,*) '         in material axes (GLOBAL=NO is the default'
-      write(*,*) '         of *EL PRINT)'
+      if(warned) return
+      write(*,*) '*WARNING: S and E of COMPOSITE native shells in the'
+      write(*,*) '         .frd file are the mean of both faces, whose'
+      write(*,*) '         material axes may differ: written in GLOBAL'
+      write(*,*) '         axes despite GLOBAL=NO. Use SNEG, SMID, SPOS'
+      write(*,*) '         or *EL PRINT for the layers.'
       warned=.true.
+!
+      return
+      end
+!
+      subroutine mitc_layer_at(mi,ielmat,thick,iflag,ilayer)
+!
+!     layer at the bottom (iflag=-1), the midsurface (0) or the top (1)
+!     of the section; same choice as in mitc_shell_section
+!
+      implicit none
+!
+      integer mi(*),ielmat(*),iflag,ilayer,nlayer,l
+!
+      real*8 thick(mi(3),*),h,z
+!
+      call mitc_layer_count(mi,ielmat,nlayer)
+      ilayer=1
+      if(iflag.eq.1) ilayer=nlayer
+      if((iflag.ne.0).or.(nlayer.eq.1)) return
+      h=0.d0
+      do l=1,nlayer
+        h=h+thick(l,1)
+      enddo
+      z=-0.5d0
+      do l=1,nlayer
+        ilayer=l
+        z=z+thick(l,1)/h
+        if(z.gt.1.d-10) return
+      enddo
 !
       return
       end

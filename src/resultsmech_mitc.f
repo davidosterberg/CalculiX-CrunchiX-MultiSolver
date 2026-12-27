@@ -32,7 +32,9 @@
      &     bubble_hessian_time,bubble_strain_time,
      &     bubble_material_time,bubble_geometric_time,energy
        real*8 hn3(3),tm(3,3),tmg(18,18),coords(3),sec(49),
-     &     gd,df(5,5,3),rzf(3,3),slin(6,6)
+     &     gd,df(5,5,3),rzf(3,3),slin(6,6),duref(3,3),
+     &     e3(5,3,3),f3(3,3,3,3),xl(0:mi(3)),ql(3,3,mi(3)),
+     &     rzl(3,mi(3)),gl(2,2,0:mi(3))
        indexe=ipkon(nelem)
        h=0.d0
        hn3=0.d0
@@ -64,11 +66,12 @@
       call mitc3p_csys(xg,tm,tmg)
       call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
      &     ielmat(1,nelem),ielorien(1,nelem),norien,orab,
-     &     thicke(1,indexe+1),coords,tm,nelem,sec,gd,df,rzf)
+     &     thicke(1,indexe+1),coords,tm,nelem,sec,gd,df,rzf,
+     &     xl,ql,rzl,gl)
       offset=prop(ielprop(nelem)+1)
        call ccx_element_state_get_nlgeom(nlgeom_mitc3p)
       call mitc3p_recover_nodal_mat(xg,sec,df,rzf,gd,ul,hn3,
-     &     offset,st,ep,stmid,slin)
+     &     offset,st,ep,stmid,slin,e3)
       if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
         call mitc3p_offset_state(xg,hn3,offset,ul,uoff,aoff)
         do j=1,3
@@ -83,9 +86,18 @@
       stx(1:6,1:6,nelem)=st
       eme(1:6,1:6,nelem)=ep
       stx(1:6,7:9,nelem)=stmid
-C     Linear section stress of a laminate, for the initial-stress
-C     stiffness; one layer uses the face stresses.
-      if(nlayer.gt.1) stx(1:6,10:15,nelem)=slin
+C     Section points of S3: 1-6 faces, 7-9 midsurface, 10-12 surface
+C     axes for local output, for a laminate also 13-18 linear section
+C     stress for the initial-stress stiffness (one layer uses the face
+C     stresses) and from 19 the layers.
+      duref=0.d0
+      call mitc_surface_frame(3,xg,duref,tm,eme(1,10,nelem))
+      stx(1:6,10:12,nelem)=eme(1:6,10:12,nelem)
+      if(nlayer.gt.1) then
+        stx(1:6,13:18,nelem)=slin
+        call mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,f3,0,
+     &       stx(1,19,nelem),eme(1,19,nelem))
+      endif
        if(calcul_fn.ne.1) then
          if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
            state_capacity=3
@@ -94,13 +106,18 @@ C     stiffness; one layer uses the face stresses.
            if((state_length_out.eq.3).and.(state_schema_out.eq.1)) then
              vbub=state_values(1:3)
              call mitc3p_recover_nl_mat(xg,du,rot,vbub,h,sec,df,
-     &            rzf,st,ep,stmid,slin,irecover,nelem)
+     &            rzf,st,ep,stmid,slin,e3,f3,irecover,nelem)
              if(irecover.ne.0) then
                 return
               endif
              stx(1:6,1:6,nelem)=st
              stx(1:6,7:9,nelem)=stmid
-             if(nlayer.gt.1) stx(1:6,10:15,nelem)=slin
+             call mitc_surface_frame(3,xg,du,tm,stx(1,10,nelem))
+             if(nlayer.gt.1) then
+               stx(1:6,13:18,nelem)=slin
+               call mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,
+     &              f3,1,stx(1,19,nelem),eme(1,19,nelem))
+             endif
              eme(1:6,1:6,nelem)=ep
            endif
          endif
@@ -165,7 +182,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
             return
           endif
           call mitc3p_recover_nl_mat(xg,du,rot,vbub,h,sec,df,
-     &       rzf,st,ep,stmid,slin,irecover,nelem)
+     &       rzf,st,ep,stmid,slin,e3,f3,irecover,nelem)
           if(irecover.ne.0) then
             return
            endif
@@ -174,7 +191,12 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &         state_length_out,state_schema_out)
          stx(1:6,1:6,nelem)=st
          stx(1:6,7:9,nelem)=stmid
-         if(nlayer.gt.1) stx(1:6,10:15,nelem)=slin
+             call mitc_surface_frame(3,xg,du,tm,stx(1,10,nelem))
+             if(nlayer.gt.1) then
+               stx(1:6,13:18,nelem)=slin
+               call mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,
+     &              f3,1,stx(1,19,nelem),eme(1,19,nelem))
+             endif
          eme(1:6,1:6,nelem)=ep
         else
          state_offset=0
@@ -228,7 +250,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     h,offset,emitc,numitc,gmitc,omzero,p2(3),bodyzero(3),
      &     state_values(1),uoff(24),du(3,4),rot(3,4),stmid(6,4),
      &     xloadzero(2,1)
-       real*8 hn(4)
+       real*8 hn(4),tm(3,3),tmg(24,24)
        indexe=ipkon(nelem)
        h=0.d0
        hn=0.d0
@@ -295,6 +317,17 @@ C      already contain the offset map.
          stx(1:6,8+j,nelem)=stmid(:,j)
        enddo
        eme(1:6,1:8,nelem)=ep
+C      Section points 13-16: surface axes for local output.
+       if(state_length.eq.0) du=0.d0
+       call mitc4p_csys(xg,tm,tmg)
+       call mitc_surface_frame(4,xg,du,tm,stx(1,13,nelem))
+       du=0.d0
+       call mitc_surface_frame(4,xg,du,tm,eme(1,13,nelem))
+       if(state_length.eq.1) then
+         do j=1,4
+           du(1:3,j)=uoff(6*j-5:6*j-3)
+         enddo
+       endif
        if(calcul_fn.ne.1) return
        if(state_length.eq.1) then
          call mitc4p_tl_metric_prepare(xg,hn,emitc,numitc,cm)

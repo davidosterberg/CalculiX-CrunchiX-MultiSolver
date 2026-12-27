@@ -26,7 +26,8 @@
      &     sti(6,mi(1),*),offset1,omx,bodyfx(3),xg(3,3),
      &     kg(18,18),mg(18,18),cg(18,18),tm(3,3),tmg(18,18),
      &     sec(49),df(5,5,3),rzf(3,3),zcg,rrot,offcg,
-     &     acg(18,18),rho,accnod(18),const,axisproj,
+     &     acg(18,18),xl(0:mi(3)),ql(3,3,mi(3)),rzl(3,mi(3)),
+     &     gl(2,2,0:mi(3)),rho,accnod(18),const,axisproj,
      &     coords(3),ul(18),h,g,du(3,3),rot(3,3),vbub(3),vbout(3),
      &     uoff(18),aoff(18,18),f18(18),fdrill(18),fbody(18),
      &     ktl(18,18),kbase(18,18),kdrill(18,18),energy
@@ -92,12 +93,13 @@
       call mitc3p_csys(xg,tm,tmg)
       call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
      &     ielmat(1,nelem),ielorien(1,nelem),norien,orab,
-     &     thicke(1,indexe+1),coords,tm,nelem,sec,g,df,rzf)
+     &     thicke(1,indexe+1),coords,tm,nelem,sec,g,df,rzf,xl,ql,rzl,
+     &     gl)
 C     Offset of the centre of mass, for mass, body forces and Coriolis.
       offcg=offset1-zcg
 C     Section points with the linear stress distribution of a laminate.
       islin=1
-      if(nlayer.gt.1) islin=10
+      if(nlayer.gt.1) islin=13
       s=0.d0
       sm=0.d0
       ff=0.d0

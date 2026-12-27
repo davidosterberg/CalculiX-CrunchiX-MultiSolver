@@ -60,13 +60,9 @@
 !
       if((lakon(nelel)(1:2).eq.'S3').or.(lakon(nelel)(1:2).eq.'S4'))
      &   then
-         if((norien.gt.0).and.(prlab(ii)(6:6).ne.'G').and.
-     &      ((prlab(ii)(1:4).eq.'S   ').or.(prlab(ii)(1:4).eq.'E   ')
-     &      .or.(prlab(ii)(1:4).eq.'ME  ')))
-     &      call mitc_local_output_warning(ielorien(1,nelel))
          call printoutshell(prlab(ii),lakon(nelel),konf(indexe+1),stx,
      &        eme,mi,nelem,nelel,co,thicke(1,indexe+1),
-     &        ielmat(1,nelel),
+     &        ielmat(1,nelel),ielorien(1,nelel),norien,orab,orname,
      &        prop(ielprop(nelel)+1))
          return
       endif
@@ -652,11 +648,15 @@ c     &              (stx(k,j,nelel),k=1,6)
       end
 !
       subroutine printoutshell(prlab,lakonl,konl,stx,eme,mi,nelem,
-     &  nelel,co,thickn,ielmat,offset)
+     &  nelel,co,thickn,ielmat,ielorien,norien,orab,orname,offset)
 !
 !     prints the section-point results of one native shell element:
 !     3 (S3) or 4 (S4) points in the plane, for each point first the
-!     bottom and then the top surface; tensors are in global axes.
+!     bottom and then the top surface; for a laminate this is repeated
+!     for every layer, from the bottom layer to the top layer.
+!     GLOBAL=YES: global axes; GLOBAL=NO: material axes of the layer
+!     (shell axes without orientation), turned with the shell for the
+!     stresses and in the undeformed shell for the Green-Lagrange strains.
 !     The thermal strain is zero, so E and ME coincide (stored in eme).
 !
       implicit none
@@ -664,11 +664,14 @@ c     &              (stx(k,j,nelel),k=1,6)
       logical warned
       character*6 prlab
       character*8 lakonl
+      character*20 name
+      character*80 orname(*)
       integer mi(*),konl(*),nelem,nelel,nope,i,j,k,ip,iside,
-     &  ielmat(*),nlayer,l
+     &  ielmat(*),ielorien(*),norien,iorien,nlayer,l
       real*8 stx(6,mi(1),*),eme(6,mi(1),*),co(3,*),thickn(mi(3),*),
      &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
-     &  tmg3(18,18),h,coords(3)
+     &  tmg3(18,18),h,coords(3),orab(7,*),t(6),tl(6),fr(6),a(3,3),z,
+     &  tcoord(4),ccoord(3,4),tsum
 !
       save warned
       data warned /.false./
@@ -677,15 +680,39 @@ c     &              (stx(k,j,nelel),k=1,6)
       if(lakonl(1:2).eq.'S4') nope=4
       call mitc_layer_count(mi,ielmat,nlayer)
 !
-      if(prlab(1:4).eq.'S   ') then
-         do j=1,2*nope
-            write(5,'(i10,1x,i3,1p,6(1x,e13.6))') nelem,j,
-     &           (stx(k,j,nelel),k=1,6)
-         enddo
-      elseif((prlab(1:4).eq.'E   ').or.(prlab(1:4).eq.'ME  ')) then
-         do j=1,2*nope
-            write(5,'(i10,1x,i3,1p,6(1x,e13.6))') nelem,j,
-     &           (eme(k,j,nelel),k=1,6)
+      if((prlab(1:4).eq.'S   ').or.(prlab(1:4).eq.'E   ').or.
+     &   (prlab(1:4).eq.'ME  ')) then
+         do l=1,nlayer
+            iorien=0
+            if(norien.gt.0) iorien=max(0,ielorien(l))
+            if(iorien.gt.0) then
+               name=orname(iorien)(1:20)
+            else
+               write(name,'(a7,i10.10)') '_shell_',nelem
+            endif
+            do ip=1,nope
+               do iside=1,2
+                  j=2*nope*(l-1)+2*(ip-1)+iside
+                  k=j
+                  if(nlayer.gt.1) k=18+j
+                  if(prlab(1:4).eq.'S   ') then
+                     t=stx(:,k,nelel)
+                     fr=stx(:,3*nope+ip,nelel)
+                  else
+                     t=eme(:,k,nelel)
+                     fr=eme(:,3*nope+ip,nelel)
+                  endif
+                  if(prlab(6:6).eq.'G') then
+                     write(5,'(i10,1x,i3,1p,6(1x,e13.6))') nelem,j,t
+                  else
+                     call mitc_output_axes(nope,co,konl,iorien,orab,fr,
+     &                    a)
+                     call mitc_rotate_tensor(t,a,tl)
+                     write(5,'(i10,1x,i3,1p,6(1x,e13.6),1x,a20)')
+     &                    nelem,j,tl,name
+                  endif
+               enddo
+            enddo
          enddo
       elseif(prlab(1:4).eq.'COOR') then
          do i=1,nope
@@ -702,6 +729,10 @@ c     &              (stx(k,j,nelel),k=1,6)
          else
             call mitc3p_csys(xg3,tm,tmg3)
          endif
+         tsum=0.d0
+         do l=1,nlayer
+            tsum=tsum+thickn(l,1)
+         enddo
          g=1.d0/dsqrt(3.d0)
          do ip=1,nope
             if(nope.eq.4) then
@@ -724,16 +755,28 @@ c     &              (stx(k,j,nelel),k=1,6)
                   h=h+shp(i)*thickn(l,i)
                enddo
             enddo
-            do iside=1,2
-               do k=1,3
-                  coords(k)=h*(iside-1.5d0-offset)*tm(3,k)
-                  do i=1,nope
-                     coords(k)=coords(k)+shp(i)*co(k,konl(i))
-                  enddo
+            tcoord(ip)=h
+            do k=1,3
+               ccoord(k,ip)=0.d0
+               do i=1,nope
+                  ccoord(k,ip)=ccoord(k,ip)+shp(i)*co(k,konl(i))
                enddo
-               write(5,'(i10,1x,i3,1p,3(1x,e13.6))') nelem,
-     &              2*(ip-1)+iside,(coords(k),k=1,3)
             enddo
+         enddo
+         z=-0.5d0-offset
+         do l=1,nlayer
+            do ip=1,nope
+               do iside=1,2
+                  h=tcoord(ip)*z
+                  if(iside.eq.2) h=h+thickn(l,1)*tcoord(ip)/tsum
+                  do k=1,3
+                     coords(k)=ccoord(k,ip)+h*tm(3,k)
+                  enddo
+                  write(5,'(i10,1x,i3,1p,3(1x,e13.6))') nelem,
+     &                 2*nope*(l-1)+2*(ip-1)+iside,(coords(k),k=1,3)
+               enddo
+            enddo
+            z=z+thickn(l,1)/tsum
          enddo
       elseif(.not.warned) then
          write(*,*) '*WARNING in printoutint: *EL PRINT for native'

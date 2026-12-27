@@ -40,7 +40,7 @@
 !     
       implicit none
 !     
-      logical igen,lin,frequency,cyclicsymmetry,composite,
+      logical igen,lin,frequency,cyclicsymmetry,composite,native,
      &     tabular,massflow,beamgeneralsection,johnsoncook
 !     
       character*1 selabel,sulabel,inpc(*)
@@ -2152,12 +2152,23 @@ c            nmpc_=nmpc_+3
         enddo
       elseif(textpart(1)(1:13).eq.'*SHELLSECTION') then
         composite=.false.
+        native=.false.
         do i=2,n
           if(textpart(i)(1:5).eq.'FORM=') then
             if((textpart(i)(6:11).eq.'MITC4+').or.
      &         (textpart(i)(6:9).eq.'MITC')) then
               mi(2)=max(mi(2),6)
               nprop_=nprop_+1
+              native=.true.
+!     
+!     section points of a native shell: faces, midsurface and surface
+!     axes (S3: 6+3+3, S4: 8+4+4)
+!     
+              if(textpart(i)(6:10).eq.'MITC3') then
+                mi(1)=max(mi(1),12)
+              else
+                mi(1)=max(mi(1),16)
+              endif
             endif
           elseif(textpart(i)(1:9).eq.'COMPOSITE') then
             composite=.true.
@@ -2187,6 +2198,7 @@ c            nmpc_=nmpc_+3
 !     composite shell element
 !     
               mi(1)=max(mi(1),8*nlayer)
+              if(native) mi(1)=max(mi(1),18+6*nlayer)
               ipdyn=max(ipdyn,8*nlayer)
               mi(3)=max(mi(3),nlayer)
               if(js.le.nset_) then

@@ -133,11 +133,21 @@ def off_axis(exe: Path, folder: Path, kind: str, degrees: float, nlgeom: bool) -
         x, y, _ = points[k]
         u = matvec(turn, [stress / ex * x + gxy / 2 * y, gxy / 2 * x + ey * y, 0.0])
         lines += [f"{k + 1},{d + 1},{d + 1},{u[d]:.14g}" for d in range(3)]
-    lines += ["*EL PRINT,ELSET=E", "S", "*END STEP"]
+    lines += ["*EL PRINT,ELSET=E,GLOBAL=YES", "S", "*EL FILE,GLOBAL=NO", "S,E,SPOS", "*END STEP"]
     dat = solve(exe, folder, f"offaxis_{kind}_{int(degrees)}_{int(nlgeom)}", lines)
     n = [row[0] for row in turn]
     exact = [stress * n[a] * n[b] for a, b in ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2))]
     error = max(abs(a - b) for row in table(dat, "stresses", 2).values() for a, b in zip(row, exact))
+    if not nlgeom:
+        frd = (folder / f"offaxis_{kind}_{int(degrees)}_0.frd").read_text()
+        local = [stress * c * c, stress * s * s, 0.0, -stress * c * s]
+        plane = [local[0] / e1 - nu12 * local[1] / e1, local[1] / e2 - nu12 * local[0] / e1, 0.0, local[3] / g12 / 2]
+        for name, reference in (("STRESS", local), ("STRPOS", local), ("TOSTRAIN", plane)):
+            block = frd[re.search(rf" -4  {name}\s", frd).start():].split("\n -3")[0].splitlines()
+            rows = [[float(r[13 + 12 * k:25 + 12 * k]) for k in range(4)] for r in block if r.startswith(" -1")]
+            off = max(abs(r[k] - reference[k]) for r in rows for k in (0, 1, 3)) / max(map(abs, reference))
+            check(len(rows) == len(points) and off < 2e-4,
+                  f"{kind} ply at {degrees:g} deg: {name} in material axes in the .frd file, error {off:.1e}")
     # NLGEOM: small terms of the order of the strain remain
     check(error < (2e-3 if nlgeom else 1e-5) * stress,
           f"{kind} {'NLGEOM' if nlgeom else 'linear'} ply at {degrees:g} deg in tension: stress error {error:.1e}")

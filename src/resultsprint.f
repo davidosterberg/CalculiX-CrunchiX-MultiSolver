@@ -302,39 +302,21 @@ c     &       ne,cflag,co,vold,iforce,mi,ielprop,prop)
         endif
         cflag=filab(4)(5:5)
         iforce=0
-        call extrapolate(eei,een,ipkon,inum,kon,lakon,nfield,nk,
-     &       ne,mi(1),ndim,orab,ielorien,co,iorienloc,cflag,
-     &       vold,iforce,ielmat,thicke,ielprop,prop)
-!     Native MITC4+ total-strain values are recovered with the shell
-!     kinematics into eme. Add those contributions to the nodal total
-!     strain average here; eei is not populated by the 3D material path.
+!     the strains of native S3 and S4 shells are recovered in eme; eei is
+!     not populated by the 3D material path
         do i=1,ne
-          if((ipkon(i).ge.0).and.(lakon(i)(1:2).eq.'S4')) then
-            do j=1,4
-              node=kon(ipkon(i)+j)
-              if(inum(node).gt.0) then
-                do k=1,6
-                  do l=1,8
-                    een(k,node)=een(k,node)+
-     &                   eme(k,l,i)/(8.d0*inum(node))
-                  enddo
-                enddo
-              endif
-            enddo
-          elseif((ipkon(i).ge.0).and.(lakon(i)(1:2).eq.'S3')) then
-            do j=1,3
-              node=kon(ipkon(i)+j)
-              if(inum(node).gt.0) then
-                do k=1,6
-                  do l=1,6
-                    een(k,node)=een(k,node)+
-     &                  eme(k,l,i)/(6.d0*inum(node))
-                  enddo
-                enddo
-              endif
+          if((ipkon(i).ge.0).and.((lakon(i)(1:2).eq.'S3').or.
+     &         (lakon(i)(1:2).eq.'S4'))) then
+            do l=1,mi(1)
+              do k=1,6
+                eei(k,l,i)=eme(k,l,i)
+              enddo
             enddo
           endif
         enddo
+        call extrapolate(eei,een,ipkon,inum,kon,lakon,nfield,nk,
+     &       ne,mi(1),ndim,orab,ielorien,co,iorienloc,cflag,
+     &       vold,iforce,ielmat,thicke,ielprop,prop)
         iextrapolate=1
       endif
 !     

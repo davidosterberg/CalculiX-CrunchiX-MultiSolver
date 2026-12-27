@@ -418,8 +418,6 @@
          elseif(lakonl(1:2).eq.'S3') then
 !     Native MITC3+ has three shell nodes and six section values
 !     (three points on each face).
-          if(iorienloc.ne.0)
-     &         call mitc_local_output_warning(ielorien(1,i))
           nope=3
           do j=1,nope
             do k=1,nfield
@@ -429,6 +427,30 @@
               enddo
             enddo
           enddo
+          if((iorienloc.ne.0).and.(nfield.eq.6)) then
+            call mitc_layer_count(mi,ielmat(1,i),nlayer)
+            if(nlayer.gt.1) then
+              call mitc_laminate_mean_warning()
+              goto 1020
+            endif
+            do k=1,nfield
+              do j=1,nope
+                field(k,j)=0.d0
+              enddo
+            enddo
+            iorien=max(0,ielorien(1,i))
+            do l=1,6
+              yiloc(1:6,1)=yi(1:6,9+(l+1)/2,i)
+              call mitc_output_axes(nope,co,kon(ipkon(i)+1),iorien,
+     &             orab,yiloc(1,1),a)
+              call mitc_rotate_tensor(yi(1,l,i),a,yiloc(1,1))
+              do j=1,nope
+                do k=1,nfield
+                  field(k,j)=field(k,j)+yiloc(k,1)/6.d0
+                enddo
+              enddo
+            enddo
+          endif
           goto 1020
          elseif(lakonl(1:2).eq.'S4') then
 !     Native MITC4+ stores four midsurface nodes and eight surface
@@ -443,6 +465,30 @@
               enddo
             enddo
           enddo
+          if((iorienloc.ne.0).and.(nfield.eq.6)) then
+            call mitc_layer_count(mi,ielmat(1,i),nlayer)
+            if(nlayer.gt.1) then
+              call mitc_laminate_mean_warning()
+              goto 1020
+            endif
+            do k=1,nfield
+              do j=1,nope
+                field(k,j)=0.d0
+              enddo
+            enddo
+            iorien=max(0,ielorien(1,i))
+            do l=1,8
+              yiloc(1:6,1)=yi(1:6,12+(l+1)/2,i)
+              call mitc_output_axes(nope,co,kon(ipkon(i)+1),iorien,
+     &             orab,yiloc(1,1),a)
+              call mitc_rotate_tensor(yi(1,l,i),a,yiloc(1,1))
+              do j=1,nope
+                do k=1,nfield
+                  field(k,j)=field(k,j)+yiloc(k,1)/8.d0
+                enddo
+              enddo
+            enddo
+          endif
           goto 1020
         else
           cycle

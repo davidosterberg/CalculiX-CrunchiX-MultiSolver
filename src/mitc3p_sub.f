@@ -130,9 +130,10 @@ C     Isotropic form of mitc3p_recover_nl_mat.
       REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6),STMID(6,3)
       INTEGER :: IFAIL,IELEM
       REAL*8 :: SEC(49),GD,DF(5,5,3),RZF(3,3),SLIN(6,6)
+      REAL*8 :: E3(5,3,3),F3(3,3,3,3)
       CALL mitc3p_iso_section(E,NU,SEC,GD,DF,RZF)
       CALL mitc3p_recover_nl_mat(XG,DU,ROT,VBUB,H,SEC,DF,RZF,ST,
-     &     EP,STMID,SLIN,IFAIL,IELEM)
+     &     EP,STMID,SLIN,E3,F3,IFAIL,IELEM)
       RETURN
       END
       SUBROUTINE mitc3p_iso_section(E,NU,SEC,GD,DF,RZF)
@@ -168,16 +169,19 @@ C     Section data of one isotropic layer, see mitc_shell_section.
       RETURN
       END
       SUBROUTINE mitc3p_recover_nl_mat(XG,DU,ROT,VBUB,H,SEC,DF,RZF,
-     &     ST,EP,STMID,SLIN,IFAIL,IELEM)
+     &     ST,EP,STMID,SLIN,E3,F3,IFAIL,IELEM)
 C     Recover current nonlinear shell stress and strain at both faces
 C     and at the midsurface. SLIN holds the linear stress distribution
 C     with the same section force and moment (bottom, top per point); for
 C     one layer it is the face stress up to terms of second order in H.
+C     E3, F3: strain in element axes and deformation gradient at the
+C     bottom, the top and the midsurface, for mitc_layer_stress.
 C     The constitutive response is second-Piola StVK; S output is Cauchy.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3)
       REAL*8, INTENT(IN) :: H,SEC(49),DF(5,5,3),RZF(3,3)
       REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6),STMID(6,3),SLIN(6,6)
+      REAL*8, INTENT(OUT) :: E3(5,3,3),F3(3,3,3,3)
       REAL*8 :: RP(3),SP(3),TM(3,3),TMG(18,18),G(3,3)
       REAL*8 :: EST(6),BM(6,20)
       REAL*8 :: SPT(5),EPSV(5),EZ(5,3),QM(3,3,0:4),SN(3),SM(3)
@@ -204,6 +208,7 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
           CALL mitc3p_tl_local_strain(XG,H,EST,RZF(1,ISIDE),
      &         EPSV,EL)
           EZ(:,ISIDE)=EPSV
+          E3(:,ISIDE,IP)=EPSV
           SPT=MATMUL(DF(:,:,ISIDE),EPSV)
           CALL mitc3p_tl_current_basis(XG,DU,ROT,H,RP(IP),SP(IP),
      &         ZETA,VBUB,G0,G)
@@ -225,6 +230,7 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
           G0I(2,:)=C23/J0
           G0I(3,:)=C31/J0
           FDEF=MATMUL(G, G0I)
+          F3(:,:,ISIDE,IP)=FDEF
           C12(1)=FDEF(2,2)*FDEF(3,3)-FDEF(3,2)*FDEF(2,3)
           C12(2)=FDEF(3,2)*FDEF(1,3)-FDEF(1,2)*FDEF(3,3)
           C12(3)=FDEF(1,2)*FDEF(2,3)-FDEF(2,2)*FDEF(1,3)
@@ -4633,6 +4639,10 @@ C     Output order is xx,yy,zz,xy,xz,yz; bottom then top at each point.
           EL(2,2)=EPS(2)+Z*KAP(2)
           EL(1,2)=0.5D0*(EPS(3)+Z*KAP(3))
           EL(2,1)=EL(1,2)
+          EL(1,3)=0.5D0*GAM(1)
+          EL(3,1)=EL(1,3)
+          EL(2,3)=0.5D0*GAM(2)
+          EL(3,2)=EL(2,3)
           EL(3,3)=-QMAT(1,2)/(QMAT(1,1)-QMAT(1,2))*
      &            (EL(1,1)+EL(2,2))
           SIG(1)=QMAT(1,1)*EL(1,1)+QMAT(1,2)*EL(2,2)
@@ -4663,15 +4673,16 @@ C     Isotropic form of mitc3p_recover_nodal_mat.
       REAL*8, INTENT(IN) :: XG(3,3),QMAT(3,3),UL(18),HN(3),OFFSET
       REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6)
       REAL*8 :: SEC(49),GD,DF(5,5,3),RZF(3,3),NU,STMID(6,3),SLIN(6,6)
+      REAL*8 :: E3(5,3,3)
       NU=QMAT(1,2)/QMAT(1,1)
       CALL mitc3p_iso_section(QMAT(1,1)*(1.D0-NU*NU),NU,SEC,
      &     GD,DF,RZF)
       CALL mitc3p_recover_nodal_mat(XG,SEC,DF,RZF,GD,UL,HN,
-     &     OFFSET,ST,EP,STMID,SLIN)
+     &     OFFSET,ST,EP,STMID,SLIN,E3)
       RETURN
       END
       SUBROUTINE mitc3p_recover_nodal_mat(XG,SEC,DF,RZF,GD,UL,HN,
-     &     OFFSET,ST,EP,STMID,SLIN)
+     &     OFFSET,ST,EP,STMID,SLIN,E3)
 C     Linear section recovery at three triangle points, at both faces and
 C     at the midsurface; SLIN as in mitc3p_recover_nl_mat.
 C     Output order is xx,yy,zz,xy,xz,yz; bottom then top at each point.
@@ -4679,6 +4690,7 @@ C     Output order is xx,yy,zz,xy,xz,yz; bottom then top at each point.
       REAL*8, INTENT(IN) :: XG(3,3),SEC(49),DF(5,5,3),RZF(3,3),GD
       REAL*8, INTENT(IN) :: UL(18),HN(3),OFFSET
       REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6),STMID(6,3),SLIN(6,6)
+      REAL*8, INTENT(OUT) :: E3(5,3,3)
       REAL*8 :: TM(3,3),TMG(18,18),AOFF(18,18),XC(3),XL(3,3)
       REAL*8 :: DM(3,3),DB(3,3),DS(2,2),K20(20,20),U20(20)
       REAL*8 :: KBB(2,2),KBN(2,18),DET,UB(2),JI(2,2),J(2,2)
@@ -4799,12 +4811,17 @@ C       1,2: faces, 3: midsurface, 4,5: linear section stress
           SL=0.D0
           EV(1:3)=EPS+Z*KAP
           EV(4:5)=GAM
+          IF(ISIDE.LE.3) E3(:,ISIDE,IP)=EV
           SIG=MATMUL(DF(:,:,MIN(ISIDE,3)),EV)
           IF(ISIDE.GE.4) SIG(1:3)=SN+DBLE(12*ISIDE-54)*SM
           EL(1,1)=EV(1)
           EL(2,2)=EV(2)
           EL(1,2)=0.5D0*EV(3)
           EL(2,1)=EL(1,2)
+          EL(1,3)=0.5D0*EV(4)
+          EL(3,1)=EL(1,3)
+          EL(2,3)=0.5D0*EV(5)
+          EL(3,2)=EL(2,3)
           EL(3,3)=DOT_PRODUCT(RZF(:,MIN(ISIDE,3)),EV(1:3))
           SL(1,1)=SIG(1)
           SL(2,2)=SIG(2)

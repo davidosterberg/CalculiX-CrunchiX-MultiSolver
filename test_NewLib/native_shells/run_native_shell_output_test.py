@@ -86,7 +86,7 @@ def patch(exe: Path, folder: Path, kind: str, nlgeom: bool) -> None:
     for n, (x, y) in xy.items():
         lines += [f"{n},1,1,{exx * x + gxy / 2 * y:.12g}",
                   f"{n},2,2,{gxy / 2 * x + eyy * y:.12g}", f"{n},3,6"]
-    lines += ["*EL PRINT,ELSET=E", "S,E,ME", "*END STEP"]
+    lines += ["*EL PRINT,ELSET=E,GLOBAL=YES", "S,E,ME", "*END STEP"]
     dat = solve(exe, folder, f"patch_{kind}_{int(nlgeom)}", lines)
     c = E / (1 - NU**2)
     stress = [c * (exx + NU * eyy), c * (eyy + NU * exx), 0, E / (2 + 2 * NU) * gxy, 0, 0]
@@ -115,7 +115,7 @@ def irregular_patch(exe: Path, folder: Path, kind: str) -> None:
     for n, (x, y) in enumerate(pts[:4]):
         lines += [f"{n + 1},1,1,{exx * x + gxy / 2 * y:.12g}",
                   f"{n + 1},2,2,{gxy / 2 * x + eyy * y:.12g}"]
-    lines += ["*EL PRINT,ELSET=E", "S", "*END STEP"]
+    lines += ["*EL PRINT,ELSET=E,GLOBAL=YES", "S", "*END STEP"]
     rows = table(solve(exe, folder, f"irregular_{kind}", lines), "stresses", 2)
     c = E / (1 - NU**2)
     exact = [c * (exx + NU * eyy), c * (eyy + NU * exx), 0, E / (2 + 2 * NU) * gxy, 0, 0]
@@ -146,7 +146,7 @@ def shear(exe: Path, folder: Path, kind: str) -> None:
         lines += ["*BOUNDARY", "1,1,6", "12,1,6", "23,1,6",
                   "*STEP" + (",NLGEOM" if nlgeom else ""), "*STATIC", "1.,1.", "*CLOAD"]
         lines += [f"{n},3,{force * w}" for n, w in ((11, 0.25), (22, 0.5), (33, 0.25))]
-        lines += ["*EL PRINT,ELSET=E", "S", "*END STEP"]
+        lines += ["*EL PRINT,ELSET=E,GLOBAL=YES", "S", "*END STEP"]
         rows = table(solve(exe, folder, f"shear_{kind}_{int(nlgeom)}", lines), "stresses", 2)
         mean = sum(r[4] for r in rows.values()) / len(rows)
         exact = force / (width * thick)
@@ -211,10 +211,14 @@ def turned_stress(exe: Path, folder: Path, kind: str) -> None:
     lines += [f"{n},1,1,{-x}" for n, (x, _) in xy.items()] + ["*BOUNDARY,AMPLITUDE=S"]
     lines += [f"{n},3,3,{-1.001 * x}" for n, (x, _) in xy.items()] + ["*BOUNDARY"]
     lines += [f"{n},5,5,{math.pi / 2:.14g}" for n in xy] + ["1,2,2", "2,2,2", "1,4,4", "3,4,4", "1,6,6", "3,6,6"]
-    lines += ["*EL PRINT,ELSET=E,GLOBAL=YES,FREQUENCY=100", "S", "*END STEP"]
-    rows = table(solve(exe, folder, f"turned_{kind}", lines), "stresses", 2)
-    error = max(abs(v - e) for row in rows.values() for v, e in zip(row, (0, 0, 1.0015, 0, 0, 0)))
-    check(error < 1e-4, f"{kind} NLGEOM stress of a strip turned by 90 degrees: error {error:.1e}")
+    for system, exact in (("YES", (0, 0, 1.0015, 0, 0, 0)), ("NO", (1.0015, 0, 0, 0, 0, 0))):
+        dat = solve(exe, folder, f"turned_{kind}",
+                    lines + [f"*EL PRINT,ELSET=E,GLOBAL={system},FREQUENCY=100", "S", "*END STEP"])
+        dat = re.sub(r" _shell_\d+", "", dat)  # name of the local system
+        rows = table(dat, "stresses", 2)
+        error = max(abs(v - e) for row in rows.values() for v, e in zip(row, exact))
+        check(len(rows) in (8, 12) and error < 1e-4,
+              f"{kind} NLGEOM stress of a strip turned by 90 degrees, GLOBAL={system}: error {error:.1e}")
 
 
 def beside_contact(exe: Path, folder: Path, kind: str) -> None:

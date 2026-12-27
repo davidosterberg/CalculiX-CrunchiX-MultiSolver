@@ -61,13 +61,13 @@
      &           nfield,nk,ne,mi,ndim,orab,ielorien,co,iorienloc,cflag,
      &           ielmat,thicke,ielprop,prop,i,iflag)
           elseif(lakon(i)(1:2).eq.'S3') then
-             if(iorienloc.ne.0)
-     &          call mitc_local_output_warning(ielorien(1,i))
              call extrapolateshell_mitc3p(yi,yn,ipkon,inum,kon,
-     &           nfield,mi,ndim,i,iflag)
+     &           nfield,mi,ndim,i,iflag,iorienloc,co,orab,
+     &           ielorien,ielmat,thicke)
           elseif(lakon(i)(1:3).eq.'S4 ') then
              call extrapolateshell_mitc4p(yi,yn,ipkon,inum,kon,
-     &           nfield,mi,ndim,i,iflag)
+     &           nfield,mi,ndim,i,iflag,iorienloc,co,orab,
+     &           ielorien,ielmat,thicke)
          else
             cycle
          endif
@@ -89,13 +89,16 @@
       end
 
       subroutine extrapolateshell_mitc4p(yi,yn,ipkon,inum,kon,
-     &     nfield,mi,ndim,ie,iflag)
+     &     nfield,mi,ndim,ie,iflag,iorienloc,co,orab,ielorien,
+     &     ielmat,thicke)
 C     Extrapolate MITC4+ section-point values to the four S4 nodes.
 C     The four in-plane points are ordered r-fastest, with two faces.
       implicit none
       integer ipkon(*),inum(*),kon(*),nfield,mi(*),ndim,ie,iflag
-      integer indexe,node(4),i,j,iq
+      integer indexe,node(4),i,j,iq,iorienloc,ielorien(mi(3),*),
+     &     ielmat(mi(3),*),ilayer,iorien
       real*8 yi(ndim,mi(1),*),yn(nfield,*),qv(6,4),vnod(6,4)
+      real*8 co(3,*),orab(7,*),thicke(mi(3),*),a(3,3),t6(6)
       real*8 w(4,4),wp,wm,ainv
       indexe=ipkon(ie)
       do i=1,4
@@ -112,6 +115,18 @@ C     The four in-plane points are ordered r-fastest, with two faces.
       else
         do iq=1,4
           qv(:,iq)=yi(1:nfield,8+iq,ie)
+        enddo
+      endif
+C     Local axes: those of the layer at this face or at the midsurface.
+      if(iorienloc.ne.0) then
+        call mitc_layer_at(mi,ielmat(1,ie),thicke(1,indexe+1),iflag,
+     &       ilayer)
+        iorien=max(0,ielorien(ilayer,ie))
+        do iq=1,4
+          t6=yi(1:6,12+iq,ie)
+          call mitc_output_axes(4,co,kon(indexe+1),iorien,orab,t6,a)
+          t6=qv(:,iq)
+          call mitc_rotate_tensor(t6,a,qv(1,iq))
         enddo
       endif
       ainv=dsqrt(3.d0)
@@ -132,13 +147,16 @@ C     The four in-plane points are ordered r-fastest, with two faces.
       end
 
       subroutine extrapolateshell_mitc3p(yi,yn,ipkon,inum,kon,
-     &     nfield,mi,ndim,ie,iflag)
+     &     nfield,mi,ndim,ie,iflag,iorienloc,co,orab,ielorien,
+     &     ielmat,thicke)
 C     Extrapolate three MITC3+ quadrature values to triangle nodes.
 C     iflag=-1 selects bottom, 0 midsurface, and +1 top stress.
       implicit none
       integer ipkon(*),inum(*),kon(*),nfield,mi(*),ndim,ie,iflag
-      integer indexe,node(3),i,j,iq
+      integer indexe,node(3),i,j,iq,iorienloc,ielorien(mi(3),*),
+     &     ielmat(mi(3),*),ilayer,iorien
       real*8 yi(ndim,mi(1),*),yn(nfield,*),qv(6,3),vnod(6,3)
+      real*8 co(3,*),orab(7,*),thicke(mi(3),*),a(3,3),t6(6)
       real*8 w(3,3)
       indexe=ipkon(ie)
       do i=1,3
@@ -155,6 +173,18 @@ C     iflag=-1 selects bottom, 0 midsurface, and +1 top stress.
       else
         do iq=1,3
           qv(:,iq)=yi(1:nfield,6+iq,ie)
+        enddo
+      endif
+C     Local axes: those of the layer at this face or at the midsurface.
+      if(iorienloc.ne.0) then
+        call mitc_layer_at(mi,ielmat(1,ie),thicke(1,indexe+1),iflag,
+     &       ilayer)
+        iorien=max(0,ielorien(ilayer,ie))
+        do iq=1,3
+          t6=yi(1:6,9+iq,ie)
+          call mitc_output_axes(3,co,kon(indexe+1),iorien,orab,t6,a)
+          t6=qv(:,iq)
+          call mitc_rotate_tensor(t6,a,qv(1,iq))
         enddo
       endif
       w(1,:)=(/-1.d0/3.d0,-1.d0/3.d0,5.d0/3.d0/)
