@@ -24,7 +24,7 @@ from run_native_lamina_test import PLY, Vector, check, grid, run, solve
 from run_native_laminate_test import deck, layer_rows, read_vtu
 
 CARBON = (1500.0, 1200.0, 50.0, 200.0, 80.0, 0.35, 0.30)
-MODES = ("FT", "FC", "A", "B", "C")
+MODES = ("PUCK_FT", "PUCK_FC", "PUCK_A", "PUCK_B", "PUCK_C")
 
 
 def weaken(fibre: float, matrix: float) -> float:
@@ -45,7 +45,7 @@ def weaken(fibre: float, matrix: float) -> float:
 
 
 def fibre_ratio(s1: float, x: tuple[float, ...]) -> tuple[float, str]:
-    return (s1 / x[0], "FT") if s1 >= 0 else (-s1 / x[1], "FC")
+    return (s1 / x[0], "PUCK_FT") if s1 >= 0 else (-s1 / x[1], "PUCK_FC")
 
 
 def plane_stress(s: Vector, x: tuple[float, ...]) -> tuple[float, float, str]:
@@ -56,11 +56,11 @@ def plane_stress(s: Vector, x: tuple[float, ...]) -> tuple[float, float, str]:
     ra = sh / (2 * pc) * (math.sqrt(1 + 2 * pc * yc / sh) - 1)
     pp = pc * ra / sh
     if s2 >= 0:
-        matrix, name = math.sqrt((t / sh) ** 2 + (1 - pt * yt / sh) ** 2 * (s2 / yt) ** 2) + pt * s2 / sh, "A"
+        matrix, name = math.sqrt((t / sh) ** 2 + (1 - pt * yt / sh) ** 2 * (s2 / yt) ** 2) + pt * s2 / sh, "PUCK_A"
     elif -s2 * sh * math.sqrt(1 + 2 * pp) <= ra * t:
-        matrix, name = (math.sqrt(t * t + (pc * s2) ** 2) + pc * s2) / sh, "B"
+        matrix, name = (math.sqrt(t * t + (pc * s2) ** 2) + pc * s2) / sh, "PUCK_B"
     else:
-        matrix, name = ((t / (2 * (1 + pp) * sh)) ** 2 + (s2 / yc) ** 2) * yc / -s2, "C"
+        matrix, name = ((t / (2 * (1 + pp) * sh)) ** 2 + (s2 / yc) ** 2) * yc / -s2, "PUCK_C"
     matrix = weaken(fibre, matrix)
     return fibre, matrix, name if matrix > fibre else mode
 
@@ -122,11 +122,11 @@ def worked_example(exe: Path, folder: Path) -> None:
     s1, s2, t = -93.3099, -6.69008, -40.0105
     points, elements = grid("S3", 1, 1, 1.0, 1.0)
     x = (1500.0, 1500.0, 40.0, 246.0, 68.0)
-    lines = strengths(deck("S3", points, elements, [(1.0, "PLY", 0.0)]), x, ["*FAIL STRESS", "0.25,0.25"])
+    lines = strengths(deck("S3", points, elements, [(1.0, "PLY", 0.0)]), x, ["*FAIL STRESS,CRITERION=PUCK", "0.25,0.25"])
     lines += ["*STEP", "*STATIC"] + uniform(s1 / e1 - nu12 * s2 / e1, s2 / e2 - nu12 * s1 / e1, t / g12, 0.0, points)
     dat = solve(exe, folder, "example", lines + ["*EL PRINT,ELSET=E", "UR", "*END STEP"])
     ratios, mode = ur_rows(dat)[1, 1]
-    check(abs(ratios[0] - 0.5643) < 1e-4 and abs(ratios[1] - 0.06221) < 1e-5 and mode == "B",
+    check(abs(ratios[0] - 0.5643) < 1e-4 and abs(ratios[1] - 0.06221) < 1e-5 and mode == "PUCK_B",
           f"UR published example: {ratios[0]:.4f} in mode {mode}, expected 0.5643 in mode B")
 
 
@@ -136,7 +136,7 @@ def envelope(exe: Path, folder: Path) -> None:
     seen, error, count, wrong = set(), 0.0, 0, 0
     for case, strain in enumerate(((4e-3, -2e-3, 3e-3, 2e-2), (-6e-3, 1e-3, 5e-3, -2e-2), (1e-3, -1.2e-2, 1e-2, 0.0),
                                    (9e-3, -2.8e-3, 2e-3, 0.0), (-2e-3, -8e-3, 1.8e-2, 0.0), (-8.5e-3, 2e-3, 1e-3, 0.0))):
-        lines = strengths(deck("S3", points, elements, layup), CARBON, ["*FAIL STRESS,FIBER=CARBON"])
+        lines = strengths(deck("S3", points, elements, layup), CARBON, ["*FAIL STRESS,CRITERION=PUCK,FIBER=CARBON"])
         lines += ["*STEP", "*STATIC"] + uniform(*strain, points)
         dat = solve(exe, folder, f"envelope_{case}", lines + ["*EL PRINT,ELSET=E", "S,UR", "*END STEP"])
         stress, ratios = ply_points(dat), ur_rows(dat)
@@ -159,7 +159,7 @@ def envelope(exe: Path, folder: Path) -> None:
 def interlaminar(exe: Path, folder: Path) -> None:
     points, elements = grid("S3", 6, 2, 3.0, 1.0)
     layup = [(0.1, "PLY", 0.0), (0.1, "PLY", 45.0), (0.1, "HEAVY", 90.0), (0.1, "PLY", 90.0), (0.1, "PLY", 0.0)]
-    base = strengths(deck("S3", points, elements, layup), CARBON, ["*FAIL STRESS,FIBER=CARBON"])
+    base = strengths(deck("S3", points, elements, layup), CARBON, ["*FAIL STRESS,CRITERION=PUCK,FIBER=CARBON"])
     base += ["*BOUNDARY", "1,1,6", "8,1,6", "15,1,6", "*STEP", "*STATIC", "*CLOAD"]
     output = ["*EL PRINT,ELSET=E", "S,UR", "*EL VTU", "UR,URMAX", "*END STEP"]
 
@@ -190,10 +190,15 @@ def interlaminar(exe: Path, folder: Path) -> None:
         plies = {k[1]: v for k, v in ratios.items() if k[0] == e + 1}
         best = max(plies, key=lambda p: plies[p][0][0])
         good &= abs(data["URMAX"][1][e] / plies[best][0][0] - 1) < 1e-5 and data["URMAX_PLY"][1][e] == best
-        good &= data["URMAX_MODE"][1][e] == MODES.index(plies[best][1]) + 1
+        good &= data["URMAX_MODE"][1][e] == MODES.index(plies[best][1]) + 11
         for p, (values, _) in plies.items():
             good &= all(abs(a - b) < 1e-5 * (1 + b) for a, b in zip(data[f"UR_PLY{p:03d}"][1][4 * e:], values))
-    check(good, "*EL VTU: UR per ply, URMAX with its ply and mode, no value without *FAIL STRESS")
+    raw = (folder / "beam_shells.1.vtu").read_bytes()
+    legend = raw[raw.index(b'Name="UR_MODES"'):raw.index(b"</Array>")].split(b">")[1].split()
+    legend = "".join(chr(int(v)) for v in legend[:-1]).split()
+    good &= raw.count(b"<FieldData>") == 1  # VTK reads only the first one
+    good &= legend == [f"{k + 11}={name}" for k, name in enumerate(MODES)]
+    check(good, "*EL VTU: UR per ply, URMAX with its ply and mode, mode names, no value without *FAIL STRESS")
 
     solve(exe, folder, "first", base[:-1] + ["*RESTART,WRITE"] + ["*CLOAD"] + load(10.0) + ["*END STEP"])
     (folder / "second.rin").write_bytes((folder / "first.rout").read_bytes())
@@ -207,9 +212,11 @@ def input_errors(exe: Path, folder: Path) -> None:
     points, elements = grid("S3", 1, 1, 1.0, 1.0)
     base = deck("S3", points, elements, [(1.0, "PLY", 0.0)])
     end = ["*STEP", "*STATIC", "*END STEP"]
-    for name, x, card, text in (("nofibre", CARBON, ["*FAIL STRESS"], "FIBER=GLASS"),
-                                ("negative", (1.0, 1.0, -1.0, 1.0, 1.0), ["*FAIL STRESS,FIBER=GLASS"], "must not"),
-                                ("few", CARBON[:3], ["*FAIL STRESS,FIBER=GLASS"], "five strengths")):
+    for name, x, card, text in (("nofibre", CARBON, ["*FAIL STRESS,CRITERION=PUCK"], "FIBER=GLASS"),
+                                ("negative", (1.0, 1.0, -1.0, 1.0, 1.0), ["*FAIL STRESS,CRITERION=PUCK,FIBER=GLASS"], "must not"),
+                                ("few", CARBON[:3], ["*FAIL STRESS,CRITERION=PUCK,FIBER=GLASS"], "five strengths"),
+                                ("nocriterion", CARBON, ["*FAIL STRESS,FIBER=GLASS"], "CRITERION=PUCK"),
+                                ("unknown", CARBON, ["*FAIL STRESS,CRITERION=PUCKER,FIBER=GLASS"], "CRITERION=PUCK")):
         ok, _, log = run(exe, folder, name, strengths(base, x, card) + end)
         check(not ok and text in log, f"*FAIL STRESS input error is reported: {name}")
 

@@ -16,18 +16,20 @@
 !     along with this program; if not, write to the Free Software
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !
-      subroutine failstresss(inpc,textpart,elcon,nmat,ntmat_,ncmat_,
-     &     irstrt,istep,istat,n,iline,ipol,inl,ipoinp,inp,ipoinpc,ier)
+      subroutine failstresss(inpc,textpart,elcon,nelcon,nmat,ntmat_,
+     &     ncmat_,irstrt,istep,istat,n,iline,ipol,inl,ipoinp,inp,
+     &     ipoinpc,ier)
 !
 !     reading the *FAIL STRESS cards in the input deck: strengths of a
-!     unidirectional ply for the utilization ratio of Puck
+!     ply and the criterion for its utilization ratio
 !
-!     *FAIL STRESS,FIBER=CARBON (or GLASS)
+!     *FAIL STRESS,CRITERION=PUCK,FIBER=CARBON (or GLASS)
 !     Xt,Xc,Yt,Yc,S
 !     p(perp,par)+,p(perp,par)-      (optional, instead of FIBER)
 !
 !     stored behind the elastic constants, in elcon(10..16,1,nmat), and
-!     thus part of the restart file
+!     elcon(17,1,nmat)=number of the criterion (ply_criterion in
+!     mitc_ply_failure.f), and thus part of the restart file
 !
       implicit none
 !
@@ -35,7 +37,7 @@
       character*132 textpart(16)
 !
       integer nmat,ntmat_,ncmat_,irstrt(*),istep,istat,n,iline,ipol,inl,
-     &     ipoinp(2,*),inp(3,*),ipoinpc(0:*),ier,i,key
+     &     ipoinp(2,*),inp(3,*),ipoinpc(0:*),ier,i,key,icrit,nelcon(2,*)
 !
       real*8 elcon(0:ncmat_,ntmat_,*),x(7)
 !
@@ -52,10 +54,22 @@
         return
       endif
 !
+!     anisotropic, plastic and creep constants use the same places
+!
+      if((nelcon(1,nmat).lt.0).or.(nelcon(1,nmat).gt.9)) then
+        write(*,*) '*ERROR reading *FAIL STRESS: the material must be'
+        write(*,*) '       linear elastic, isotropic or orthotropic'
+        ier=1
+        return
+      endif
+!
       x=0.d0
       x(6)=-1.d0
+      icrit=0
       do i=2,n
-        if((textpart(i)(1:12).eq.'FIBER=CARBON').or.
+        if(textpart(i)(1:10).eq.'CRITERION=') then
+          call ply_criterion(textpart(i)(11:132),icrit)
+        elseif((textpart(i)(1:12).eq.'FIBER=CARBON').or.
      &       (textpart(i)(1:12).eq.'FIBRE=CARBON')) then
           x(6)=0.35d0
           x(7)=0.30d0
@@ -71,6 +85,12 @@
           call inputwarning(inpc,ipoinpc,iline,"*FAIL STRESS%")
         endif
       enddo
+      if(icrit.eq.0) then
+        write(*,*) '*ERROR reading *FAIL STRESS: CRITERION is missing'
+        write(*,*) '       or unknown; available: CRITERION=PUCK'
+        call inputerror(inpc,ipoinpc,iline,"*FAIL STRESS%",ier)
+        return
+      endif
 !
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &     ipoinp,inp,ipoinpc)
@@ -133,6 +153,7 @@
       do i=1,7
         elcon(9+i,1,nmat)=x(i)
       enddo
+      elcon(17,1,nmat)=dble(icrit)
 !
       return
       end

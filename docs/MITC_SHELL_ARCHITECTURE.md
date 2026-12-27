@@ -568,7 +568,7 @@ the step counts.
 - Isotropic elements have `S_BOT`, `S_TOP`, `E_BOT`, `E_TOP` in global axes and
   `S_BOT_MISES`, `S_TOP_MISES`.
 - `URMAX` is the largest utilization ratio of the element over all plies, with
-  `URMAX_PLY` and `URMAX_MODE`; `UR` gives `UR_PLY001`.. with `UR FIBRE INTERFIBRE
+  `URMAX_PLY` (its ply, 1 at the bottom) and `URMAX_MODE`; `UR` gives `UR_PLY001`.. with `UR FIBRE INTERFIBRE
   MODE` per ply (see below). They are cell data and not written for eigenmodes.
   `URMAX` takes 12 bytes per element, `UR` 16 per ply and element.
 - An element without a result has NaN there. `NPLIES` is the number of layers.
@@ -581,20 +581,30 @@ the step counts.
 *MATERIAL, NAME=UD
 *ELASTIC, TYPE=ENGINEERING CONSTANTS
 ...
-*FAIL STRESS, FIBER=CARBON
+*FAIL STRESS, CRITERION=PUCK, FIBER=CARBON
 Xt, Xc, Yt, Yc, S
 ```
 
-gives the strengths of a unidirectional ply (compressive ones with either sign).
+gives the strengths of a unidirectional ply (compressive ones with either sign)
+and the failure criterion, which has no default. `PUCK` is the only one so far.
+The criterion belongs to the material, so plies may use different ones.
 `UR` is the ratio by which all stresses can be divided until the ply just fails
-after Puck: at 0.9 the load can rise by 11%, if the stresses are proportional to
+after that criterion: at 0.9 the load can rise by 11%, if the stresses are proportional to
 the load. `*EL PRINT` label `UR` prints element, ply, `UR`, its fibre and
 inter-fibre part and the mode; `*EL VTU` has `UR` and `URMAX`.
 
-- Fibre failure: `|s11|/Xt` or `|s11|/Xc` (mode 1 `FT`, 2 `FC`).
+Modes are numbered 10 times the criterion plus the mode, Puck 11 to 15. The names
+are printed by `*EL PRINT` and are in the field data `UR_MODES` of the VTU file.
+A new criterion is added in `mitc_ply_failure.f` and `failstresss.f`; the output
+and the restart file need no change. The material must be linear elastic,
+isotropic or orthotropic: other constants use the same storage.
+
+Puck (`mitc_puck.f`):
+
+- Fibre failure: `|s11|/Xt` or `|s11|/Xc` (`PUCK_FT`, `PUCK_FC`).
 - Inter-fibre failure: the largest exposure of all planes parallel to the fibres,
-  including `s13` and `s23` (mode 3 `A`: opening crack; 4 `B`: crack closed by
-  transverse pressure; 5 `C`: the same on an inclined plane, which can wedge the
+  including `s13` and `s23` (`PUCK_A`: opening crack; `PUCK_B`: crack closed
+  by transverse pressure; `PUCK_C`: the same on an inclined plane, which can wedge the
   laminate apart). For `s13=s23=0` these are the plane-stress formulas of Puck and
   Schuermann (1998).
 - Slopes of the fracture envelope `p(perp,par)+`, `p(perp,par)-`: 0.35, 0.30 with

@@ -845,7 +845,7 @@ c          endif
 !     
 !     strengths are stored behind the elastic constants
 !     
-        ncmat_=max(16,ncmat_)
+        ncmat_=max(17,ncmat_)
         ntmat_=max(1,ntmat_)
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)

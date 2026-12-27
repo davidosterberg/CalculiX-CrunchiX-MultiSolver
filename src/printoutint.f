@@ -666,7 +666,7 @@ c     &              (stx(k,j,nelel),k=1,6)
       character*6 prlab
       character*8 lakonl
       character*20 name
-      character*2 modename(5)
+      character*12 modename
       character*80 orname(*)
       integer mi(*),konl(*),nelem,nelel,nope,i,j,k,ip,iside,
      &  ielmat(*),ielorien(*),norien,iorien,nlayer,l
@@ -678,7 +678,6 @@ c     &              (stx(k,j,nelel),k=1,6)
 !
       save warned
       data warned /.false./
-      data modename /'FT','FC','A ','B ','C '/
 !
       nope=3
       if(lakonl(1:2).eq.'S4') nope=4
@@ -730,8 +729,9 @@ c     &              (stx(k,j,nelel),k=1,6)
      &        ielmat,ielorien,norien,orab,ur)
          do l=1,nlayer
             if(ur(1,l).lt.0.d0) cycle
-            write(5,'(i10,1x,i3,1p,3(1x,e13.6),2x,a2)') nelem,l,
-     &           (ur(k,l),k=1,3),modename(nint(ur(4,l)))
+            call ply_mode_name(nint(ur(4,l)),modename)
+            write(5,'(i10,1x,i3,1p,3(1x,e13.6),2x,a)') nelem,l,
+     &           (ur(k,l),k=1,3),trim(modename)
          enddo
       elseif(prlab(1:4).eq.'COOR') then
          do i=1,nope

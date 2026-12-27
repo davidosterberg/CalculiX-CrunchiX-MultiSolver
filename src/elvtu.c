@@ -304,6 +304,26 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
   SFREE(urmax);SFREE(urply);SFREE(urmode);
 }
 
+static void write_mode_legend(FILE *f){
+
+  /* names of URMAX_MODE and MODE as field data, "11=PUCK_FT 12=PUCK_FC .." */
+
+  ITG mode;
+  int k;
+  char name[12],text[32];
+
+  fprintf(f,"      <Array type=\"String\" Name=\"UR_MODES\" "
+	  "NumberOfTuples=\"1\" format=\"ascii\">\n");
+  for(mode=1;mode<1000;mode++){
+    FORTRAN(ply_mode_name,(&mode,name));
+    if(name[0]==' ') continue;
+    for(k=12;(k>0)&&(name[k-1]==' ');k--);
+    snprintf(text,sizeof(text),"%d=%.*s ",(int)mode,k,name);
+    for(k=0;text[k]!='\0';k++) fprintf(f,"%d ",text[k]);
+  }
+  fprintf(f,"0\n      </Array>\n");
+}
+
 static void write_array_header(FILE *f,VtuArray *a,uint64_t *offset,
 			       uint64_t npoints){
   static char *ply[2][5]={{"S11","S22","S12","S13","S23"},
@@ -505,10 +525,10 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
 	    "      <DataArray type=\"Int32\" Name=\"STEP\" "
 	    "NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray>\n"
 	    "      <DataArray type=\"Int32\" Name=\"%s\" "
-	    "NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray>\n"
-	    "    </FieldData>\n",*time,(int)*istep,
+	    "NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray>\n",*time,(int)*istep,
 	    (*mode>=0)?"MODE":"INCREMENT",(int)((*mode>=0)?*mode+1:*iinc));
-    fprintf(f,"    <Piece NumberOfPoints=\"%llu\" NumberOfCells=\"%lld\">\n"
+    if(narrays>npoint_arrays) write_mode_legend(f);
+    fprintf(f,"    </FieldData>\n    <Piece NumberOfPoints=\"%llu\" NumberOfCells=\"%lld\">\n"
 	    "      <PointData>\n",(unsigned long long)npoints,
 	    (long long)nelements);
     for(k=0;k<npoint_arrays;k++)

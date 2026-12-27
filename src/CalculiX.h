@@ -1880,6 +1880,8 @@ void FORTRAN(mitc_layer_output,(double *stxe,double *co,ITG *konl,ITG *mi,
 				ITG *ncmat_,ITG *ntmat_,double *thick,
 				ITG *nelem,double *st,double *ep));
 
+void FORTRAN(ply_mode_name,(ITG *mode,char *name));
+
 void FORTRAN(mitc_ply_utilization,(double *stxe,double *st,double *co,
 				   ITG *konl,ITG *nope,ITG *nlayer,ITG *mi,
 				   ITG *ielmat,ITG *ielorien,ITG *norien,
