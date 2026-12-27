@@ -8,7 +8,8 @@
 * An isotropic material entered as engineering constants matches *ELASTIC.
 * Large deflection of an off-axis cantilever (bend-twist coupling) against the
   expanded S8R element.
-* Without an *ORIENTATION axis along the surface the job stops with an error.
+* If the first axis of the *ORIENTATION is normal to the shell, the third axis
+  is the material axis, as for the expanded shells.
 """
 
 from __future__ import annotations
@@ -264,11 +265,14 @@ def main() -> int:
             compare(f"{kind} {step} strip with ply at 30 deg against S8R",
                     cantilever(exe, folder, kind, PLY, 30.0, nlgeom),
                     cantilever(exe, folder, "S8R", PLY, 30.0, nlgeom), 0.02)
-        points, elements = grid(kind, 1, 1, 1.0, 1.0)
-        lines = deck(kind, points, elements, 0.1, PLY, ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]))
-        lines += ["*BOUNDARY", "1,1,6", "*STEP", "*STATIC", "*CLOAD", "3,1,1.", "*END STEP"]
-        ok, _, log = run(exe, folder, "normal_axis", lines)
-        check(not ok and "material axis 1" in log, f"{kind} material axis along the shell normal is rejected")
+        points, elements = grid(kind, 2, 1, 2.0, 1.0)
+        tips = []
+        for name, axes in (("normal", ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0])), ("plane", ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]))):
+            lines = deck(kind, points, elements, 0.1, PLY, axes)
+            lines += ["*BOUNDARY", "1,1,6", "4,1,6", "*STEP", "*STATIC", "*CLOAD", "3,3,1.",
+                      "*NODE PRINT,NSET=N", "U", "*END STEP"]
+            tips.append(table(solve(exe, folder, f"axis_{name}", lines), "displacements")[3][2])
+        check(abs(tips[0] / tips[1] - 1) < 1e-6, f"{kind} first axis along the shell normal: third axis is used")
     return 0
 
 

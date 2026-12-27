@@ -420,6 +420,13 @@ solutions and the expanded S8R element, run:
 python test_NewLib/native_shells/run_native_lamina_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
+To check `*SHELL SECTION, COMPOSITE` on S3 against laminate theory, a sandwich
+solid mesh and S8R, run:
+
+```bash
+python test_NewLib/native_shells/run_native_laminate_test.py   --ccx build/mitc3p/CalculiX.exe
+```
+
 For the committed-state restart regression, run:
 
 ```bash

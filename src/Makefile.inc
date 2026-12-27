@@ -755,7 +755,7 @@ resultsini_mortar.f \
 resultsk.f \
 resultsmech.f \
 resultsmech_mitc.f \
-mitc_lamina_section.f \
+mitc_shell_section.f \
 resultsmech_matrix.f \
 resultsmech_se.f \
 resultsmech_u1.f \

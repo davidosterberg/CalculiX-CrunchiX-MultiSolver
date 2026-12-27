@@ -10,7 +10,7 @@
      &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
      &     i,j,k,node,indexe,rhsizero,nlgeom_mitc3p,state_capacity,
-     &     iperturb_base(2),iorien
+     &     iperturb_base(2),nlayer
         integer niter,ifail,irecover
        integer*8 state_offset,state_length,state_schema,
      &     state_schema_out
@@ -31,14 +31,17 @@
       real*8 bubble_total_time,bubble_loop_time,bubble_final_time,
      &     bubble_hessian_time,bubble_strain_time,
      &     bubble_material_time,bubble_geometric_time,energy
-       real*8 hn3(3),tm(3,3),tmg(18,18),coords(3),dmat(5,5),
-     &     rz(3),gd
+       real*8 hn3(3),tm(3,3),tmg(18,18),coords(3),sec(49),
+     &     gd,df(5,5,3),rzf(3,3),slin(6,6)
        indexe=ipkon(nelem)
        h=0.d0
        hn3=0.d0
+       call mitc_layer_count(mi,ielmat(1,nelem),nlayer)
        do j=1,3
          node=kon(indexe+j)
-         hn3(j)=thicke(1,indexe+j)
+         do k=1,nlayer
+           hn3(j)=hn3(j)+thicke(k,indexe+j)
+         enddo
          h=h+hn3(j)/3.d0
         do k=1,3
           xg(j,k)=co(k,node)
@@ -55,18 +58,17 @@
         write(*,*) '*ERROR in resultsmech_mitc3p: invalid thickness'
         call exit(201)
       endif
-      iorien=0
-      if(norien.gt.0) iorien=max(0,ielorien(1,nelem))
       do k=1,3
         coords(k)=(xg(1,k)+xg(2,k)+xg(3,k))/3.d0
       enddo
       call mitc3p_csys(xg,tm,tmg)
-      call mitc_lamina_section(elcon,nelcon,ncmat_,ntmat_,
-     &     ielmat(1,nelem),iorien,orab,coords,tm,nelem,dmat,rz,gd)
+      call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
+     &     ielmat(1,nelem),ielorien(1,nelem),norien,orab,
+     &     thicke(1,indexe+1),coords,tm,nelem,sec,gd,df,rzf)
       offset=prop(ielprop(nelem)+1)
        call ccx_element_state_get_nlgeom(nlgeom_mitc3p)
-      call mitc3p_recover_nodal_mat(xg,dmat,rz,gd,ul,hn3,offset,
-     &     st,ep)
+      call mitc3p_recover_nodal_mat(xg,sec,df,rzf,gd,ul,hn3,
+     &     offset,st,ep,stmid,slin)
       if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
         call mitc3p_offset_state(xg,hn3,offset,ul,uoff,aoff)
         do j=1,3
@@ -80,10 +82,10 @@
       eme(1:6,1:mi(1),nelem)=0.d0
       stx(1:6,1:6,nelem)=st
       eme(1:6,1:6,nelem)=ep
-      do j=1,3
-        stmid(:,j)=0.5d0*(st(:,2*j-1)+st(:,2*j))
-      enddo
       stx(1:6,7:9,nelem)=stmid
+C     Linear section stress of a laminate, for the initial-stress
+C     stiffness; one layer uses the face stresses.
+      if(nlayer.gt.1) stx(1:6,10:15,nelem)=slin
        if(calcul_fn.ne.1) then
          if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
            state_capacity=3
@@ -91,13 +93,14 @@
      &          state_capacity,state_length_out,state_schema_out)
            if((state_length_out.eq.3).and.(state_schema_out.eq.1)) then
              vbub=state_values(1:3)
-             call mitc3p_recover_nl_mat(xg,du,rot,vbub,h,dmat,rz,
-     &            st,ep,stmid,irecover,nelem)
+             call mitc3p_recover_nl_mat(xg,du,rot,vbub,h,sec,df,
+     &            rzf,st,ep,stmid,slin,irecover,nelem)
              if(irecover.ne.0) then
                 return
               endif
              stx(1:6,1:6,nelem)=st
              stx(1:6,7:9,nelem)=stmid
+             if(nlayer.gt.1) stx(1:6,10:15,nelem)=slin
              eme(1:6,1:6,nelem)=ep
            endif
          endif
@@ -147,7 +150,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
           state_length=3
           state_schema=state_schema_out
           call mitc3p_tl_internal_force_recovery(xg,du,rot,
-     &       state_values,aoff,h,dmat,gd,nelem,
+     &       state_values,aoff,h,sec,gd,nelem,
      &       0,energy,flocal,vbub,niter,
      &       ifail,bubble_total_time,bubble_loop_time,
      &       bubble_final_time,bubble_hessian_time,bubble_strain_time,
@@ -161,8 +164,8 @@ C       The copied record starts at state_values(1); offsets are zero-based.
             nmethod=-999
             return
           endif
-          call mitc3p_recover_nl_mat(xg,du,rot,vbub,h,dmat,rz,
-     &       st,ep,stmid,irecover,nelem)
+          call mitc3p_recover_nl_mat(xg,du,rot,vbub,h,sec,df,
+     &       rzf,st,ep,stmid,slin,irecover,nelem)
           if(irecover.ne.0) then
             return
            endif
@@ -171,6 +174,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &         state_length_out,state_schema_out)
          stx(1:6,1:6,nelem)=st
          stx(1:6,7:9,nelem)=stmid
+         if(nlayer.gt.1) stx(1:6,10:15,nelem)=slin
          eme(1:6,1:6,nelem)=ep
         else
          state_offset=0

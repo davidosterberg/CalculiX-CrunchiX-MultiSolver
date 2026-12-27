@@ -27,7 +27,8 @@
 !     
       implicit none
 !     
-      logical nodalthickness,composite,mitcfallbackwarned
+      logical nodalthickness,composite,mitcfallbackwarned,
+     &     nativecomposite
 !     
       character*1 inpc(*)
       character*8 lakon(*)
@@ -40,6 +41,7 @@
      &     irstrt(*),nset,nmat,
      &     norien,nlayer,iset,icomposite,nelcon(2,*),ier,numnod,id,
      &     istep,istat,n,key,i,j,k,l,imaterial,iorientation,ipos,
+     &     iorientation0,k1,k2,k3,
      &     iline,ipol,inl,ipoinp(2,*),inp(3,*),iaxial,ipoinpc(0:*),
      &     ielprop(*),nprop,nprop_,npropstart
 !     
@@ -176,8 +178,8 @@ c      enddo
       if((formulation.eq.'MITC4+').or.
      &   (formulation.eq.'MITC').or.
      &   (formulation.eq.'MITC3+')) then
-        if(composite) then
-          write(*,*) '*ERROR reading *SHELL SECTION: MITC does'
+        if(composite.and.(formulation.eq.'MITC4+')) then
+          write(*,*) '*ERROR reading *SHELL SECTION: MITC4+ does'
           write(*,*) '       not support COMPOSITE sections yet.'
           ier=1
           return
@@ -399,6 +401,12 @@ c              offset(1,k)=offset1
           return
         endif
 !     
+!       native S3 shells keep one element; the layers only enter its
+!       section data
+!
+        nativecomposite=((formulation.eq.'MITC').or.
+     &       (formulation.eq.'MITC3+'))
+        iorientation0=iorientation
         nlayer=0
         do
           read(textpart(1)(1:20),'(f20.0)',iostat=istat) thickness
@@ -464,9 +472,52 @@ c              offset(1,k)=offset1
               return
             endif
             iorientation=i
+          elseif(nativecomposite) then
+            iorientation=iorientation0
           endif
 !     
           nlayer=nlayer+1
+!     
+          if(nativecomposite) then
+            if(thickness.le.0.d0) then
+              write(*,*) '*ERROR reading *SHELL SECTION: the thickness'
+              write(*,*) '       of layer ',nlayer,' is not positive'
+              ier=1
+              return
+            endif
+            do j=istartset(iset),iendset(iset)
+              if(ialset(j).gt.0) then
+                k1=ialset(j)
+                k2=k1
+                k3=1
+              else
+                k1=ialset(j-2)-ialset(j)
+                k2=ialset(j-1)-1
+                k3=-ialset(j)
+              endif
+              do k=k1,k2,k3
+                if(lakon(k)(1:2).ne.'S3') then
+                  write(*,*) '*ERROR reading *SHELL SECTION: COMPOSITE'
+                  write(*,*) '       with FORM=MITC3+ or MITC requires'
+                  write(*,*) '       S3 elements; element ',k
+                  ier=1
+                  return
+                endif
+                do l=1,3
+                  thicke(nlayer,ipkon(k)+l)=thickness
+                enddo
+                ielmat(nlayer,k)=imaterial
+                ielorien(nlayer,k)=iorientation
+                offset(1,k)=offset1
+                ielform(k)=2
+                ielprop(k)=npropstart
+              enddo
+            enddo
+            call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+     &           ipoinp,inp,ipoinpc)
+            if((istat.lt.0).or.(key.eq.1)) return
+            cycle
+          endif
 !     
           do j=istartset(iset),iendset(iset)
             if(ialset(j).gt.0) then

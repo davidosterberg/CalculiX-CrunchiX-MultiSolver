@@ -66,6 +66,7 @@
      &      call mitc_local_output_warning(ielorien(1,nelel))
          call printoutshell(prlab(ii),lakon(nelel),konf(indexe+1),stx,
      &        eme,mi,nelem,nelel,co,thicke(1,indexe+1),
+     &        ielmat(1,nelel),
      &        prop(ielprop(nelel)+1))
          return
       endif
@@ -651,7 +652,7 @@ c     &              (stx(k,j,nelel),k=1,6)
       end
 !
       subroutine printoutshell(prlab,lakonl,konl,stx,eme,mi,nelem,
-     &  nelel,co,thickn,offset)
+     &  nelel,co,thickn,ielmat,offset)
 !
 !     prints the section-point results of one native shell element:
 !     3 (S3) or 4 (S4) points in the plane, for each point first the
@@ -663,7 +664,8 @@ c     &              (stx(k,j,nelel),k=1,6)
       logical warned
       character*6 prlab
       character*8 lakonl
-      integer mi(*),konl(*),nelem,nelel,nope,i,j,k,ip,iside
+      integer mi(*),konl(*),nelem,nelel,nope,i,j,k,ip,iside,
+     &  ielmat(*),nlayer,l
       real*8 stx(6,mi(1),*),eme(6,mi(1),*),co(3,*),thickn(mi(3),*),
      &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
      &  tmg3(18,18),h,coords(3)
@@ -673,6 +675,7 @@ c     &              (stx(k,j,nelel),k=1,6)
 !
       nope=3
       if(lakonl(1:2).eq.'S4') nope=4
+      call mitc_layer_count(mi,ielmat,nlayer)
 !
       if(prlab(1:4).eq.'S   ') then
          do j=1,2*nope
@@ -717,7 +720,9 @@ c     &              (stx(k,j,nelel),k=1,6)
             endif
             h=0.d0
             do i=1,nope
-               h=h+shp(i)*thickn(1,i)
+               do l=1,nlayer
+                  h=h+shp(i)*thickn(l,i)
+               enddo
             enddo
             do iside=1,2
                do k=1,3

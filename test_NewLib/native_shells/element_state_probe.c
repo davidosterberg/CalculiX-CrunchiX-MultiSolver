@@ -165,10 +165,10 @@ int main(void)
         const char *sidecar = "element_state_probe_cache.elstate";
         ITG restart_formulation[] = {0};
         ITG element = 1, found = 0;
-        double key[19], cm[21 * 21], mref[21], cm_out[21 * 21], mref_out[21];
+        double key[59], cm[21 * 21], mref[21], cm_out[21 * 21], mref_out[21];
         unsigned char before[512], after[512];
         size_t before_size, after_size, k;
-        for (k = 0; k < 19; ++k) key[k] = 1.0 + (double)k;
+        for (k = 0; k < 59; ++k) key[k] = 1.0 + (double)k;
         for (k = 0; k < 21 * 21; ++k) cm[k] = 100.0 + (double)k;
         for (k = 0; k < 21; ++k) mref[k] = 7.0 + (double)k;
 

@@ -15,7 +15,7 @@
      &     ielmat(mi(3),*),ielorien(mi(3),*),norien,ntmat_,ithermal(*),
      &     iperturb(*),nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,
      &     ncmat_,mass,nmethod,buckling,rhsi,coriolis,nload,
-     &     nelemload(2,*),nbody,imat,iorien,i,j,k,l,node,id,iload
+     &     nelemload(2,*),nbody,imat,nlayer,islin,i,j,k,l,node,id,iload
       real*8 co(3,*),element_state_values(*),vcur(0:mi(2),*),
      &     s(60,60),sm(60,60),
      &     ff(60),p1(3),p2(3),
@@ -25,7 +25,8 @@
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),stx(6,mi(1),*),
      &     sti(6,mi(1),*),offset1,omx,bodyfx(3),xg(3,3),
      &     kg(18,18),mg(18,18),cg(18,18),tm(3,3),tmg(18,18),
-     &     dmat(5,5),rz(3),rho,accnod(18),const,axisproj,
+     &     sec(49),df(5,5,3),rzf(3,3),zcg,rrot,offcg,
+     &     acg(18,18),rho,accnod(18),const,axisproj,
      &     coords(3),ul(18),h,g,du(3,3),rot(3,3),vbub(3),vbout(3),
      &     uoff(18),aoff(18,18),f18(18),fdrill(18),fbody(18),
      &     ktl(18,18),kbase(18,18),kdrill(18,18),energy
@@ -58,14 +59,13 @@
         write(*,*) '*ERROR in e_c3d_mitc3p: missing material'
         call exit(201)
       endif
-      iorien=0
-      if(norien.gt.0) iorien=max(0,ielorien(1,nelem))
+      call mitc_layer_count(mi,ielmat(1,nelem),nlayer)
+      call mitc_section_mass(rhcon,ntmat_,mi,ielmat(1,nelem),
+     &     thicke(1,indexe+1),3,hn,rho,zcg,rrot)
       h=0.d0
-      hn=0.d0
       coords=0.d0
       do j=1,3
         node=kon(indexe+j)
-        hn(j)=thicke(1,indexe+j)
         h=h+hn(j)/3.d0
         do i=1,6
           ul(6*(j-1)+i)=vcur(i,node)
@@ -89,30 +89,34 @@
         write(*,*) '       is not yet supported'
         call exit(201)
       endif
-      rho=rhcon(1,1,imat)
       call mitc3p_csys(xg,tm,tmg)
-      call mitc_lamina_section(elcon,nelcon,ncmat_,ntmat_,imat,iorien,
-     &     orab,coords,tm,nelem,dmat,rz,g)
+      call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
+     &     ielmat(1,nelem),ielorien(1,nelem),norien,orab,
+     &     thicke(1,indexe+1),coords,tm,nelem,sec,g,df,rzf)
+C     Offset of the centre of mass, for mass, body forces and Coriolis.
+      offcg=offset1-zcg
+C     Section points with the linear stress distribution of a laminate.
+      islin=1
+      if(nlayer.gt.1) islin=10
       s=0.d0
       sm=0.d0
       ff=0.d0
       kbase=0.d0
-       call mitc3p_kglobal_nodal_mat(xg,hn,dmat,g,kg)
+       call mitc3p_kglobal_nodal_mat(xg,hn,sec,g,kg)
        call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
        kbase=kg
       if(buckling.eq.1) then
-        call mitc3p_kg_nodal(xg,stx(1,1,nelem),hn,kg)
+        call mitc3p_kg_nodal(xg,stx(1,islin,nelem),hn,kg)
         call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
         sm(1:18,1:18)=kg
         return
       endif
       s(1:18,1:18)=kg
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-        call mitc3p_kg_nodal(xg,sti(1,1,nelem),hn,kg)
+        call mitc3p_kg_nodal(xg,sti(1,islin,nelem),hn,kg)
         call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
         s(1:18,1:18)=s(1:18,1:18)-kg
       endif
-      call mitc3p_offset_matrix_nodal(xg,hn,offset1,aoff)
 C     During an active nonlinear increment, replace the linear shell
 C     tangent and return the force correction relative to the linear
 C     internal-force recovery used by resultsmech_mitc3p. Keep the
@@ -128,7 +132,7 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
             rot(j,i)=uoff(6*(i-1)+j+3)
           enddo
         enddo
-        call mitc3p_tl_bubble_equilibrium_mat(xg,du,rot,vbub,h,dmat,
+        call mitc3p_tl_bubble_equilibrium_mat(xg,du,rot,vbub,h,sec,
      &       1.d-8,30,energy,f18,ktl,vbout,niter,ifail,nelem)
         if(ifail.ne.0) then
           write(*,*) '*ERROR in e_c3d_mitc3p: bubble equilibrium failed'
@@ -208,12 +212,12 @@ C       internal-force reconstruction correction into fext.
           write(*,*) '       required for modal analysis'
           call exit(201)
         endif
-         call mitc3p_mglobal_nodal(xg,rho,hn,kg)
-         call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
+         call mitc3p_mglobal_section(xg,rho,rrot,hn,kg)
+         call mitc3p_offset_transform_nodal(xg,hn,offcg,kg)
         sm(1:18,1:18)=kg
         if(coriolis.eq.1) then
           cg=0.d0
-           call mitc3p_coriolis_nodal(xg,rho,hn,omx,p2,offset1,cg)
+           call mitc3p_coriolis_nodal(xg,rho,hn,omx,p2,offcg,cg)
           sm(1:18,1:18)=sm(1:18,1:18)+cg
         endif
       endif
@@ -226,7 +230,7 @@ C       internal-force reconstruction correction into fext.
           write(*,*) '       required for body-force loading'
           call exit(201)
         endif
-         call mitc3p_mglobal_nodal(xg,rho,hn,mg)
+         call mitc3p_mglobal_section(xg,rho,rrot,hn,mg)
 C       Centrifugal-load stiffness, matching the US3 convention:
 C       rho*N_i*N_j*omega^2*(axis*axis^T-I).
         if(omx.gt.0.d0) then
@@ -265,13 +269,18 @@ C       integrate it exactly with the consistent shell mass matrix.
               enddo
             endif
           enddo
-C         Inertia forces act on the midsurface. With a finite rotation the
+C         Inertia forces act on the centre of mass. With a finite rotation the
 C         offset arm turns with the shell, which also gives a load stiffness.
           fbody=matmul(mg,accnod)
-          ff(1:18)=ff(1:18)+matmul(transpose(aoff),fbody)
+          if((element_state_length.eq.3).and.(nmethod.eq.1)) then
+            call mitc3p_offset_state(xg,hn,offcg,ul,uoff,acg)
+          else
+            call mitc3p_offset_matrix_nodal(xg,hn,offcg,acg)
+          endif
+          ff(1:18)=ff(1:18)+matmul(transpose(acg),fbody)
           if((element_state_length.eq.3).and.(nmethod.eq.1)) then
             ktl=0.d0
-            call mitc3p_offset_tangent(xg,hn,offset1,ul,fbody,aoff,ktl)
+            call mitc3p_offset_tangent(xg,hn,offcg,ul,fbody,acg,ktl)
             s(1:18,1:18)=s(1:18,1:18)-ktl
           endif
         endif
