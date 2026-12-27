@@ -19,6 +19,8 @@
   against S8R: linear, NLGEOM and frequencies of the rotating, bent strip.
 * Frequencies about an NLGEOM solution: unchanged by a rigid turn, the same in a
   second step and after a restart.
+* Buckling: four loads of a column against S8R, unchanged by a rigid turn; a
+  curved panel under pressure about NLGEOM solutions against S8R.
 * A layer without orientation uses that of the *SHELL SECTION card.
 """
 
@@ -283,6 +285,88 @@ def preloaded_modes(exe: Path, folder: Path, kind: str) -> None:
     check(len(again) == 5 and error < 1e-6 and change > 0.02,
           f"{kind} frequencies of the bent shell, second step and restart: difference {error:.1e}, "
           f"change by the preload {change:.0%}")
+
+
+def factors(dat: str) -> list[list[float]]:
+    """Buckling factors of every buckling step."""
+    return [[float(v) for v in re.findall(r"\n\s+\d+\s+(-?[\d.E+-]+)[ \t]*(?=\n)", s)]
+            for s in dat.split("B U C K L I N G   F A C T O R")[1:]]
+
+
+def preloaded_buckling(exe: Path, folder: Path, kind: str) -> None:
+    """Buckling of a column without preload, after a rigid turn, and of a
+    curved panel under pressure about an NLGEOM solution."""
+    layup = [(0.3, "HEAVY", 0.0), (0.2, "PLY", 45.0)]
+
+    def column(shell: str, angle: float, offset: float, steps: int = 1) -> list[list[float]]:
+        nx, ny = 32, 8
+        points, elements = grid("S4" if shell == "S8R" else shell, nx, ny, 20.0, 5.0)
+        if shell == "S8R":
+            points, elements = quadratic(points, elements)
+        root = [k + 1 for k, p in enumerate(points) if p[0] == 0.0]
+        tip = sorted((k + 1 for k, p in enumerate(points) if p[0] == 20.0), key=lambda n: points[n - 1][1])
+        weights = [(4.0 if k % 2 else 2.0) if shell == "S8R" else 1.0 for k in range(len(tip))]
+        weights[0] /= 2
+        weights[-1] /= 2
+        co, si = math.cos(angle), math.sin(angle)
+        lines = deck(shell, points, elements, layup, offset) + ["*BOUNDARY"] + [f"{n},1,6" for n in root]
+        if angle:
+            lines += ["*STEP,NLGEOM,INC=100", "*STATIC", "0.1,1.", "*BOUNDARY"] + [f"{n},5,5,{angle}" for n in root]
+            lines += ["*END STEP"]
+        for _ in range(steps):
+            lines += ["*STEP,PERTURBATION" if angle else "*STEP", "*BUCKLE", "4", "*BOUNDARY"]
+            lines += [f"{n},5,5,0." for n in root] + ["*CLOAD"]
+            for n, w in zip(tip, weights):
+                x, z = -w / sum(weights), 0.05 * w / sum(weights)
+                lines += [f"{n},1,{x * co + z * si:.14g}", f"{n},3,{-x * si + z * co:.14g}"]
+            lines += ["*END STEP"]
+        return factors(solve(exe, folder, f"column_{shell}", lines))
+
+    a, b = column(kind, 0.0, 0.0)[0], column("S8R", 0.0, 0.0)[0]
+    error = max(abs(p / q - 1) for p, q in zip(a, b))
+    check(len(a) == 4 and error < 0.015, f"{kind} column, four buckling loads against S8R: difference {error:.1e}")
+    flat, turned = column(kind, 0.0, 0.5)[0], column(kind, 1.2, 0.5, 2)
+    error = max(abs(p / q - 1) for step in turned for p, q in zip(step, flat))
+    check(len(turned) == 2 and error < 1e-3,
+          f"{kind} buckling loads after a rigid turn by 69 degrees, two steps: difference {error:.1e}")
+
+    def panel(shell: str, preload: float) -> float:
+        n, radius = 64 if shell != "S8R" else 24, 100.0
+        flat_points, elements = grid("S4" if shell == "S8R" else shell, n * 5 // 8, n, radius, math.pi / 2)
+        if shell == "S8R":
+            flat_points, elements = quadratic(flat_points, elements)
+        points = [[x, -radius * math.cos(a), radius * math.sin(a)] for x, a, _ in flat_points]
+        edge = [k + 1 for k, (x, a, _) in enumerate(flat_points)
+                if x in (0.0, radius) or min(a, math.pi / 2 - a) < 1e-9]
+        lines = ["*NODE,NSET=N"] + [f"{k + 1}," + ",".join(f"{v:.14g}" for v in p) for k, p in enumerate(points)]
+        lines += [f"*ELEMENT,TYPE={shell},ELSET=E"] + [f"{k + 1}," + ",".join(map(str, e)) for k, e in enumerate(elements)]
+        lines += ["*MATERIAL,NAME=M", "*ELASTIC", "70000.,0.3", f"*SHELL SECTION,ELSET=E,MATERIAL=M{FORM[shell]}", "1.",
+                  "*BOUNDARY"] + [f"{k},1,6" for k in edge]
+        if preload:
+            lines += ["*STEP,NLGEOM,INC=100", "*STATIC", "0.1,1.", "*DLOAD", f"E,P,{-preload}", "*END STEP"]
+        lines += ["*STEP,PERTURBATION" if preload else "*STEP", "*BUCKLE", "4", "*DLOAD", "E,P,-1.", "*END STEP"]
+        values = factors(solve(exe, folder, f"panel_{shell}", lines))[0]
+        return min((v for v in values if v > 0), default=-1.0)
+
+    for preload in (0.0, -0.55, 0.55):
+        a, b = (panel(shell, preload) for shell in (kind, "S8R"))
+        check(b > 0 and abs(a / b - 1) < 0.02, f"{kind} curved panel, pressure to buckling after a preload of {preload:g}: "
+                                               f"{a:.4f}, S8R {b:.4f}")
+
+
+def quadratic(points: list[Vector], quads: list[tuple[int, ...]]) -> tuple[list[Vector], list[tuple[int, ...]]]:
+    """S8R mesh from an S4 mesh."""
+    points, middle, elements = [p[:] for p in points], {}, []
+    for q in quads:
+        sides = []
+        for a, b in zip(q, q[1:] + q[:1]):
+            key = (min(a, b), max(a, b))
+            if key not in middle:
+                points.append([(u + v) / 2 for u, v in zip(points[a - 1], points[b - 1])])
+                middle[key] = len(points)
+            sides.append(middle[key])
+        elements.append(tuple(q) + tuple(sides))
+    return points, elements
 
 
 def layer_rows(dat: str, title: str) -> dict[tuple[int, int], Vector]:
@@ -554,6 +638,7 @@ def checks(exe: Path, folder: Path, kind: str) -> None:
                                                  f"difference {modes:.1e}")
 
     preloaded_modes(exe, folder, kind)
+    preloaded_buckling(exe, folder, kind)
     layer_stress(exe, folder, kind)
     turned_layers(exe, folder, kind)
     interlaminar_shear(exe, folder, kind)

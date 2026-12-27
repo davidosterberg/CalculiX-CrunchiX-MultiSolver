@@ -2789,6 +2789,68 @@ C     Construct and condense the full response only for the selected seed.
        RETURN
        END
 
+      SUBROUTINE mitc3p_tl_buckle_mat(XG,DU,ROT,VBUB,H,SEC,U1,KG18)
+C     Change KG18 of the condensed tangent with the section resultants
+C     that the small displacements U1 cause in the deformed element; the
+C     geometry stays at DU, ROT and the equilibrated bubble director VBUB.
+C     mitc3p_tl_metric_eval_cached forms the resultants CM*(G-MREF) from
+C     the products G of the vectors Y: with MREF=G-dG(U1) they are those
+C     of the increment dG.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H,SEC(49)
+      REAL*8, INTENT(IN) :: U1(18)
+      REAL*8, INTENT(OUT) :: KG18(18,18)
+      REAL*8 :: CM(21,21),MREF(21),VNDIR(3,3),DVNDIR(3,3,3)
+      REAL*8 :: HVNDIR(3,3,3,3),XCCACHE(3,3),ENERGY,F20(20),KMAT(20,20)
+      REAL*8 :: KFULL(20,20),KG20(20,20),T1,T2,T3,TC(20,18),DET
+      REAL*8 :: AI(2,2),U20(20),Y(3,6),D(3,6),V1B(3),V2B(3)
+      INTEGER :: I,J,K
+      CALL mitc3p_tl_metric_prepare_mat(XG,H,SEC,CM,MREF)
+      CALL mitc3p_tl_director_cache(XG,DU,ROT,VNDIR,DVNDIR,
+     &     HVNDIR,XCCACHE)
+      CALL mitc3p_tl_metric_eval_cached(CM,MREF,VBUB,VNDIR,DVNDIR,
+     &     HVNDIR,XCCACHE,1,ENERGY,F20,KMAT,KFULL,0,T1,T2,T3)
+C     The bubble follows the nodes: TC=d(20 DOFs)/d(18 DOFs).
+      DET=KFULL(19,19)*KFULL(20,20)-KFULL(19,20)*KFULL(20,19)
+      IF(ABS(DET).LE.1.D-14*MAXVAL(ABS(KFULL(19:20,19:20)))**2) THEN
+        WRITE(*,*) '*ERROR in mitc3p_tl_buckle_mat: singular bubble'
+        CALL EXIT(201)
+      ENDIF
+      AI(1,:)=(/KFULL(20,20),-KFULL(19,20)/)/DET
+      AI(2,:)=(/-KFULL(20,19),KFULL(19,19)/)/DET
+      TC=0.D0
+      DO I=1,18
+        TC(I,I)=1.D0
+      ENDDO
+      TC(19:20,:)=-MATMUL(AI,KFULL(19:20,1:18))
+      U20=MATMUL(TC,U1)
+C     Vectors Y as in mitc3p_tl_metric_eval_cached and their increments.
+      Y(:,1)=XCCACHE(:,2)-XCCACHE(:,1)
+      Y(:,2)=XCCACHE(:,3)-XCCACHE(:,1)
+      Y(:,3:5)=VNDIR
+      Y(:,6)=VBUB/SQRT(DOT_PRODUCT(VBUB,VBUB))
+      CALL mitc3p_bubble_frame(Y(:,6),V1B,V2B)
+      D(:,1)=U20(7:9)-U20(1:3)
+      D(:,2)=U20(13:15)-U20(1:3)
+      DO I=1,3
+        D(:,I+2)=MATMUL(DVNDIR(:,:,I),U20(6*I-2:6*I))
+      ENDDO
+      D(:,6)=-V2B*U20(19)+V1B*U20(20)
+      K=0
+      DO J=1,6
+        DO I=1,J
+          K=K+1
+          MREF(K)=DOT_PRODUCT(Y(:,I),Y(:,J))-
+     &         DOT_PRODUCT(D(:,I),Y(:,J))-DOT_PRODUCT(Y(:,I),D(:,J))
+        ENDDO
+      ENDDO
+      CALL mitc3p_tl_metric_eval_cached(CM,MREF,VBUB,VNDIR,DVNDIR,
+     &     HVNDIR,XCCACHE,1,ENERGY,F20,KMAT,KFULL,0,T1,T2,T3)
+      KG20=KFULL-KMAT
+      KG18=MATMUL(TRANSPOSE(TC),MATMUL(KG20,TC))
+      RETURN
+      END
+
       SUBROUTINE mitc3p_tl_internal_force_recovery(XG,DU,ROT,VBUB,
      &     AOFF,H,SEC,GD,IELEM,ITIMER,ENERGY,F18,VBOUT,NITER,IFAIL,
      &     TTOTAL,TLOOP,TFINAL,THESS,TSTRAIN,TMATERIAL,TGEOMETRIC)

@@ -8,8 +8,8 @@
      &     element_state_values,element_state_offset,
      &     element_state_length,element_state_schema)
       implicit none
-      logical nonlin
-      real*8 ucg(18)
+      logical nonlin,loadstiff
+      real*8 ucg(18),u1(18),umid(18)
       integer mi(*)
       integer*8 element_state_offset,element_state_length,
      &     element_state_schema
@@ -103,8 +103,10 @@ C     Section points with the linear stress distribution of a laminate.
       islin=1
       if(nlayer.gt.1) islin=13
 C     The state is supplied in nonlinear increments and in a perturbation
-C     frequency step about a nonlinear solution, see mafillsmmain.
+C     frequency or buckling step about a nonlinear solution, see
+C     mafillsmmain. A buckling step has no load stiffness.
       nonlin=(element_state_length.eq.3).and.(nmethod.le.2)
+      loadstiff=(nonlin.and.(iperturb(1).ne.1)).or.(mass.eq.1)
       s=0.d0
       sm=0.d0
       ff=0.d0
@@ -112,6 +114,41 @@ C     frequency step about a nonlinear solution, see mafillsmmain.
        call mitc3p_kglobal_nodal_mat(xg,hn,sec,g,kg)
        call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
        kbase=kg
+      if((buckling.eq.1).and.
+     &   (maxval(abs(hn-h)).le.1.d-10*h)) then
+C       Stresses of the buckling load in the shell, which has the deformed
+C       shape of a nonlinear preload. The offset arm carries the change of
+C       the midsurface forces. Variable thickness: see below.
+        do j=1,3
+          call ccx_element_state_get_buckling(kon(indexe+j),
+     &         ul(6*j-5),u1(6*j-5))
+        enddo
+        call mitc3p_offset_state(xg,hn,offset1,ul,uoff,aoff)
+        do j=1,3
+          do i=1,3
+            du(i,j)=uoff(6*(j-1)+i)
+            rot(i,j)=uoff(6*(j-1)+i+3)
+          enddo
+        enddo
+        umid=matmul(aoff,u1)
+        do i=1,3
+          vbub(i)=tm(3,i)
+          if(element_state_length.eq.3)
+     &         vbub(i)=element_state_values(element_state_offset+i)
+        enddo
+        call mitc3p_tl_bubble_equilibrium_mat(xg,du,rot,vbub,h,sec,
+     &         1.d-8,30,energy,f18,ktl,vbout,niter,ifail,nelem)
+        if(ifail.ne.0) then
+          write(*,*) '*ERROR in e_c3d_mitc3p: bubble equilibrium'
+          write(*,*) '       failed for buckling, element ',nelem
+          call exit(201)
+        endif
+        call mitc3p_tl_buckle_mat(xg,du,rot,vbout,h,sec,umid,kg)
+        umid=matmul(ktl,umid)
+        call mitc3p_offset_tangent(xg,hn,offset1,ul,umid,aoff,kg)
+        sm(1:18,1:18)=-kg
+        return
+      endif
       if(buckling.eq.1) then
         call mitc3p_kg_nodal(xg,stx(1,islin,nelem),hn,kg)
         call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
@@ -211,8 +248,8 @@ C       internal-force reconstruction correction into fext.
             ff(1:18)=ff(1:18)+fpres
 C           Load stiffness: not in a linear static or buckling step, as for
 C           the other elements.
-            if(nonlin.or.((mass.eq.1).and.((iperturb(1).eq.1).or.
-     &           (iperturb(2).eq.1))))
+            if(loadstiff.and.(nonlin.or.(iperturb(1).eq.1).or.
+     &           (iperturb(2).eq.1)))
      &           s(1:18,1:18)=s(1:18,1:18)-kpres
           enddo
         endif
@@ -262,10 +299,10 @@ C       static analysis.
      &       p1,p2,mg,fbody,ktl)
         if(rhsi.eq.1) ff(1:18)=ff(1:18)+
      &       matmul(transpose(acg),fbody)
-        if(nonlin) then
+        if(nonlin.and.loadstiff) then
           call mitc3p_offset_tangent(xg,hn,offcg,ul,fbody,acg,ktl)
           s(1:18,1:18)=s(1:18,1:18)-ktl
-        elseif(mass.eq.1) then
+        elseif(loadstiff) then
           s(1:18,1:18)=s(1:18,1:18)-
      &         matmul(transpose(acg),matmul(ktl,acg))
         endif

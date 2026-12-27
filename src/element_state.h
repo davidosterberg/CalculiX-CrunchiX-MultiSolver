@@ -53,6 +53,11 @@ int ccx_element_state_increment_is_open(const CcxElementState *state);
  * step calls set_linear. */
 int ccx_element_state_is_nonlinear(const CcxElementState *state);
 void ccx_element_state_set_linear(CcxElementState *state);
+/* Buckling: nodal displacements (mi[1]+1 values per node) of a nonlinear
+ * preload (NULL: undeformed shell) and of the buckling load, read by the shell elements
+ * during assembly of the buckling matrix; NULL afterwards. */
+void ccx_element_state_set_buckling(const double *preload,
+                                    const double *increment, int mt);
 size_t ccx_element_state_record_length(const CcxElementState *state,
                                        size_t element);
 uint64_t ccx_element_state_schema(const CcxElementState *state,

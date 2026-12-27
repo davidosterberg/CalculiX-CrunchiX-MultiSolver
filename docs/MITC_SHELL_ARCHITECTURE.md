@@ -530,8 +530,16 @@ Conventions and assumptions:
 - `OFFSET` on a curved shell: the bending deflection of a ring with the nodes on
   the outer surface is too large by `h/(2*R)`, on any mesh; the buckling load of a
   clamped cylindrical panel is 0.5% to 1.3% too low for `h/R` of 0.01 to 0.03.
-- Limits: the stresses and strains of a mode shape, the Coriolis matrix with
-  `OFFSET`, and `*BUCKLE` after an `NLGEOM` step refer to the undeformed shell.
+- `*BUCKLE` uses the change of the exact tangent with the stresses of the buckling
+  load (`mitc4p_tl_metric_buckle`, `mitc3p_tl_buckle_mat`), in a `PERTURBATION`
+  step after `NLGEOM` in the deformed shell. As for the other elements a buckling
+  step has no load stiffness of pressure. Four buckling loads of an unsymmetric
+  column agree with S8R within 0.4%; the former initial-stress matrix gave higher
+  modes up to 5% too low. It is still used for S3 with variable nodal thickness
+  and for the stresses of a linear preload. After the step the displacements of
+  the nonlinear preload are restored, for further perturbation steps.
+- Limits: the stresses and strains of a mode shape and the Coriolis matrix with
+  `OFFSET` refer to the undeformed shell.
 - S4 uses the same section data as S3. Its strain is a quadratic polynomial of
   the thickness coordinate at every Gauss point, so the five moments of the
   plane-stress stiffness integrate the preintegrated S4 response exactly

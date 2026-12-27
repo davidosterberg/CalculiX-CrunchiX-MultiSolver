@@ -8,8 +8,8 @@
      &     element_state_offset,element_state_length,
      &     element_state_schema)
       implicit none
-      logical nonlin
-      real*8 ucg(24)
+      logical nonlin,loadstiff
+      real*8 ucg(24),u1(24),umid(24)
       integer mi(*)
       integer*8 element_state_offset,element_state_length,
      &     element_state_schema
@@ -93,15 +93,35 @@ C     Section points with the linear stress distribution of a laminate.
       islin=1
       if(nlayer.gt.1) islin=17
 C     The state is supplied in nonlinear increments and in a perturbation
-C     frequency step about a nonlinear solution, see mafillsmmain.
+C     frequency or buckling step about a nonlinear solution, see
+C     mafillsmmain. A buckling step has no load stiffness.
       nonlin=(element_state_length.eq.1).and.(nmethod.le.2)
+      loadstiff=(nonlin.and.(iperturb(1).ne.1)).or.(mass.eq.1)
       s=0.d0
       sm=0.d0
       ff=0.d0
       if(buckling.eq.1) then
-        call mitc4p_kg_nodal(xg,stx(1,islin,nelem),hn,kg)
-        call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
-        sm(1:24,1:24)=kg
+C       Stresses of the buckling load in the shell, which has the deformed
+C       shape of a nonlinear preload. The offset arm carries the change of
+C       the midsurface forces.
+        do j=1,4
+          call ccx_element_state_get_buckling(kon(indexe+j),
+     &         ul(6*j-5),u1(6*j-5))
+        enddo
+        call mitc4p_offset_state(xg,hn,offset1,ul,uoff,aoff)
+        do j=1,4
+          do i=1,3
+            du(i,j)=uoff(6*(j-1)+i)
+            rot(i,j)=uoff(6*(j-1)+i+3)
+          enddo
+        enddo
+        umid=matmul(aoff,u1)
+        call mitc4p_tl_metric_prepare_mat(xg,hn,sec,cm)
+        call mitc4p_tl_metric_eval(cm,xg,du,rot,1,energy,fint,ktl)
+        call mitc4p_tl_metric_buckle(cm,xg,du,rot,umid,kg)
+        umid=matmul(ktl,umid)
+        call mitc4p_offset_tangent(xg,hn,offset1,ul,umid,aoff,kg)
+        sm(1:24,1:24)=-kg
         return
       endif
       if(element_state_length.gt.0) then
@@ -175,8 +195,8 @@ C       resultsmech_mitc4p, so ff holds external loads only.
             ff(1:24)=ff(1:24)+fpres
 C           Load stiffness: not in a linear static or buckling step, as for
 C           the other elements.
-            if(nonlin.or.((mass.eq.1).and.((iperturb(1).eq.1).or.
-     &           (iperturb(2).eq.1))))
+            if(loadstiff.and.(nonlin.or.(iperturb(1).eq.1).or.
+     &           (iperturb(2).eq.1)))
      &           s(1:24,1:24)=s(1:24,1:24)-kpres
           enddo
         endif
@@ -205,10 +225,10 @@ C       static analysis.
      &       p1,p2,mgload,fbody,ktl)
         if(rhsi.eq.1) ff(1:24)=ff(1:24)+
      &       matmul(transpose(acg),fbody)
-        if(nonlin) then
+        if(nonlin.and.loadstiff) then
           call mitc4p_offset_tangent(xg,hn,offcg,ul,fbody,acg,ktl)
           s(1:24,1:24)=s(1:24,1:24)-ktl
-        elseif(mass.eq.1) then
+        elseif(loadstiff) then
           s(1:24,1:24)=s(1:24,1:24)-
      &         matmul(transpose(acg),matmul(ktl,acg))
         endif

@@ -269,11 +269,11 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
   ccx_element_state_trial_view(element_state,&thread_args[0].state_view);
 
   /* native shells: the state is used within nonlinear increments and for a
-     perturbation frequency step about a nonlinear solution */
+     perturbation frequency or buckling step about a nonlinear solution (only
+     these pass a state with iperturb[0]=1) */
 
   use_state=ccx_element_state_increment_is_open(element_state)||
-    ((*nmethod==2)&&(iperturb[0]==1)&&
-     ccx_element_state_is_nonlinear(element_state));
+    ((iperturb[0]==1)&&ccx_element_state_is_nonlinear(element_state));
   for(i=0; i<num_cpus; i++)  {
     thread_args[i].index=i;
     if(i>0) thread_args[i].state_view=thread_args[0].state_view;

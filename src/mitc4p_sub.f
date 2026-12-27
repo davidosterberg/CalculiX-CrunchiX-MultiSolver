@@ -879,9 +879,41 @@ C     global additive nodal DOFs, without drilling.
       REAL*8, INTENT(IN) :: CM(28,28),XG(4,3),DU(3,4),ROT(3,4)
       INTEGER, INTENT(IN) :: ITANGENT
       REAL*8, INTENT(OUT) :: ENERGY,FINT(24),KT(24,24)
-      REAL*8 :: C(4,3),Y(3,7),Y0(3,7),DY(3,7,24),DV(3,3),HV(3,3,3)
-      REAL*8 :: DM(28),W(28),BM(28,24),CB(28,24),SW(7,7),PY(3,7)
-      REAL*8 :: JY(21,24),SJ(21,24),SY(3,7,24),VN0(3),X(3,4)
+      REAL*8 :: Y(3,7),DY(3,7,24),VN0(3)
+      REAL*8 :: DM(28),W(28),BM(28,24),CB(28,24),KG(24,24)
+      CALL mitc4p_tl_metric_kin(XG,DU,ROT,Y,DY,VN0,DM,BM)
+      W=MATMUL(CM,DM)
+      ENERGY=0.5D0*DOT_PRODUCT(DM,W)
+      FINT=MATMUL(W,BM)
+      IF(ITANGENT.EQ.0) RETURN
+      CB=MATMUL(CM,BM)
+      KT=MATMUL(TRANSPOSE(BM),CB)
+      CALL mitc4p_tl_metric_geo(Y,DY,VN0,ROT,W,KG)
+      KT=KT+KG
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_metric_buckle(CM,XG,DU,ROT,U1,KG)
+C     Change KG of the tangent of mitc4p_tl_metric_eval with the section
+C     resultants that the small displacements U1 cause in the deformed
+C     element; the geometry stays at DU, ROT.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: CM(28,28),XG(4,3),DU(3,4),ROT(3,4),U1(24)
+      REAL*8, INTENT(OUT) :: KG(24,24)
+      REAL*8 :: Y(3,7),DY(3,7,24),VN0(3),DM(28),W(28),BM(28,24)
+      CALL mitc4p_tl_metric_kin(XG,DU,ROT,Y,DY,VN0,DM,BM)
+      W=MATMUL(CM,MATMUL(BM,U1))
+      CALL mitc4p_tl_metric_geo(Y,DY,VN0,ROT,W,KG)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_metric_kin(XG,DU,ROT,Y,DY,VN0,DM,BM)
+C     Vectors Y of mitc4p_tl_metric_prepare_mat, their derivatives DY, the
+C     change DM of their products and its derivative BM.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4)
+      REAL*8, INTENT(OUT) :: Y(3,7),DY(3,7,24),VN0(3),DM(28),BM(28,24)
+      REAL*8 :: C(4,3),Y0(3,7),DV(3,3),X(3,4)
       INTEGER :: I,J,K,L,A,M
       C(:,1)=0.25D0*(/-1.D0,1.D0,1.D0,-1.D0/)
       C(:,2)=0.25D0*(/-1.D0,-1.D0,1.D0,1.D0/)
@@ -913,12 +945,18 @@ C     global additive nodal DOFs, without drilling.
           ENDDO
         ENDDO
       ENDDO
-      W=MATMUL(CM,DM)
-      ENERGY=0.5D0*DOT_PRODUCT(DM,W)
-      FINT=MATMUL(W,BM)
-      IF(ITANGENT.EQ.0) RETURN
-      CB=MATMUL(CM,BM)
-      KT=MATMUL(TRANSPOSE(BM),CB)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_metric_geo(Y,DY,VN0,ROT,W,KG)
+C     Geometric part of the tangent for the resultants W, conjugate to the
+C     products of the vectors Y.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Y(3,7),DY(3,7,24),VN0(3),ROT(3,4),W(28)
+      REAL*8, INTENT(OUT) :: KG(24,24)
+      REAL*8 :: SW(7,7),PY(3,7),JY(21,24),SJ(21,24),SY(3,7,24)
+      REAL*8 :: HV(3,3,3)
+      INTEGER :: I,J,K,L,A,M
       K=0
       DO J=1,7
         DO I=1,J
@@ -934,12 +972,12 @@ C     global additive nodal DOFs, without drilling.
       ENDDO
       JY=RESHAPE(DY,(/21,24/))
       SJ=RESHAPE(SY,(/21,24/))
-      KT=KT+MATMUL(TRANSPOSE(JY),SJ)
+      KG=MATMUL(TRANSPOSE(JY),SJ)
       DO I=1,4
         CALL mitc4p_director_hessian(VN0,ROT(:,I),HV)
         DO L=1,3
           DO A=1,3
-            KT(6*I-3+A,6*I-3+L)=KT(6*I-3+A,6*I-3+L)+
+            KG(6*I-3+A,6*I-3+L)=KG(6*I-3+A,6*I-3+L)+
      &           DOT_PRODUCT(PY(:,3+I),HV(:,A,L))
           ENDDO
         ENDDO

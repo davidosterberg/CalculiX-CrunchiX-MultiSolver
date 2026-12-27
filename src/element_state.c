@@ -118,6 +118,31 @@ void ccx_element_state_set_active(CcxElementState *state, int nonlinear_geometry
     active_element_nlgeom=(state!=NULL && nonlinear_geometry!=0) ? 1 : 0;
 }
 
+static const double *buckling_preload=NULL,*buckling_increment=NULL;
+static int buckling_mt=0;
+
+void ccx_element_state_set_buckling(const double *preload,
+                                    const double *increment, int mt)
+{
+    buckling_preload=preload;
+    buckling_increment=increment;
+    buckling_mt=mt;
+}
+
+void FORTRAN(ccx_element_state_get_buckling,(ITG *node,double *preload,
+                                             double *increment))
+{
+    /* six displacement components of a node */
+    size_t first=(size_t)buckling_mt*(size_t)(*node-1)+1;
+    if(buckling_increment==NULL || buckling_mt<7){
+        printf("*ERROR in element_state: no displacements for buckling\n");
+        exit(201);
+    }
+    if(buckling_preload==NULL) memset(preload,0,6*sizeof(double));
+    else memcpy(preload,buckling_preload+first,6*sizeof(double));
+    memcpy(increment,buckling_increment+first,6*sizeof(double));
+}
+
 void FORTRAN(ccx_element_state_get_nlgeom,(ITG *value))
 {
     *value=active_element_nlgeom;

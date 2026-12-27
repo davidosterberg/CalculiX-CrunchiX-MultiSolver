@@ -81,7 +81,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	      double *thicke,char *jobnamec,ITG *nmat,ITG *ielprop,
 	      double *prop,char *orname,char *typeboun,double *t0g,
 	      double *t1g,ITG *mcs,ITG *istep,ITG *imastload,
-	      double *pmastload){
+	      double *pmastload,CcxElementState *element_state){
   
   char bmat[2]="G",which[3]="LM",howmny[2]="A",fneig[132]="",
     description[13]="            ",*tieset=NULL;
@@ -110,7 +110,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
     *emeini=NULL,*doubleglob=NULL,*au=NULL,*clearini=NULL,
     *ad=NULL,*b=NULL,*aub=NULL,*adb=NULL,*pslavsurf=NULL,*pmastsurf=NULL,
     *cdnr=NULL,*cdni=NULL,*energyini=NULL,*energy=NULL,*smscale=NULL,
-    *aut=NULL,*dam=NULL,*damn=NULL,*errn=NULL;
+    *aut=NULL,*dam=NULL,*damn=NULL,*errn=NULL,*vpre=NULL;
 
   FILE *f1;
 
@@ -269,7 +269,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload,NULL);
+		 imastload,pmastload,element_state);
   }
 
   /* determining the right hand side */
@@ -445,6 +445,15 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	    &intscheme,physcon,dam,damn,iponoel);
   }
 
+  /* native shells use the displacements of the buckling load and, for a
+     nonlinear preload, buckle about its deformed shape, which is kept */
+
+  if((iperturb[0]==1)&&ccx_element_state_is_nonlinear(element_state)){
+    NNEW(vpre,double,mt**nk);
+    memcpy(vpre,vold,sizeof(double)*mt**nk);
+  }
+  ccx_element_state_set_buckling(vpre,vold,mt);
+
   for(k=0;k<mt**nk;++k){
     vold[k]=v[k];
   }
@@ -527,10 +536,18 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload,NULL);
+		 imastload,pmastload,element_state);
   }
 
   SFREE(stx);SFREE(fext);
+
+  /* the state belongs to the preload: later steps continue from there */
+
+  ccx_element_state_set_buckling(NULL,NULL,0);
+  if(vpre!=NULL){
+    memcpy(vold,vpre,sizeof(double)*mt**nk);
+    SFREE(vpre);
+  }
 
   if(*nmethod==1){SFREE(iponoel);return;}
 
