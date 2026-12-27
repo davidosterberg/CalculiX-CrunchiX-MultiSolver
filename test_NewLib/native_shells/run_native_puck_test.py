@@ -184,7 +184,7 @@ def interlaminar(exe: Path, folder: Path, kind: str) -> None:
     again = max(v[0][0] for v in ur_rows(dat).values())
     check(abs(again - 1) < 1e-5, f"{kind} UR is proportional to the load: {worst:.4f}, load divided by it gives {again:.6f}")
 
-    data, names = read_vtu(folder / "beam_shells.1.vtu")
+    data, names = read_vtu(folder / "beam_elements.1.vtu")
     good = names["UR_PLY001"] == "UR FIBRE INTERFIBRE MODE" and all(math.isnan(v) for v in data["UR_PLY003"][1])
     for e in range(len(elements)):
         plies = {k[1]: v for k, v in ratios.items() if k[0] == e + 1}
@@ -193,7 +193,7 @@ def interlaminar(exe: Path, folder: Path, kind: str) -> None:
         good &= data["URMAX_MODE"][1][e] == MODES.index(plies[best][1]) + 11
         for p, (values, _) in plies.items():
             good &= all(abs(a - b) < 1e-5 * (1 + b) for a, b in zip(data[f"UR_PLY{p:03d}"][1][4 * e:], values))
-    raw = (folder / "beam_shells.1.vtu").read_bytes()
+    raw = (folder / "beam_elements.1.vtu").read_bytes()
     legend = raw[raw.index(b'Name="UR_MODES"'):raw.index(b"</Array>")].split(b">")[1].split()
     legend = "".join(chr(int(v)) for v in legend[:-1]).split()
     good &= raw.count(b"<FieldData>") == 1  # VTK reads only the first one

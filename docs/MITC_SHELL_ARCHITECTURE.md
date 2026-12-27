@@ -586,7 +586,9 @@ S, E, URMAX
 ```
 
 writes `<job>_<elset>.<n>.vtu` and the time series `<job>_<elset>.pvd` for ParaView
-(`elvtu.c`); without `ELSET` all native S3 and S4 shells, `<job>_shells`. It is a
+(`elvtu.c`); without `ELSET` all elements, `<job>_elements`. Written are native S3
+and S4 shells, all C3D solids and the solids into which CalculiX expands other
+shells, plane elements and beams. It is a
 step card for static, dynamic, frequency and buckling steps, placed after the
 procedure card. It can be repeated for other sets, holds for the next steps
 until a step contains new `*EL VTU` cards, and has to be repeated after a restart.
@@ -597,6 +599,17 @@ the step counts.
   them within the element and never averaged, so jumps between layups and
   between elements remain visible. `NODE` and `ELEMENT` are the numbers of the
   input; `U` and `ROTATION` are the nodal displacements for warping.
+- Solids have `S`, `S_MISES` and `E` extrapolated within the element, with jumps
+  between the elements, and `S_AVG`, `S_AVG_MISES`, `E_AVG`, the mean at the node
+  over all solids of the model with the same material. The difference of the two
+  shows where the mesh is too coarse. The extrapolation is that of the `.frd` file
+  (`extrapolate.f` supplies the matrices); its nodal values are `S_AVG` except
+  where different materials meet, which it averages. `E` of solids is the total
+  strain. Global axes, Cauchy stress in `NLGEOM`.
+- No stresses: layers of expanded composite shells (S8R, S6) and beam sections with
+  their own integration scheme.
+- All elements of a file have all arrays: with solids and thick layups in one file
+  the empty ply values of the solids take space; separate element sets avoid it.
 - Layered elements (`COMPOSITE`, or one orthotropic layer) have `S_PLY001`.. with
   `S11 S22 S12 S13 S23` and `E_PLY001`.. with `E11 E22 E12` (tensor shear), at the
   bottom (`_BOT`) and the top (`_TOP`) of the ply, in its material axes.

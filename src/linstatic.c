@@ -893,7 +893,6 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	    islavquadel,aut,irowt,jqt,&mortartrafoflag,
 	    &intscheme,physcon,dam,damn,iponoel);
 
-    SFREE(eei);
     if(*nener==1){
       SFREE(stiini);SFREE(emeini);SFREE(enerini);}
 
@@ -928,11 +927,12 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  thicke,jobnamec,output,qfx,cdn,mortar,cdnr,cdni,nmat,ielprop,
 	  prop,sti,damn,&errn,accold);
 
-    elvtu(co,v,stx,eme,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
+    elvtu(co,v,stx,eme,eei,nk,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
 	  thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,&iinc,
 	  &mode);
       if(strcmp1(&filab[1044],"ZZS")==0){SFREE(ipneigh);SFREE(neigh);}
     }
+    SFREE(eei);
 
     /* mesh refinement */
   

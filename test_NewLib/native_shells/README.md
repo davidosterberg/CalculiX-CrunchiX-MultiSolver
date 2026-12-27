@@ -427,6 +427,12 @@ solid mesh and S8R, and the ParaView files of `*EL VTU`, run:
 python test_NewLib/native_shells/run_native_laminate_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
+To check `*EL VTU` for solids against the `.frd` file, run:
+
+```bash
+python test_NewLib/native_shells/run_el_vtu_solid_test.py   --ccx build/mitc3p/CalculiX.exe
+```
+
 To check the utilization ratio of Puck (`*FAIL STRESS`, `UR`, `URMAX`), run:
 
 ```bash

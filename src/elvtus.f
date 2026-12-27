@@ -20,7 +20,8 @@
      &     istat,n,iline,ipol,inl,ipoinp,inp,itpamp,ipoinpc,ier)
 !
 !     reading the *EL VTU cards in the input deck: element results of
-!     native S3 and S4 shells in .vtu files, not averaged at the nodes
+!     shells and solids in .vtu files, not averaged at the nodes; solids
+!     also with the nodal means
 !
 !     *EL VTU,ELSET=..,FREQUENCY=..
 !     S,E,UR,URMAX

@@ -14,10 +14,10 @@
 /*     along with this program; if not, write to the Free Software       */
 /*     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.         */
 
-/* *EL VTU: element results of the native S3 and S4 shells for ParaView.
-   Every element has its own copy of its nodes, so that values extrapolated
-   from the section points are neither averaged between elements nor mixed
-   between layups. One file per element set and output time, and a .pvd file
+/* *EL VTU: element results of shells and solids for ParaView. Every element
+   has its own copy of its nodes, so that values extrapolated from the
+   integration or section points are neither averaged between elements nor
+   mixed between layups. Solids also have the nodal means. One file per element set and output time, and a .pvd file
    per element set with the time series. */
 
 #include <stdio.h>
@@ -43,7 +43,7 @@
 #define VTU_URMAX 8
 
 typedef struct{
-  char name[82];       /* element set, empty for all native shells */
+  char name[82];       /* element set, empty for all elements */
   ITG labels;          /* requested results, 0: inactive */
   ITG nframes;
   double *times;       /* time of each frame */
@@ -117,20 +117,219 @@ typedef struct{
   long long start;     /* position of the values in the file */
 }VtuArray;
 
-enum{A_DISP,A_ROT,A_NODE,A_PLY,A_FACE,A_MISES,
+enum{A_DISP,A_ROT,A_NODE,A_PLY,A_FACE,A_MISES,A_SOLID,A_SOLID_MISES,
      C_UR,C_URMAX,C_URMAX_PLY,C_URMAX_MODE};      /* C_: value per element */
 
 typedef struct{
-  double *co,*v,*stx,*eme,*orab,*thicke;
+  double *co,*v,*stx,*eme,*eei,*orab,*thicke;
   ITG *kon,*ipkon,*mi,*ielmat,*ielorien,*norien,*nelcon;
   char *lakon;
+  ITG nk,ne;
 }VtuModel;
+
+static int node_count(VtuModel *m,ITG e){
+
+  /* native shells and solids, also those of expanded 2D and beam elements;
+     0: element is not written */
+
+  char *l=&m->lakon[8*e];
+
+  if(m->ipkon[e]<0) return 0;
+  if(l[0]=='S') return (l[1]=='3')?3:(l[1]=='4')?4:0;
+  if(strncmp(l,"C3D",3)!=0) return 0;
+  if(l[3]=='2') return 20;
+  if(l[3]=='1') return (l[4]=='0')?10:(l[4]=='5')?15:0;
+  if((l[3]=='8')||(l[3]=='6')||(l[3]=='4')) return l[3]-'0';
+  return 0;
+}
+
+static int is_shell(VtuModel *m,ITG e){return m->lakon[8*e]=='S';}
+
+/* Extrapolation from the integration points to the nodes. The matrix of an
+   element type is that of extrapolate.f, which also forms the nodal values of
+   the .frd file; it is obtained by extrapolating unit values. */
+
+typedef struct{
+  char lakon[8];
+  int nope,npoint;
+  double w[20*27];            /* w[27*node+point] */
+}VtuExtrapolation;
+
+static VtuExtrapolation *schemes=NULL;
+static int nschemes=0;
+
+static VtuExtrapolation *extrapolation(VtuModel *m,ITG e){
+  char *lakon=&m->lakon[8*e],cflag=' ';
+  int i,k,p;
+  ITG ipkon=0,inum[20],kon[20],nfield=6,nk=20,ne=1,ndim=6,zero=0,ielmat[500];
+  double yi[6*500],yn[6*20],dum=0.;
+  VtuExtrapolation *x;
+
+  for(i=0;i<nschemes;i++)
+    if(memcmp(schemes[i].lakon,lakon,8)==0) return &schemes[i];
+  RENEW(schemes,VtuExtrapolation,nschemes+1);
+  x=&schemes[nschemes++];
+  memset(x,0,sizeof(VtuExtrapolation));
+  memcpy(x->lakon,lakon,8);
+  x->nope=node_count(m,e);
+
+  /* no values: layers of expanded composite shells, beam sections with an
+     integration scheme of their own */
+
+  if((strncmp(&lakon[6],"LC",2)==0)||(m->mi[0]>500)||(m->mi[2]>500)||
+     ((strncmp(&lakon[3],"20RB",4)==0)&&(lakon[7]!='R')&&(lakon[7]!='C')))
+    return x;
+  if(strncmp(&lakon[3],"20R",3)==0) x->npoint=8;
+  else if(lakon[3]=='2') x->npoint=27;
+  else if(strncmp(&lakon[3],"8R",2)==0) x->npoint=1;
+  else if(lakon[3]=='8') x->npoint=8;
+  else if(strncmp(&lakon[3],"10",2)==0) x->npoint=4;
+  else if(lakon[3]=='4') x->npoint=1;
+  else if(lakon[3]=='1') x->npoint=9;
+  else x->npoint=2;
+  if(x->npoint>m->mi[0]) x->npoint=(int)m->mi[0];
+  for(i=0;i<20;i++) kon[i]=i+1;
+  for(i=0;i<500;i++) ielmat[i]=1;
+
+  /* six points at a time, one in every component */
+
+  for(p=0;p<x->npoint;p+=6){
+    memset(yi,0,sizeof(yi));
+    for(k=0;(k<6)&&(p+k<x->npoint);k++) yi[6*(p+k)+k]=1.;
+    FORTRAN(extrapolate,(yi,yn,&ipkon,inum,kon,lakon,&nfield,&nk,&ne,m->mi,
+			 &ndim,&dum,&zero,m->co,&zero,&cflag,m->v,&zero,ielmat,
+			 &dum,&zero,&dum));
+    for(i=0;i<x->nope;i++)
+      for(k=0;(k<6)&&(p+k<x->npoint);k++) x->w[27*i+p+k]=yn[6*i+k];
+  }
+  return x;
+}
+
+static void solid_values(VtuModel *m,ITG e,VtuExtrapolation *x,double *yi,
+			 double *q){
+
+  /* q(6,node): xx,yy,zz,xy,yz,xz, the order of VTK */
+
+  static const int order[6]={0,1,2,3,5,4};
+  double *y=&yi[6*m->mi[0]*e];
+  int i,k,p;
+
+  for(i=0;i<x->nope;i++){
+    for(k=0;k<6;k++){
+      double sum=0.;
+      for(p=0;p<x->npoint;p++) sum+=x->w[27*i+p]*y[6*p+order[k]];
+      q[6*i+k]=(x->npoint>0)?sum:NAN;
+    }
+  }
+}
+
+static float *solid_field(VtuModel *m,ITG *elements,ITG nelements,
+			  uint64_t npoints,double *yi,int mean){
+
+  /* tensor at every point of the file, NaN at shells. mean!=0: mean of all
+     solids of the model with the same material at the node; between different
+     materials a jump is real and not averaged */
+
+  float *out=NULL;
+  double *sum=NULL;
+  int nope;
+  ITG i,j,k,e,n,imat,nmat=0,*first=NULL,*member=NULL,*count=NULL;
+  uint64_t *at=NULL,point=0;
+  VtuExtrapolation **scheme=NULL;
+
+  NNEW(out,float,6*npoints);
+  NNEW(at,uint64_t,m->ne);              /* position+1 of selected elements */
+  for(i=0;i<nelements;i++){
+    nope=node_count(m,elements[i]);
+    at[elements[i]]=point+1;
+    if(is_shell(m,elements[i])){
+      for(j=0;j<6*nope;j++) out[6*point+j]=NAN;
+    }
+    point+=nope;
+  }
+
+  /* the list of schemes may move while it grows */
+
+  for(e=0;e<m->ne;e++)
+    if((node_count(m,e)>0)&&!is_shell(m,e)) extrapolation(m,e);
+  NNEW(scheme,VtuExtrapolation *,m->ne);
+  for(e=0;e<m->ne;e++)
+    if((node_count(m,e)>0)&&!is_shell(m,e)) scheme[e]=extrapolation(m,e);
+
+  if(!mean){
+#pragma omp parallel for private(j) schedule(static)
+    for(i=0;i<nelements;i++){
+      double q[120];
+      ITG el=elements[i];
+      if(scheme[el]==NULL) continue;
+      solid_values(m,el,scheme[el],yi,q);
+      for(j=0;j<6*scheme[el]->nope;j++) out[6*(at[el]-1)+j]=(float)q[j];
+    }
+  }else{
+
+    /* elements sorted by material */
+
+    for(e=0;e<m->ne;e++)
+      if((scheme[e]!=NULL)&&(m->ielmat[e*m->mi[2]]>nmat))
+	nmat=m->ielmat[e*m->mi[2]];
+    NNEW(first,ITG,nmat+2);
+    NNEW(member,ITG,m->ne+1);
+    for(e=0;e<m->ne;e++)
+      if((scheme[e]!=NULL)&&(m->ielmat[e*m->mi[2]]>0))
+	first[m->ielmat[e*m->mi[2]]+1]++;
+    for(i=1;i<nmat+2;i++) first[i]+=first[i-1];
+    for(e=0;e<m->ne;e++)
+      if((scheme[e]!=NULL)&&(m->ielmat[e*m->mi[2]]>0))
+	member[first[m->ielmat[e*m->mi[2]]]++]=e;
+    NNEW(sum,double,6*m->nk);
+    NNEW(count,ITG,m->nk);
+    for(imat=1;imat<=nmat;imat++){
+      ITG start=(imat>1)?first[imat-1]:0,end=first[imat];
+      for(i=start;i<end;i++) if(at[member[i]]>0) break;
+      if(i==end) continue;
+      for(i=start;i<end;i++){
+	double q[120];
+	e=member[i];
+	if(scheme[e]->npoint==0) continue;
+	solid_values(m,e,scheme[e],yi,q);
+	for(j=0;j<scheme[e]->nope;j++){
+	  n=m->kon[m->ipkon[e]+j]-1;
+	  for(k=0;k<6;k++) sum[6*n+k]+=q[6*j+k];
+	  count[n]++;
+	}
+      }
+      for(i=start;i<end;i++){
+	e=member[i];
+	if(at[e]==0) continue;
+	for(j=0;j<scheme[e]->nope;j++){
+	  n=m->kon[m->ipkon[e]+j]-1;
+	  for(k=0;k<6;k++)
+	    out[6*(at[e]-1+j)+k]=(scheme[e]->npoint>0)&&(count[n]>0)?
+	      (float)(sum[6*n+k]/count[n]):NAN;
+	}
+      }
+      for(i=start;i<end;i++){
+	e=member[i];
+	for(j=0;j<scheme[e]->nope;j++){
+	  n=m->kon[m->ipkon[e]+j]-1;
+	  for(k=0;k<6;k++) sum[6*n+k]=0.;
+	  count[n]=0;
+	}
+      }
+    }
+    SFREE(first);SFREE(member);SFREE(sum);SFREE(count);
+  }
+  SFREE(at);SFREE(scheme);
+  return out;
+}
 
 static int is_layered(VtuModel *m,ITG e,ITG *nlayer){
 
   /* composite shells and orthotropic shells of one layer have results per
      ply in material axes, isotropic shells section results in global axes */
 
+  *nlayer=0;
+  if(!is_shell(m,e)) return 0;
   FORTRAN(mitc_layer_count,(m->mi,&m->ielmat[e*m->mi[2]],nlayer));
   return (*nlayer>1)||(m->nelcon[2*(m->ielmat[e*m->mi[2]]-1)]!=2);
 }
@@ -139,8 +338,8 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
 			      ITG nelements,uint64_t npoints){
   uint64_t bytes=npoints*a->ncomp*4;
   ITG i,j,k,e,node,nope,nlayer,mt=m->mi[1]+1,face=a->face;
-  float out[40];
-  int32_t nodes[4];
+  float out[120],*field;
+  int32_t nodes[20];
   double q[24],*yi=(a->name[0]=='E')?m->eme:m->stx;
 
   fwrite(&bytes,8,1,f);
@@ -152,9 +351,28 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
     VTU_SEEK(f,a->start+bytes);
     return;
   }
+  if((a->kind==A_SOLID)||(a->kind==A_SOLID_MISES)){
+    uint64_t p;
+    field=solid_field(m,elements,nelements,npoints,
+		      (a->name[0]=='E')?m->eei:m->stx,a->face);
+    if(a->kind==A_SOLID){
+      fwrite(field,4,6*npoints,f);
+    }else{
+      for(p=0;p<npoints;p++){
+	float *s=&field[6*p];
+	field[p]=(float)sqrt(0.5*((s[0]-s[1])*(s[0]-s[1])+
+				  (s[1]-s[2])*(s[1]-s[2])+
+				  (s[2]-s[0])*(s[2]-s[0]))+
+			     3.*(s[3]*s[3]+s[4]*s[4]+s[5]*s[5]));
+      }
+      fwrite(field,4,npoints,f);
+    }
+    SFREE(field);
+    return;
+  }
   for(i=0;i<nelements;i++){
     e=elements[i];
-    nope=(m->lakon[8*e+1]=='4')?4:3;
+    nope=node_count(m,e);
     if(a->kind==A_NODE){
       for(j=0;j<nope;j++) nodes[j]=(int32_t)m->kon[m->ipkon[e]+j];
       fwrite(nodes,4,nope,f);
@@ -164,12 +382,13 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
       for(j=0;j<nope;j++){
 	node=m->kon[m->ipkon[e]+j]-1;
 	for(k=0;k<3;k++)
-	  out[3*j+k]=(float)m->v[mt*node+k+((a->kind==A_ROT)?4:1)];
+	  out[3*j+k]=(a->kind==A_DISP)?(float)m->v[mt*node+k+1]:
+	    is_shell(m,e)?(float)m->v[mt*node+k+4]:NAN;
       }
       fwrite(out,4,3*nope,f);
       continue;
     }
-    if(is_layered(m,e,&nlayer)){
+    if(is_layered(m,e,&nlayer)||!is_shell(m,e)){
       for(j=0;j<nope*a->ncomp;j++) out[j]=NAN;
     }else{
       FORTRAN(mitc_vtu_face,(yi,&face,&e,&nope,m->mi,q));
@@ -197,7 +416,7 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
 
   ITG first,number,mi0=m->mi[0],mi2=m->mi[2];
   int k,want[3]={0,0,0},ncomp[3]={10,6,4};      /* stress, strain, ratio */
-  long long point=0,npoints,size[3],at[VTU_CHUNK];
+  long long point=0,npoints,size[3],at[VTU_CHUNK],most=4;
   float *buffer[3],*urmax=NULL;
   int32_t *urply=NULL,*urmode=NULL;
 
@@ -206,10 +425,13 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
     if(arrays[k].kind>=C_UR) want[2]=1;
   }
 
+  for(first=0;first<nelements;first++)
+    if(node_count(m,elements[first])>most) most=node_count(m,elements[first]);
+
   /* buffer[type][ply][point or element][component] */
 
   for(k=0;k<3;k++){
-    size[k]=(long long)VTU_CHUNK*((k<2)?4:1)*ncomp[k];
+    size[k]=(long long)VTU_CHUNK*((k<2)?most:1)*ncomp[k];
     buffer[k]=NULL;
     if(want[k]) NNEW(buffer[k],float,size[k]*(nplies>0?nplies:1));
   }
@@ -221,7 +443,7 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
     npoints=0;
     for(ITG i=0;i<number;i++){
       at[i]=npoints;
-      npoints+=(m->lakon[8*elements[first+i]+1]=='4')?4:3;
+      npoints+=node_count(m,elements[first+i]);
     }
 
 #pragma omp parallel
@@ -242,7 +464,7 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
       for(i=0;i<number;i++){
 	e=elements[first+i];label=e+1;
 	konl=&m->kon[m->ipkon[e]];
-	nope=(m->lakon[8*e+1]=='4')?4:3;
+	nope=node_count(m,e);
 	orien=(*m->norien>0)?&m->ielorien[e*mi2]:NULL;
 	layered=is_layered(m,e,&nlayer);
 	if(layered&&(nlayer>1))
@@ -341,7 +563,7 @@ static void write_array_header(FILE *f,VtuArray *a,uint64_t *offset,
     if(a->kind==A_PLY){
       fprintf(f," ComponentName%d=\"%s_%s\"",k,ply[strain][k%(a->ncomp/2)],
 	      (k<a->ncomp/2)?"BOT":"TOP");
-    }else if(a->kind==A_FACE){
+    }else if((a->kind==A_FACE)||(a->kind==A_SOLID)){
       fprintf(f," ComponentName%d=\"%s\"",k,tensor[k]);
     }else if(a->kind==C_UR){
       fprintf(f," ComponentName%d=\"%s\"",k,ratio[k]);
@@ -390,8 +612,7 @@ static int select_elements(VtuRequest *r,VtuModel *m,ITG *ne,char *set,
   *nelements=0;
   NNEW(*elements,ITG,*ne);
   for(e=0;e<*ne;e++){
-    if((mark[e])&&(m->ipkon[e]>=0)&&(m->lakon[8*e]=='S')&&
-       ((m->lakon[8*e+1]=='3')||(m->lakon[8*e+1]=='4')))
+    if((mark[e])&&(node_count(m,e)>0))
       (*elements)[(*nelements)++]=e;
   }
   SFREE(mark);
@@ -419,7 +640,8 @@ static void write_pvd(VtuRequest *r,char *base){
   fclose(f);
 }
 
-void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
+void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
+	   ITG *kon,ITG *ipkon,
 	   char *lakon,ITG *ne,ITG *mi,ITG *ielmat,ITG *ielorien,ITG *norien,
 	   double *orab,double *thicke,ITG *nelcon,char *set,ITG *nset,ITG *istartset,
 	   ITG *iendset,ITG *ialset,char *jobnamec,double *time,ITG *istep,
@@ -428,14 +650,15 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
   char base[250],path[300],name[24];
   int narrays,npoint_arrays,k,ratios;
   int32_t *ints=NULL;
-  ITG i,j,l,n,e,nelements,*elements=NULL,nlayer,nplies,nope,nsection;
+  ITG i,j,l,n,e,nelements,*elements=NULL,nlayer,nplies,nope,nsection,nshells;
+  static int told=0;
   uint64_t npoints,offset,bytes;
   float x[3];
   FILE *f;
   VtuRequest *r;
   VtuArray *arrays=NULL;
-  VtuModel m={co,v,stx,eme,orab,thicke,kon,ipkon,mi,ielmat,ielorien,norien,nelcon,
-	      lakon};
+  VtuModel m={co,v,stx,eme,eei,orab,thicke,kon,ipkon,mi,ielmat,ielorien,norien,nelcon,
+	      lakon,*nk,*ne};
 
   for(n=0;n<nrequests;n++){
     r=&requests[n];
@@ -443,7 +666,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
 
     if(!select_elements(r,&m,ne,set,nset,istartset,iendset,ialset,&elements,
 			&nelements)){
-      printf(" *WARNING in elvtu: no native S3 or S4 shells for *EL VTU%s%s\n\n",
+      printf(" *WARNING in elvtu: no native shells or solids for *EL VTU%s%s\n\n",
 	     (r->name[0]=='\0')?"":", ELSET=",r->name);
       SFREE(elements);
       r->labels=0;
@@ -453,22 +676,50 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
     for(i=0;(i<132)&&(jobnamec[i]!='\0')&&(jobnamec[i]!=' ');i++)
       base[i]=jobnamec[i];
     snprintf(&base[i],sizeof(base)-i,"_%s",
-	     (r->name[0]=='\0')?"shells":r->name);
+	     (r->name[0]=='\0')?"elements":r->name);
 
-    npoints=0;nplies=0;nsection=0;
+    npoints=0;nplies=0;nsection=0;nshells=0;
     for(i=0;i<nelements;i++){
       e=elements[i];
-      npoints+=(lakon[8*e+1]=='4')?4:3;
+      npoints+=node_count(&m,e);
+      if(!is_shell(&m,e)) continue;
+      nshells++;
       if(is_layered(&m,e,&nlayer)){
 	if(nlayer>nplies) nplies=nlayer;
       }else nsection++;
     }
 
-    NNEW(arrays,VtuArray,14+3*nplies);
+    /* every element has every array: empty ply values of solids */
+
+    if((nplies>0)&&(nshells<nelements)&&(told==0)){
+      double waste=0.;
+      for(i=0;i<nelements;i++)
+	if(!is_shell(&m,elements[i])) waste+=node_count(&m,elements[i]);
+      waste*=4.*nplies*(((r->labels&VTU_STRESS)?10:0)+
+			((r->labels&VTU_STRAIN)?6:0));
+      if(waste>1.e9){
+	printf(" *INFO in elvtu: %.1f GB of every .vtu file are empty ply values of solids;\n"
+	       "        requesting shells and solids with separate element sets avoids this\n\n",
+	       waste/1.e9);
+	told=1;
+      }
+    }
+
+    NNEW(arrays,VtuArray,22+3*nplies);
     narrays=0;
     add_array(arrays,&narrays,"U",A_DISP,0,0,3);
-    add_array(arrays,&narrays,"ROTATION",A_ROT,0,0,3);
+    if(nshells>0) add_array(arrays,&narrays,"ROTATION",A_ROT,0,0,3);
     add_array(arrays,&narrays,"NODE",A_NODE,0,0,1);
+    if((r->labels&VTU_STRESS)&&(nshells<nelements)){
+      add_array(arrays,&narrays,"S",A_SOLID,0,0,6);
+      add_array(arrays,&narrays,"S_MISES",A_SOLID_MISES,0,0,1);
+      add_array(arrays,&narrays,"S_AVG",A_SOLID,0,1,6);
+      add_array(arrays,&narrays,"S_AVG_MISES",A_SOLID_MISES,0,1,1);
+    }
+    if((r->labels&VTU_STRAIN)&&(nshells<nelements)){
+      add_array(arrays,&narrays,"E",A_SOLID,0,0,6);
+      add_array(arrays,&narrays,"E_AVG",A_SOLID,0,1,6);
+    }
     if((r->labels&VTU_STRESS)&&(nsection>0)){
       add_array(arrays,&narrays,"S_BOT",A_FACE,0,1,6);
       add_array(arrays,&narrays,"S_TOP",A_FACE,0,2,6);
@@ -577,7 +828,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
     fwrite(&bytes,8,1,f);
     for(i=0;i<nelements;i++){
       e=elements[i];
-      nope=(lakon[8*e+1]=='4')?4:3;
+      nope=node_count(&m,e);
       for(j=0;j<nope;j++){
 	for(k=0;k<3;k++) x[k]=(float)co[3*(kon[ipkon[e]+j]-1)+k];
 	fwrite(x,4,3,f);
@@ -591,13 +842,20 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
     fwrite(&bytes,8,1,f);
     offset=0;
     for(i=0;i<nelements;i++){
-      offset+=(lakon[8*elements[i]+1]=='4')?4:3;
+      offset+=node_count(&m,elements[i]);
       fwrite(&offset,8,1,f);
     }
     bytes=(uint64_t)nelements;
     fwrite(&bytes,8,1,f);
-    for(i=0;i<nelements;i++)
-      fputc((lakon[8*elements[i]+1]=='4')?9:5,f);     /* quad, triangle */
+    for(i=0;i<nelements;i++){
+
+      /* VTK types; the nodes of the solids are in the same order */
+
+      k=node_count(&m,elements[i]);
+      if(is_shell(&m,elements[i])) k=(k==4)?9:5;
+      else k=(k==4)?10:(k==6)?13:(k==8)?12:(k==10)?24:(k==15)?26:25;
+      fputc(k,f);
+    }
 
     fprintf(f,"\n  </AppendedData>\n</VTKFile>\n");
     if(nplies>0)

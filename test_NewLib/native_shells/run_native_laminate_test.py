@@ -522,7 +522,7 @@ def element_values(exe: Path, folder: Path, kind: str) -> None:
                      "*ELASTIC", "210000.,0.3"])
     lines += ["*SHELL SECTION,ELSET=SINGLE,MATERIAL=PLY,ORIENTATION=R90" + FORM[kind], "0.4",
               "*SHELL SECTION,ELSET=STEEL,MATERIAL=IRON,FORM=MITC4+", "0.4",
-              "*SOLID SECTION,ELSET=SOLID,MATERIAL=PLY"]
+              "*SOLID SECTION,ELSET=SOLID,MATERIAL=PLY", "*ELSET,ELSET=SHELLS", "E,SINGLE,STEEL"]
     ex, ey, gxy, kx = 1e-3, -4e-4, 6e-4, 2e-3
     bend = 3e-3  # in-plane bending of the S4: exx varies with y
     fixed = ["*BOUNDARY"]
@@ -532,19 +532,19 @@ def element_values(exe: Path, folder: Path, kind: str) -> None:
             u[0] += bend * (x - 4) * (y - 0.5)
         fixed += [f"{n + 1},{q + 1},{q + 1},{v:.14g}" for q, v in enumerate(u)]
     fixed += [f"{n},{q},{q},{0.001 * (cube[n - 15][0] - 10) if q == 1 else 0}" for n in range(15, 23) for q in (1, 2, 3)]
-    steps = ["*STEP", "*STATIC"] + fixed + ["*EL VTU", "S,E", "*EL VTU,ELSET=STEEL", "S", "*NODE FILE", "U",
+    steps = ["*STEP", "*STATIC"] + fixed + ["*EL VTU,ELSET=SHELLS", "S,E", "*EL VTU,ELSET=STEEL", "S", "*NODE FILE", "U",
                                              "*EL FILE", "S,E,SNEG", "*END STEP"]
     solve(exe, folder, "values", lines + steps)
-    data, names = read_vtu(folder / "values_shells.1.vtu")
+    data, names = read_vtu(folder / "values_SHELLS.1.vtu")
     part, _ = read_vtu(folder / "values_STEEL.1.vtu")
-    series = (folder / "values_shells.pvd").read_text()
+    series = (folder / "values_SHELLS.pvd").read_text()
     connectivity = [n for e in elements[:2 * half] for n in e] + [5, 6, 13, 12, 6, 7, 14, 13]
     check(list(data["NODE"][1]) == connectivity and data["ELEMENT"][1] == tuple(range(1, first + 2))
           and data["NPLIES"][1] == (3,) * half + (1,) * (half + 2)
           and data["types"][1] == (5 if kind == "S3" else 9,) * 2 * half + (9, 9)
           and data["connectivity"][1] == tuple(range(2 * half * corners + 8)) and part["ELEMENT"][1] == (first, first + 1)
           and set(part) & {"S_BOT", "E_BOT", "S_PLY001"} == {"S_BOT"} and series.count("<DataSet") == 1
-          and 'file="values_shells.1.vtu"' in series and names["S_BOT"] == "XX YY ZZ XY YZ XZ"
+          and 'file="values_SHELLS.1.vtu"' in series and names["S_BOT"] == "XX YY ZZ XY YZ XZ"
           and names["S_PLY002"].startswith("S11_BOT S22_BOT S12_BOT S13_BOT S23_BOT S11_TOP"),
           f"{kind} *EL VTU: elements with their own nodes, arrays, element set and time series")
 
@@ -595,11 +595,11 @@ def element_values(exe: Path, folder: Path, kind: str) -> None:
 
     supported = ["*BOUNDARY", "1,1,6", "8,1,6"] + [f"{n},1,3" for n in range(15, 23)]
     more = supported + ["*STEP,NLGEOM,INC=50", "*STATIC,DIRECT", "0.25,1.", "*CLOAD", "7,3,.01",
-                        "*EL VTU,FREQUENCY=2", "S", "*END STEP", "*STEP", "*FREQUENCY", "3", "*END STEP"]
+                        "*EL VTU,ELSET=SHELLS,FREQUENCY=2", "S", "*END STEP", "*STEP", "*FREQUENCY", "3", "*END STEP"]
     density = [line for text in lines for line in ([text, "*DENSITY", "7.8E-9"] if text == "210000.,0.3" else [text])]
     solve(exe, folder, "series", density + more)
-    times = [float(v) for v in re.findall(r'timestep="([^"]+)"', (folder / "series_shells.pvd").read_text())]
-    frames = [read_vtu(folder / f"series_shells.{k + 1}.vtu")[0] for k in range(len(times))]
+    times = [float(v) for v in re.findall(r'timestep="([^"]+)"', (folder / "series_SHELLS.pvd").read_text())]
+    frames = [read_vtu(folder / f"series_SHELLS.{k + 1}.vtu")[0] for k in range(len(times))]
     check(times[:2] == [0.5, 1.0] and len(times) == 5 and times[2] < times[3] < times[4]
           and max(abs(v) for v in frames[1]["U"][1]) > max(abs(v) for v in frames[0]["U"][1]),
           f"{kind} *EL VTU: increments of an NLGEOM step and modes of the next step in one time series")
