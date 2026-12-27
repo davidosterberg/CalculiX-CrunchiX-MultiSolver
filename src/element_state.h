@@ -5,6 +5,12 @@
 #include <stdint.h>
 
 /* Optional per-element state, separate from material integration-point SDVs.
+ *
+ * Persistence rule: every value in an element record is state. It follows
+ * begin/reset/accept/reject, and the committed copy is saved to .elstate.
+ * Anything recomputable from the model must stay out of the records, in
+ * CcxElementDerivedCache (element_state.c), which is never saved.
+ *
  * A stateless service owns only its small handle, with no per-element arrays
  * or record payload allocations.
  */

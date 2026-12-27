@@ -14,7 +14,17 @@ typedef struct {
     double mref[21];
 } CcxMitc3pMetricCacheEntry;
 
+/* Derived data, recomputable from the model: never written to .elstate and
+ * not part of begin/reset/accept/reject. Starts empty after a restart.
+ */
+typedef struct {
+    int has_mitc3p;
+    int mitc3p_metric_disabled;
+    CcxMitc3pMetricCacheEntry **mitc3p_metric_by_element;
+} CcxElementDerivedCache;
+
 struct CcxElementState {
+    /* Persistent records: only committed (with size/schema) is serialized. */
     size_t element_count;
     uint64_t *offset;
     uint64_t *size;
@@ -22,11 +32,9 @@ struct CcxElementState {
     double *committed;
     double *baseline;
     double *trial;
-    int has_mitc3p;
-    int mitc3p_metric_cache_disabled;
-    CcxMitc3pMetricCacheEntry **mitc3p_metric_cache_by_element;
     size_t payload_size;
     int increment_open;
+    CcxElementDerivedCache cache;
 };
 
 static CcxElementState *active_element_state=NULL;
@@ -40,15 +48,15 @@ void FORTRAN(ccx_element_state_mitc3p_metric_get,(ITG *element,
     size_t e;
     if (found == NULL) return;
     *found = 0;
-    if (state == NULL || !state->has_mitc3p || element == NULL ||
+    if (state == NULL || !state->cache.has_mitc3p || element == NULL ||
         *element <= 0 || key == NULL || cm == NULL || mref == NULL) return;
     e = (size_t)(*element - 1);
     if (e >= state->element_count) return;
 #pragma omp critical(ccx_mitc3p_metric_cache)
     {
-        if (!state->mitc3p_metric_cache_disabled &&
-            state->mitc3p_metric_cache_by_element != NULL &&
-            (entry = state->mitc3p_metric_cache_by_element[e]) != NULL &&
+        if (!state->cache.mitc3p_metric_disabled &&
+            state->cache.mitc3p_metric_by_element != NULL &&
+            (entry = state->cache.mitc3p_metric_by_element[e]) != NULL &&
             memcmp(entry->key, key, sizeof(entry->key)) == 0) {
             memcpy(cm, entry->cm, sizeof(entry->cm));
             memcpy(mref, entry->mref, sizeof(entry->mref));
@@ -63,30 +71,30 @@ void FORTRAN(ccx_element_state_mitc3p_metric_put,(ITG *element,
     CcxElementState *state = active_element_state;
     CcxMitc3pMetricCacheEntry *entry;
     size_t e;
-    if (state == NULL || !state->has_mitc3p || element == NULL ||
+    if (state == NULL || !state->cache.has_mitc3p || element == NULL ||
         *element <= 0 || key == NULL || cm == NULL || mref == NULL) return;
     e = (size_t)(*element - 1);
     if (e >= state->element_count) return;
 #pragma omp critical(ccx_mitc3p_metric_cache)
     {
-        if (!state->mitc3p_metric_cache_disabled) {
-            if (state->mitc3p_metric_cache_by_element == NULL) {
-                state->mitc3p_metric_cache_by_element =
+        if (!state->cache.mitc3p_metric_disabled) {
+            if (state->cache.mitc3p_metric_by_element == NULL) {
+                state->cache.mitc3p_metric_by_element =
                     (CcxMitc3pMetricCacheEntry **)calloc(
                         state->element_count,
-                        sizeof(*state->mitc3p_metric_cache_by_element));
-                if (state->mitc3p_metric_cache_by_element == NULL)
-                    state->mitc3p_metric_cache_disabled = 1;
+                        sizeof(*state->cache.mitc3p_metric_by_element));
+                if (state->cache.mitc3p_metric_by_element == NULL)
+                    state->cache.mitc3p_metric_disabled = 1;
             }
-            if (!state->mitc3p_metric_cache_disabled) {
-                entry = state->mitc3p_metric_cache_by_element[e];
+            if (!state->cache.mitc3p_metric_disabled) {
+                entry = state->cache.mitc3p_metric_by_element[e];
                 if (entry == NULL) {
                     entry = (CcxMitc3pMetricCacheEntry *)malloc(
                         sizeof(*entry));
                     if (entry == NULL) {
-                        state->mitc3p_metric_cache_disabled = 1;
+                        state->cache.mitc3p_metric_disabled = 1;
                     } else {
-                        state->mitc3p_metric_cache_by_element[e] = entry;
+                        state->cache.mitc3p_metric_by_element[e] = entry;
                     }
                 }
                 if (entry != NULL) {
@@ -94,7 +102,7 @@ void FORTRAN(ccx_element_state_mitc3p_metric_put,(ITG *element,
                     memcpy(entry->cm, cm, sizeof(entry->cm));
                     memcpy(entry->mref, mref, sizeof(entry->mref));
                 } else {
-                    state->mitc3p_metric_cache_disabled = 1;
+                    state->cache.mitc3p_metric_disabled = 1;
                 }
             }
         }
@@ -315,7 +323,7 @@ CcxElementState *ccx_element_state_create(
             if (total > (size_t)-1 - entry->record_length) goto fail;
             total += entry->record_length;
             if (entry->type != NULL && strcmp(entry->type, "MITC3P") == 0)
-                state->has_mitc3p = 1;
+                state->cache.has_mitc3p = 1;
         }
     }
     if (total == 0) return state;
@@ -378,11 +386,11 @@ void ccx_element_state_destroy(CcxElementState *state)
     free(state->committed);
     free(state->baseline);
     free(state->trial);
-    if (state->mitc3p_metric_cache_by_element != NULL) {
+    if (state->cache.mitc3p_metric_by_element != NULL) {
         size_t i;
         for (i = 0; i < state->element_count; ++i)
-            free(state->mitc3p_metric_cache_by_element[i]);
-        free(state->mitc3p_metric_cache_by_element);
+            free(state->cache.mitc3p_metric_by_element[i]);
+        free(state->cache.mitc3p_metric_by_element);
     }
     free(state);
 }

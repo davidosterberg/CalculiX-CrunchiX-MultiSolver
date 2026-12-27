@@ -5,6 +5,21 @@
 #include <stdio.h>
 #include <string.h>
 
+void FORTRAN(ccx_element_state_mitc3p_metric_get,(ITG *element,
+        const double *key,double *cm,double *mref,ITG *found));
+void FORTRAN(ccx_element_state_mitc3p_metric_put,(ITG *element,
+        const double *key,const double *cm,const double *mref));
+
+static size_t read_file(const char *path, unsigned char *buffer, size_t size)
+{
+    FILE *file = fopen(path, "rb");
+    size_t count;
+    assert(file != NULL);
+    count = fread(buffer, 1, size, file);
+    assert(count < size && fclose(file) == 0);
+    return count;
+}
+
 static int init_record(size_t element, void *record, size_t size, void *context)
 {
     double *value = (double *)record;
@@ -137,6 +152,52 @@ int main(void)
         director = (double *)ccx_element_state_committed(state, 2);
         assert(director[0] == 0.125 && director[1] == -0.25 &&
                director[2] == 0.960143218483576);
+        ccx_element_state_destroy(state);
+        assert(remove(sidecar) == 0);
+    }
+    {
+        /* Derived cache data must never reach the restart sidecar. */
+        const ITG formulation[] = {2};
+        const ITG connectivity[] = {1, 2, 3};
+        const ITG element_offsets[] = {0};
+        const double coordinates[] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+        const char *jobname = "element_state_probe_cache";
+        const char *sidecar = "element_state_probe_cache.elstate";
+        ITG restart_formulation[] = {0};
+        ITG element = 1, found = 0;
+        double key[12], cm[21 * 21], mref[21], cm_out[21 * 21], mref_out[21];
+        unsigned char before[512], after[512];
+        size_t before_size, after_size, k;
+        for (k = 0; k < 12; ++k) key[k] = 1.0 + (double)k;
+        for (k = 0; k < 21 * 21; ++k) cm[k] = 100.0 + (double)k;
+        for (k = 0; k < 21; ++k) mref[k] = 7.0 + (double)k;
+
+        state = NULL;
+        assert(ccx_element_state_create_for_model(
+                   &state, 1, formulation, coordinates,
+                   connectivity, element_offsets) == 0);
+        assert(ccx_element_state_write_restart(state, jobname) == 0);
+        before_size = read_file(sidecar, before, sizeof(before));
+        ccx_element_state_set_active(state, 1);
+        FORTRAN(ccx_element_state_mitc3p_metric_put,(&element,key,cm,mref));
+        FORTRAN(ccx_element_state_mitc3p_metric_get,(&element,key,cm_out,
+                                                     mref_out,&found));
+        assert(found == 1 && memcmp(cm, cm_out, sizeof(cm)) == 0);
+        ccx_element_state_set_active(NULL, 0);
+        assert(ccx_element_state_write_restart(state, jobname) == 0);
+        after_size = read_file(sidecar, after, sizeof(after));
+        assert(before_size == after_size &&
+               memcmp(before, after, before_size) == 0);
+        ccx_element_state_destroy(state);
+
+        state = NULL;
+        assert(ccx_element_state_restore_for_model(
+                   &state, 1, restart_formulation, coordinates, connectivity, element_offsets, jobname) == 0);
+        ccx_element_state_set_active(state, 1);
+        FORTRAN(ccx_element_state_mitc3p_metric_get,(&element,key,cm_out,
+                                                     mref_out,&found));
+        assert(found == 0);
+        ccx_element_state_set_active(NULL, 0);
         ccx_element_state_destroy(state);
         assert(remove(sidecar) == 0);
     }
