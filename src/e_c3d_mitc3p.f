@@ -15,8 +15,7 @@
      &     ielmat(mi(3),*),ielorien(mi(3),*),norien,ntmat_,ithermal(*),
      &     iperturb(*),nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,
      &     ncmat_,mass,nmethod,buckling,rhsi,coriolis,nload,
-     &     nelemload(2,*),nbody,imat,iorien,ihyper,istiff,mattyp,kode,
-     &     iint,i,j,k,l,node,id,iload
+     &     nelemload(2,*),nbody,imat,iorien,i,j,k,l,node,id,iload
       real*8 co(3,*),element_state_values(*),vcur(0:mi(2),*),
      &     s(60,60),sm(60,60),
      &     ff(60),p1(3),p2(3),
@@ -24,16 +23,14 @@
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),stx(6,mi(1),*),
-     &     sti(6,mi(1),*),offset1,omx,bodyfx(3),xg(3,3),dm(3,3),
-     &     db(3,3),ds(2,2),kg(18,18),mg(18,18),cg(18,18),q(3,3),
-     &     stiff(21),rho,accnod(18),const,axisproj,
-     &     coords(3),ul(18),t0l,t1l,elconloc(ncmat_),eth(6),
-     &     plconloc(802),
-     &     h,e,un,g,du(3,3),rot(3,3),vbub(3),vbout(3),
+     &     sti(6,mi(1),*),offset1,omx,bodyfx(3),xg(3,3),
+     &     kg(18,18),mg(18,18),cg(18,18),tm(3,3),tmg(18,18),
+     &     dmat(5,5),rz(3),rho,accnod(18),const,axisproj,
+     &     coords(3),ul(18),h,g,du(3,3),rot(3,3),vbub(3),vbout(3),
      &     uoff(18),aoff(18,18),f18(18),fdrill(18),fbody(18),
      &     ktl(18,18),kbase(18,18),kdrill(18,18),energy
       integer niter,ifail
-      character*80 matname(*),amat
+      character*80 matname(*)
       character*20 sideload(*)
         real*8 xload(2,*),xcur(3,3),pres,fpres(18),kpres(18,18)
         real*8 hn(3),gdrill
@@ -63,22 +60,9 @@
       endif
       iorien=0
       if(norien.gt.0) iorien=max(0,ielorien(1,nelem))
-      if(iorien.ne.0) then
-        write(*,*) '*ERROR in e_c3d_mitc3p: material orientations'
-        write(*,*) '       are not implemented for the native S3 path'
-        call exit(201)
-      endif
-      if(nelcon(1,imat).ne.2) then
-        write(*,*) '*ERROR in e_c3d_mitc3p: only isotropic elastic'
-        write(*,*) '       materials are supported at this stage'
-        call exit(201)
-      endif
-
       h=0.d0
       hn=0.d0
       coords=0.d0
-      t0l=0.d0
-      t1l=0.d0
       do j=1,3
         node=kon(indexe+j)
         hn(j)=thicke(1,indexe+j)
@@ -105,40 +89,15 @@
         write(*,*) '       is not yet supported'
         call exit(201)
       endif
-      amat=matname(imat)
-      kode=nelcon(1,imat)
-      ihyper=0
-      istiff=0
-      iint=1
-      call materialdata_me(elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
-     &     imat,amat,iorien,coords,orab,ntmat_,stiff,rho,nelem,
-     &     ithermal,alzero,mattyp,t0l,t1l,ihyper,istiff,elconloc,
-     &     eth,kode,plicon,nplicon,plkcon,nplkcon,npmat_,plconloc,
-     &     mi(1),dtime,iint,xstiff,ncmat_,iperturb)
-      if(ithermal(1).eq.0) rho=rhcon(1,1,imat)
-      e=elconloc(1)
-      un=elconloc(2)
-      if((e.le.0.d0).or.(un.le.-1.d0).or.(un.ge.0.5d0)) then
-        write(*,*) '*ERROR in e_c3d_mitc3p: invalid elastic constants'
-        call exit(201)
-      endif
-      g=e/(2.d0*(1.d0+un))
-      q=0.d0
-      q(1,1)=e/(1.d0-un*un)
-      q(1,2)=un*q(1,1)
-      q(2,1)=q(1,2)
-      q(2,2)=q(1,1)
-      q(3,3)=g
-      dm=h*q
-      db=(h**3/12.d0)*q
-      ds=0.d0
-      ds(1,1)=5.d0*g*h/6.d0
-      ds(2,2)=ds(1,1)
+      rho=rhcon(1,1,imat)
+      call mitc3p_csys(xg,tm,tmg)
+      call mitc_lamina_section(elcon,nelcon,ncmat_,ntmat_,imat,iorien,
+     &     orab,coords,tm,nelem,dmat,rz,g)
       s=0.d0
       sm=0.d0
       ff=0.d0
       kbase=0.d0
-       call mitc3p_kglobal_nodal(xg,hn,e,un,kg)
+       call mitc3p_kglobal_nodal_mat(xg,hn,dmat,g,kg)
        call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
        kbase=kg
       if(buckling.eq.1) then
@@ -169,7 +128,7 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
             rot(j,i)=uoff(6*(i-1)+j+3)
           enddo
         enddo
-        call mitc3p_tl_bubble_equilibrium(xg,du,rot,vbub,h,e,un,
+        call mitc3p_tl_bubble_equilibrium_mat(xg,du,rot,vbub,h,dmat,
      &       1.d-8,30,energy,f18,ktl,vbout,niter,ifail,nelem)
         if(ifail.ne.0) then
           write(*,*) '*ERROR in e_c3d_mitc3p: bubble equilibrium failed'

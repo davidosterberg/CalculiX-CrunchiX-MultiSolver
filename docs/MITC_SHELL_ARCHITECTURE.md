@@ -70,7 +70,7 @@ alone.
 
 | Capability | MITC3+ status | Scope / reason |
 | --- | --- | --- |
-| Linear static | Supported | Small-displacement linear elastic response; isotropic material only. |
+| Linear static | Supported | Small-displacement linear elastic response; isotropic or a single orthotropic lamina. |
 | Stress and strain output | Supported | Native section recovery at three triangle points and two faces; nodal output includes the S3-specific averaging path. |
 | Section offset | Supported, constrained | Offset is included in stiffness and recovery. The current kernel requires a planar triangle and uniform positive nodal thickness. |
 | Nodal thickness | Partially supported | MITC3+ and MITC4+ solver paths use formulation-specific nodal thickness for linear stiffness, mass, initial-stress stiffness, offset mapping, Coriolis weighting, and linear stress recovery. The tapered-cantilever regression checks weight (with the omitted constrained-boundary DLOAD share added analytically), deflection, and root stress for both formulations. MITC4+ also uses nodal thickness in nonlinear integration and recovery. Nonuniform-thickness nonlinear MITC3+ remains explicitly rejected. |
@@ -84,7 +84,7 @@ alone.
 | `*DLOAD` / element distributed loads | Not supported | Structural pressure and edge distributed loads on S3 are rejected. Rotating `CENTRIF` loading for the Coriolis complex-frequency path is handled separately. |
 | Body loads | Not supported | General body-force acceleration is rejected; rotating centrifugal terms are supported only in the Coriolis complex-frequency workflow. |
 | Thermal coupling | Not supported | Thermal coupling is explicitly rejected. |
-| Material orientation / anisotropy | Not supported | Only isotropic elastic material without a material orientation is accepted. |
+| Material orientation / anisotropy | Single lamina | `*ELASTIC` isotropic, `TYPE=ORTHO` or `TYPE=ENGINEERING CONSTANTS` with an optional `*ORIENTATION`, linear and `NLGEOM`. `TYPE=ANISO`, `COMPOSITE` and stress output in material axes are not supported. S4 is isotropic only. |
 
 The element capability boundaries are enforced in `src/e_c3d_mitc3p.f`;
 complex-frequency Coriolis assembly also dispatches through `src/mafillcorio.f`.
@@ -331,7 +331,7 @@ The kernel probe compares this tied direct contraction against the original
 full-Hessian-plus-contraction path at a deformed state.
 
 The production bubble solve now uses a **preintegrated metric response** for
-the existing flat, constant-thickness, homogeneous isotropic StVK formulation.
+the existing flat, constant-thickness, homogeneous StVK formulation (isotropic or one orthotropic lamina).
 Let `Y` contain the two current corner-to-corner edge vectors, three current
 corner directors, and the current bubble director. The covariant basis at
 every quadrature and tying site is a fixed scalar linear combination of these
@@ -460,6 +460,32 @@ Remaining `OFFSET` limits, for S3 and S4:
   surface is ignored, which leaves a small spurious force under rigid rotation.
   Linear strips tapered from 0.5 to 0.3 over a length of 10 changed by at most
   0.04% in deflection and peak stress; closed sections and `NLGEOM` are untested.
+
+### Orthotropic lamina (S3)
+
+`mitc_lamina_section` turns material and orientation into one symmetric 5x5
+plane-stress matrix in element axes, for `(e11,e22,g12,g13,g23)`. The linear
+stiffness, the preintegrated `NLGEOM` matrix, both stress recoveries and the
+metric cache key use only this matrix (`mitc3p_*_mat`); the former `E,NU`
+routines are wrappers around them. Conventions:
+
+- Material axis 1 is the projection of the first axis of the orientation on the
+  element, evaluated at the centroid; without `*ORIENTATION` it is global x.
+  Axis 3 is the shell normal. An axis 1 within about 1 degree of the normal is
+  an error. The other two orientation axes are not used, so `E3`, `G13` and
+  `G23` always refer to the shell normal, unlike in expanded elements.
+- The transverse shear correction 5/6 is exact for one lamina, not for a
+  laminate. The drilling stabilization uses `G12`.
+- `NLGEOM` applies the same matrix to the Green-Lagrange strain in reference
+  axes, so the material axes turn with the shell.
+- Stresses and strains are written in global axes; `GLOBAL=NO` gives a warning.
+  Fibre stresses need the turned axes and belong to ply recovery.
+
+`run_native_lamina_test.py` checks off-axis tension, orthotropic plate bending
+and buckling against first-order shear theory, and a large bend-twist
+deflection against S8R. In buckling analyses several modes should be requested:
+with one mode the eigenvalue solver missed the lowest one on a thick plate, also
+with S4 and S8R.
 
 Linear buckling still builds its initial-stress stiffness on the element
 projected to its mean plane; warped elements are not qualified there.

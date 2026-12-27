@@ -61,6 +61,8 @@
      &           nfield,nk,ne,mi,ndim,orab,ielorien,co,iorienloc,cflag,
      &           ielmat,thicke,ielprop,prop,i,iflag)
           elseif(lakon(i)(1:2).eq.'S3') then
+             if(iorienloc.ne.0)
+     &          call mitc_local_output_warning(ielorien(1,i))
              call extrapolateshell_mitc3p(yi,yn,ipkon,inum,kon,
      &           nfield,mi,ndim,i,iflag)
           elseif(lakon(i)(1:3).eq.'S4 ') then

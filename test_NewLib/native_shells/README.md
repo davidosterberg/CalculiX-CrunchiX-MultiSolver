@@ -413,6 +413,13 @@ solutions, linear and with `NLGEOM` (about one minute), run:
 python test_NewLib/native_shells/run_native_warped_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
+To check a single orthotropic ply with `*ORIENTATION` on S3 against textbook
+solutions and the expanded S8R element, run:
+
+```bash
+python test_NewLib/native_shells/run_native_lamina_test.py   --ccx build/mitc3p/CalculiX.exe
+```
+
 For the committed-state restart regression, run:
 
 ```bash

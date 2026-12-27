@@ -123,29 +123,59 @@ C     used by the element tangent or force calculation.
 
       SUBROUTINE mitc3p_recover_nl(XG,DU,ROT,VBUB,H,E,NU,ST,EP,
      &     STMID,IFAIL,IELEM)
+C     Isotropic form of mitc3p_recover_nl_mat.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3)
+      REAL*8, INTENT(IN) :: H,E,NU
+      REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6),STMID(6,3)
+      INTEGER :: IFAIL,IELEM
+      REAL*8 :: D(5,5),RZ(3)
+      CALL mitc3p_iso_section(E,NU,D,RZ)
+      CALL mitc3p_recover_nl_mat(XG,DU,ROT,VBUB,H,D,RZ,ST,EP,STMID,
+     &     IFAIL,IELEM)
+      RETURN
+      END
+      SUBROUTINE mitc3p_iso_section(E,NU,D,RZ)
+C     Isotropic plane-stress matrix for (e11,e22,g12,g13,g23) with the
+C     shear correction 5/6, and thickness strain e33=RZ.(e11,e22,g12).
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: E,NU
+      REAL*8, INTENT(OUT) :: D(5,5),RZ(3)
+      IF(E.LE.0.D0.OR.NU.LE.-1.D0.OR.NU.GE.0.5D0) THEN
+        WRITE(*,*) '*ERROR in mitc3p_iso_section: invalid material'
+        CALL EXIT(201)
+      ENDIF
+      D=0.D0
+      D(1,1)=E/(1.D0-NU*NU)
+      D(2,2)=D(1,1)
+      D(1,2)=NU*D(1,1)
+      D(2,1)=D(1,2)
+      D(3,3)=E/(2.D0*(1.D0+NU))
+      D(4,4)=5.D0*D(3,3)/6.D0
+      D(5,5)=D(4,4)
+      RZ=(/-NU/(1.D0-NU),-NU/(1.D0-NU),0.D0/)
+      RETURN
+      END
+      SUBROUTINE mitc3p_recover_nl_mat(XG,DU,ROT,VBUB,H,D,RZ,
+     &     ST,EP,STMID,IFAIL,IELEM)
 C     Recover current nonlinear shell stress and strain at both faces
 C     and at the midsurface.
 C     The constitutive response is second-Piola StVK; S output is Cauchy.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3)
-      REAL*8, INTENT(IN) :: H,E,NU
+      REAL*8, INTENT(IN) :: H,D(5,5),RZ(3)
       REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6),STMID(6,3)
       REAL*8 :: RP(3),SP(3),TM(3,3),TMG(18,18),G(3,3)
       REAL*8 :: EST(6),BM(6,20)
-      REAL*8 :: ENERGY,SPT(5),FINT(20),KMAT(20,20),GMOD
+      REAL*8 :: SPT(5),EPSV(5)
       REAL*8 :: G0(3,3),G0I(3,3),FDEF(3,3),J0,JCUR
       REAL*8 :: C12(3),C23(3),C31(3),SL(3,3),SREF(3,3)
       REAL*8 :: SIGMA(3,3),EL(3,3),EG(3,3),DET
       REAL*8 :: ZETA
       INTEGER :: IP,ISIDE,IDX,IFAIL,IELEM
       IFAIL=0
-      IF((E.LE.0.D0).OR.(NU.LE.-1.D0).OR.(NU.GE.0.5D0)) THEN
-        WRITE(*,*) '*ERROR in mitc3p_recover_nl: invalid material data'
-        CALL EXIT(201)
-      ENDIF
       RP=(/2.D0/3.D0,1.D0/6.D0,1.D0/6.D0/)
       SP=(/1.D0/6.D0,2.D0/3.D0,1.D0/6.D0/)
-      GMOD=E/(2.D0*(1.D0+NU))
       CALL mitc3p_csys(XG,TM,TMG)
       ST=0.D0
       EP=0.D0
@@ -157,8 +187,8 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
           IF(ISIDE.EQ.3) ZETA=0.D0
           CALL mitc3p_tl_assumed_current(XG,DU,ROT,H,RP(IP),SP(IP),
      &         ZETA,EST,BM,VBUB)
-          CALL mitc3p_tl_point_material(XG,H,EST,BM,
-     &         E,NU,5.D0*GMOD/6.D0,ENERGY,SPT,FINT,KMAT)
+          CALL mitc3p_tl_local_strain(XG,H,EST,RZ,EPSV,EL)
+          SPT=MATMUL(D,EPSV)
           CALL mitc3p_tl_current_basis(XG,DU,ROT,H,RP(IP),SP(IP),
      &         ZETA,VBUB,G0,G)
           C12(1)=G0(2,2)*G0(3,3)-G0(3,2)*G0(2,3)
@@ -198,7 +228,6 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
           SL(3,2)=SPT(5)
           SREF=MATMUL(TRANSPOSE(TM),MATMUL(SL,TM))
           SIGMA=MATMUL(FDEF,MATMUL(SREF,TRANSPOSE(FDEF)))/JCUR
-          CALL mitc3p_tl_local_strain(XG,H,EST,NU,EL)
           EG=MATMUL(TRANSPOSE(TM),MATMUL(EL,TM))
           IF(ISIDE.LE.2) THEN
             IDX=2*(IP-1)+ISIDE
@@ -215,12 +244,12 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
       RETURN
       END
 
-      SUBROUTINE mitc3p_tl_local_strain(XG,H,EST,NU,EL)
+      SUBROUTINE mitc3p_tl_local_strain(XG,H,EST,RZ,EPSV,EL)
 C     Convert covariant Green-Lagrange strain to the local material frame.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: XG(3,3),H,EST(6),NU
-      REAL*8, INTENT(OUT) :: EL(3,3)
-      REAL*8 :: P(5,5),ECOV(5),EPSV(5)
+      REAL*8, INTENT(IN) :: XG(3,3),H,EST(6),RZ(3)
+      REAL*8, INTENT(OUT) :: EPSV(5),EL(3,3)
+      REAL*8 :: P(5,5),ECOV(5)
       ECOV=(/EST(1),EST(2),2.D0*EST(4),2.D0*EST(5),2.D0*EST(6)/)
       CALL mitc3p_tl_stress_transform(XG,H,P)
       EPSV=MATMUL(P,ECOV)
@@ -233,7 +262,7 @@ C     Convert covariant Green-Lagrange strain to the local material frame.
       EL(3,1)=EL(1,3)
       EL(2,3)=0.5D0*EPSV(5)
       EL(3,2)=EL(2,3)
-      EL(3,3)=-NU/(1.D0-NU)*(EL(1,1)+EL(2,2))
+      EL(3,3)=DOT_PRODUCT(RZ,EPSV(1:3))
       RETURN
       END
 
@@ -1936,29 +1965,32 @@ C     (current edge 12, edge 13, corner directors 1:3, bubble director).
       END
 
       SUBROUTINE mitc3p_tl_metric_prepare(XG,H,E,NU,CM,MREF)
-C     Preintegrate the existing 7x3 rule and six assumed-shear ties.
-C     Valid for this flat, homogeneous isotropic StVK formulation only.
-C     CM depends only on reference geometry, thickness and material. Its
-C     caller owns it; no current-state cache or persistent state is used.
+C     Isotropic form of mitc3p_tl_metric_prepare_mat.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),H,E,NU
       REAL*8, INTENT(OUT) :: CM(21,21),MREF(21)
+      REAL*8 :: D(5,5),RZ(3)
+      CALL mitc3p_iso_section(E,NU,D,RZ)
+      CALL mitc3p_tl_metric_prepare_mat(XG,H,D,CM,MREF)
+      RETURN
+      END
+      SUBROUTINE mitc3p_tl_metric_prepare_mat(XG,H,D,CM,MREF)
+C     Preintegrate the existing 7x3 rule and six assumed-shear ties.
+C     Valid for this flat, StVK formulation with a homogeneous section only. D is
+C     the plane-stress matrix in element axes, see mitc_lamina_section.
+C     CM depends only on reference geometry, thickness and material. Its
+C     caller owns it; no current-state cache or persistent state is used.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),H,D(5,5)
+      REAL*8, INTENT(OUT) :: CM(21,21),MREF(21)
       REAL*8 :: RQ(7),SQ(7),WQ(7),ZQ(3),WZ(3),JAREA,G
-      REAL*8 :: P(5,5),D(5,5),AMAP(5,21),ATIE(5,21,6)
+      REAL*8 :: P(5,5),AMAP(5,21),ATIE(5,21,6)
       REAL*8 :: B(5,21),COEF(2,2,6),FAC,RTIE(6),STIE(6),DEL
       REAL*8 :: YREF(3,6),VN0(3)
       INTEGER :: I,J,K,L,T
-      CALL mitc3p_tl_bubble_quadrature(XG,H,E,NU,RQ,SQ,WQ,ZQ,WZ,
-     &     JAREA,G)
+      CALL mitc3p_tl_bubble_quadrature(XG,H,D(1,1),0.D0,RQ,SQ,WQ,ZQ,
+     &     WZ,JAREA,G)
       CALL mitc3p_tl_stress_transform(XG,H,P)
-      D=0.D0
-      D(1,1)=E/(1.D0-NU*NU)
-      D(2,2)=D(1,1)
-      D(1,2)=NU*D(1,1)
-      D(2,1)=D(1,2)
-      D(3,3)=G
-      D(4,4)=5.D0*G/6.D0
-      D(5,5)=D(4,4)
       DEL=1.D-4
       RTIE=(/1.D0/6.D0,2.D0/3.D0,1.D0/6.D0,
      &     1.D0/3.D0+DEL,1.D0/3.D0-2.D0*DEL,1.D0/3.D0+DEL/)
@@ -2300,6 +2332,24 @@ C     started only from the previous increment's director.
      &     TFULLSTRAIN,TFULLMATERIAL,TFULLHESS,TFULLGEOMETRIC)
        RETURN
        END
+      SUBROUTINE mitc3p_tl_bubble_equilibrium_mat(XG,DU,ROT,VBUB,H,D,
+     &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,IELEM)
+       IMPLICIT NONE
+       REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H
+       REAL*8, INTENT(IN) :: D(5,5)
+       REAL*8, INTENT(IN) :: RTOL
+       INTEGER, INTENT(IN) :: MAXIT,IELEM
+       REAL*8, INTENT(OUT) :: ENERGY,F18(18),K18(18,18),VBOUT(3)
+       INTEGER, INTENT(OUT) :: NITER,IFAIL
+          REAL*8 :: TTOTAL,TLOOP,TFINAL,THESS,TSTRAIN,TMATERIAL
+          REAL*8 :: TGEOMETRIC
+         REAL*8 :: TFULLSTRAIN,TFULLMATERIAL,TFULLHESS,TFULLGEOMETRIC
+       CALL mitc3p_tl_bubble_equilibrium_mode_mat(XG,DU,ROT,VBUB,H,D,
+     &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,IELEM,0,0,
+     &     TTOTAL,TLOOP,TFINAL,THESS,TSTRAIN,TMATERIAL,TGEOMETRIC,
+     &     TFULLSTRAIN,TFULLMATERIAL,TFULLHESS,TFULLGEOMETRIC)
+       RETURN
+       END
 
        SUBROUTINE mitc3p_tl_bubble_equilibrium_integral_cached(XG,DU,
      &     ROT,VBUB,H,E,NU,ENERGY,FINT,KBB,ITIMER,THESSTIME,
@@ -2490,8 +2540,40 @@ C     Shared integration rule and geometry/material validation.
      &     ITIMER,IFORCEONLY,TTOTAL,TLOOP,TFINAL,THESS,
      &     TSTRAIN,TMATERIAL,TGEOMETRIC,TFULLSTRAIN,
      &     TFULLMATERIAL,TFULLHESS,TFULLGEOMETRIC)
+C     Isotropic form of mitc3p_tl_bubble_equilibrium_mode_mat.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H,E,NU
+      REAL*8, INTENT(IN) :: RTOL
+      INTEGER, INTENT(IN) :: MAXIT
+      REAL*8, INTENT(OUT) :: ENERGY,F18(18),K18(18,18),VBOUT(3)
+      INTEGER, INTENT(OUT) :: NITER,IFAIL
+      INTEGER, INTENT(IN) :: IELEM
+      INTEGER, INTENT(IN) :: ITIMER
+       INTEGER, INTENT(IN) :: IFORCEONLY
+        REAL*8, INTENT(OUT) :: TTOTAL,TLOOP,TFINAL,THESS
+         REAL*8, INTENT(OUT) :: TSTRAIN,TMATERIAL,TGEOMETRIC
+         REAL*8, INTENT(OUT) :: TFULLSTRAIN,TFULLMATERIAL
+         REAL*8, INTENT(OUT) :: TFULLHESS,TFULLGEOMETRIC
+      REAL*8 :: D(5,5),RZ(3)
+      CALL mitc3p_iso_section(E,NU,D,RZ)
+      CALL mitc3p_tl_bubble_equilibrium_mode_mat(
+     &     XG,DU,ROT,VBUB,H,D,
+     &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,IELEM,
+     &     ITIMER,IFORCEONLY,TTOTAL,TLOOP,TFINAL,THESS,
+     &     TSTRAIN,TMATERIAL,TGEOMETRIC,TFULLSTRAIN,
+     &     TFULLMATERIAL,TFULLHESS,TFULLGEOMETRIC)
+      RETURN
+      END
+
+      SUBROUTINE mitc3p_tl_bubble_equilibrium_mode_mat(
+     &     XG,DU,ROT,VBUB,H,D,
+     &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,IELEM,
+     &     ITIMER,IFORCEONLY,TTOTAL,TLOOP,TFINAL,THESS,
+     &     TSTRAIN,TMATERIAL,TGEOMETRIC,TFULLSTRAIN,
+     &     TFULLMATERIAL,TFULLHESS,TFULLGEOMETRIC)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H
+      REAL*8, INTENT(IN) :: D(5,5)
       REAL*8, INTENT(IN) :: RTOL
       INTEGER, INTENT(IN) :: MAXIT
       REAL*8, INTENT(OUT) :: ENERGY,F18(18),K18(18,18),VBOUT(3)
@@ -2508,7 +2590,7 @@ C     Shared integration rule and geometry/material validation.
        REAL*8 :: CM(21,21),MREF(21)
        INTEGER :: IFDEFERFULL
          REAL*8 :: TSTART,TSEEDLOOP,TSEEDFINAL,TSEEDHESS
-         REAL*8 :: METRIC_KEY(12)
+         REAL*8 :: METRIC_KEY(19)
         REAL*8 :: TSEEDSTRAIN,TSEEDMATERIAL,TSEEDGEOMETRIC
        REAL*8 :: TSEEDFULLSTRAIN,TSEEDFULLMATERIAL
        REAL*8 :: TSEEDFULLHESS,TSEEDFULLGEOMETRIC
@@ -2533,12 +2615,15 @@ C     Reference-only preparation is local to this element invocation.
 C     Share it across both seeds, every Newton iterate and final response.
        METRIC_KEY(1:9)=RESHAPE(XG,(/9/))
        METRIC_KEY(10)=H
-       METRIC_KEY(11)=E
-       METRIC_KEY(12)=NU
+       METRIC_KEY(11:13)=D(1:3,1)
+       METRIC_KEY(14:15)=D(2:3,2)
+       METRIC_KEY(16)=D(3,3)
+       METRIC_KEY(17:18)=D(4:5,4)
+       METRIC_KEY(19)=D(5,5)
        CALL ccx_element_state_mitc3p_metric_get(IELEM,METRIC_KEY,
      &     CM,MREF,METRIC_CACHE_HIT)
         IF(METRIC_CACHE_HIT.EQ.0) THEN
-          CALL mitc3p_tl_metric_prepare(XG,H,E,NU,CM,MREF)
+          CALL mitc3p_tl_metric_prepare_mat(XG,H,D,CM,MREF)
           CALL ccx_element_state_mitc3p_metric_put(IELEM,METRIC_KEY,CM,
      &       MREF)
         ENDIF
@@ -2549,7 +2634,7 @@ C     Keep both seed solves, but defer the expensive full tangent and
 C     condensation until the existing energy/status rule chooses a winner.
        IFDEFERFULL=0
        IF(IFORCEONLY.EQ.0) IFDEFERFULL=1
-       CALL mitc3p_tl_bubble_seed_prepared(XG,DU,ROT,VBUB,H,E,NU,
+       CALL mitc3p_tl_bubble_seed_prepared(XG,DU,ROT,VBUB,
      &     RTOL,MAXIT,EOLD,FOLD,KOLD,BOLD,IOLD,IFOLD,IELEM,1,ITIMER,
      &     IFORCEONLY,IFDEFERFULL,TSEEDLOOP,TSEEDFINAL,TSEEDHESS,
      &     TSEEDSTRAIN,TSEEDMATERIAL,TSEEDGEOMETRIC,
@@ -2581,7 +2666,7 @@ C     condensation until the existing energy/status rule chooses a winner.
          IF(ITIMER.NE.0) TTOTAL=OMP_GET_WTIME()-TSTART
          RETURN
       ENDIF
-      CALL mitc3p_tl_bubble_seed_prepared(XG,DU,ROT,VMEAN,H,E,NU,
+      CALL mitc3p_tl_bubble_seed_prepared(XG,DU,ROT,VMEAN,
      &     RTOL,MAXIT,EMEAN,FMEAN,KMEAN,BMEAN,IMEAN,IFMEAN,IELEM,2,
      &     ITIMER,IFORCEONLY,IFDEFERFULL,TSEEDLOOP,TSEEDFINAL,
      &     TSEEDHESS,
@@ -2663,14 +2748,14 @@ C     Construct and condense the full response only for the selected seed.
        END
 
       SUBROUTINE mitc3p_tl_internal_force_recovery(XG,DU,ROT,VBUB,
-     &     AOFF,H,E,NU,IELEM,ITIMER,ENERGY,F18,VBOUT,NITER,IFAIL,
+     &     AOFF,H,D,GD,IELEM,ITIMER,ENERGY,F18,VBOUT,NITER,IFAIL,
      &     TTOTAL,TLOOP,TFINAL,THESS,TSTRAIN,TMATERIAL,TGEOMETRIC)
 C     Recover the complete nonlinear MITC3+ internal force at fixed nodal
 C     state: equilibrate the bubble, add drilling stabilization, and map
 C     the local resultants back through the element offset transform.
        IMPLICIT NONE
        REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3)
-       REAL*8, INTENT(IN) :: AOFF(18,18),H,E,NU
+       REAL*8, INTENT(IN) :: AOFF(18,18),H,D(5,5),GD
        INTEGER, INTENT(IN) :: IELEM,ITIMER
        REAL*8, INTENT(OUT) :: ENERGY,F18(18),VBOUT(3)
        INTEGER, INTENT(OUT) :: NITER,IFAIL
@@ -2679,7 +2764,7 @@ C     the local resultants back through the element offset transform.
         REAL*8 :: TFULLSTRAIN,TFULLMATERIAL,TFULLHESS,TFULLGEOMETRIC
         REAL*8 :: FLOCAL(18),KLOCAL(18,18),FDRILL(18)
         REAL*8 :: HN(3),GDRILL
-       CALL mitc3p_tl_bubble_equilibrium_mode(XG,DU,ROT,VBUB,H,E,NU,
+       CALL mitc3p_tl_bubble_equilibrium_mode_mat(XG,DU,ROT,VBUB,H,D,
      &     1.D-8,30,ENERGY,FLOCAL,KLOCAL,VBOUT,NITER,IFAIL,IELEM,
      &     ITIMER,1,TTOTAL,TLOOP,TFINAL,THESS,TSTRAIN,TMATERIAL,
      &     TGEOMETRIC,TFULLSTRAIN,TFULLMATERIAL,TFULLHESS,
@@ -2687,7 +2772,7 @@ C     the local resultants back through the element offset transform.
        IF(IFAIL.NE.0) RETURN
        F18=MATMUL(TRANSPOSE(AOFF),FLOCAL)
        HN=H
-       CALL mitc3p_drill_gamma(XG,HN,E/(2.D0*(1.D0+NU)),GDRILL)
+       CALL mitc3p_drill_gamma(XG,HN,GD,GDRILL)
        CALL mitc3p_tl_drilling_force(XG,DU,ROT,GDRILL,FDRILL)
        F18=F18+MATMUL(TRANSPOSE(AOFF),FDRILL)
        RETURN
@@ -2714,7 +2799,7 @@ C     Standalone seed entry point; the two-seed driver prepares only once.
       IF(ITIMER.NE.0) TSTART=OMP_GET_WTIME()
       CALL mitc3p_tl_metric_prepare(XG,H,E,NU,CM,MREF)
       IF(ITIMER.NE.0) TPREP=OMP_GET_WTIME()-TSTART
-      CALL mitc3p_tl_bubble_seed_prepared(XG,DU,ROT,VBUB,H,E,NU,
+      CALL mitc3p_tl_bubble_seed_prepared(XG,DU,ROT,VBUB,
      &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,IELEM,
      &     ISEED,ITIMER,IFORCEONLY,0,TLOOP,TFINAL,THESS,TSTRAIN,
      &     TMATERIAL,TGEOMETRIC,TFULLSTRAIN,TFULLMATERIAL,
@@ -2753,7 +2838,7 @@ C     Entries 16..20 pair the bubble director with the other five vectors.
       END
 
        SUBROUTINE mitc3p_tl_bubble_seed_prepared(XG,DU,ROT,VBUB,
-     &     H,E,NU,RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,
+     &     RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,
      &     IELEM,ISEED,ITIMER,IFORCEONLY,IFDEFERFULL,TLOOP,TFINAL,
      &     THESS,
      &     TSTRAIN,TMATERIAL,TGEOMETRIC,TFULLSTRAIN,
@@ -2763,7 +2848,7 @@ C     element-local Newton iterations, then return force-only or condensed
 C     response. IFDEFERFULL leaves the full response to the two-seed driver.
 C     VBOUT is the updated director and must be retained by the caller.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),H,E,NU,RTOL
+      REAL*8, INTENT(IN) :: XG(3,3),DU(3,3),ROT(3,3),VBUB(3),RTOL
       REAL*8, INTENT(IN) :: CM(21,21),MREF(21)
       INTEGER, INTENT(IN) :: MAXIT
       REAL*8, INTENT(OUT) :: ENERGY,F18(18),K18(18,18),VBOUT(3)
@@ -3637,13 +3722,24 @@ C     then have components about the neighbouring normals.
       RETURN
       END
       SUBROUTINE mitc3p_k20_nodal(X,HN,E,NU,K)
-C     Linear flat-facet MITC3+ stiffness before bubble condensation.
-C     Corner order is (1-r-s,r,s); nodal DOFs are (u,v,w,rx,ry,rz).
-C     Bubble DOFs 19:20 are the two internal in-plane rotations.  GAMMA is
-C     the project Hughes-Brezzi drilling coefficient, supplied separately
-C     because the 2014 MITC3+ paper itself has no nodal drilling DOF.
+C     Isotropic form of mitc3p_k20_nodal_mat.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: X(3,3),HN(3),E,NU
+      REAL*8, INTENT(OUT) :: K(20,20)
+      REAL*8 :: D(5,5),RZ(3)
+      CALL mitc3p_iso_section(E,NU,D,RZ)
+      CALL mitc3p_k20_nodal_mat(X,HN,D,D(3,3),K)
+      RETURN
+      END
+      SUBROUTINE mitc3p_k20_nodal_mat(X,HN,DMAT,GD,K)
+C     Linear flat-facet MITC3+ stiffness before bubble condensation.
+C     Corner order is (1-r-s,r,s); nodal DOFs are (u,v,w,rx,ry,rz).
+C     Bubble DOFs 19:20 are the two internal in-plane rotations.  The drilling
+C     coefficient uses the in-plane shear modulus GD and is
+C     a project addition,
+C     because the 2014 MITC3+ paper itself has no nodal drilling DOF.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(3,3),HN(3),DMAT(5,5),GD
       REAL*8, INTENT(OUT) :: K(20,20)
       REAL*8 :: J(2,2),JI(2,2),DET
       REAL*8 :: RQ(7),SQ(7),WQ(7),R,S,D
@@ -3655,20 +3751,9 @@ C     because the 2014 MITC3+ paper itself has no nodal drilling DOF.
       REAL*8 :: BRTF(20),BSTF(20),BWORK(20),BSCR(20)
       REAL*8 :: ERT,EST,CHAT,ERT0,EST0
       REAL*8 :: E1TA,E2TB,E3TC,WT
-      REAL*8 :: Q(3,3),DML(3,3),DBL(3,3),DSL(2,2)
-      REAL*8 :: THICK,GMOD,GMA
+      REAL*8 :: DML(3,3),DBL(3,3),DSL(2,2)
+      REAL*8 :: THICK,GMA
       INTEGER :: I,G,IU,IV,IW,IRX,IRY,IRZ
-      IF(E.LE.0.D0.OR.NU.LE.-1.D0.OR.NU.GE.0.5D0) THEN
-        WRITE(*,*) '*ERROR in mitc3p_k20_nodal: invalid material'
-        CALL EXIT(201)
-      ENDIF
-      Q=0.D0
-      Q(1,1)=E/(1.D0-NU*NU)
-      Q(1,2)=NU*Q(1,1)
-      Q(2,1)=Q(1,2)
-      Q(2,2)=Q(1,1)
-      Q(3,3)=E/(2.D0*(1.D0+NU))
-      GMOD=Q(3,3)
       IF(MINVAL(HN).LE.0.D0) THEN
         WRITE(*,*) '*ERROR in mitc3p_k20_nodal: nonpositive thickness'
         CALL EXIT(201)
@@ -3718,17 +3803,15 @@ C     Build the six published shear-tie rows in covariant coordinates.
      &     BWORK,BSTE)
       CALL mitc3p_bshear(JI,J,1.D0/3.D0+D,1.D0/3.D0+D,
      &     BRTF,BSTF)
-      CALL mitc3p_drill_gamma(X,HN,GMOD,GMA)
+      CALL mitc3p_drill_gamma(X,HN,GD,GMA)
       K=0.D0
       DO G=1,7
         R=RQ(G)
         S=SQ(G)
         CALL mitc3p_thickness(R,S,HN,THICK)
-        DML=THICK*Q
-        DBL=(THICK**3/12.D0)*Q
-        DSL=0.D0
-        DSL(1,1)=5.D0*GMOD*THICK/6.D0
-        DSL(2,2)=DSL(1,1)
+        DML=THICK*DMAT(1:3,1:3)
+        DBL=(THICK**3/12.D0)*DMAT(1:3,1:3)
+        DSL=THICK*DMAT(4:5,4:5)
         H(1)=1.D0-R-S
         H(2)=R
         H(3)=S
@@ -4148,9 +4231,19 @@ C     rather than iterating a full 3-by-3 Newton polar factor 12 times.
       END
 
       SUBROUTINE mitc3p_kglobal_nodal(XG,HN,E,NU,KG)
-C     MITC3+ linear stiffness using linear corner thickness interpolation.
+C     Isotropic form of mitc3p_kglobal_nodal_mat.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),HN(3),E,NU
+      REAL*8, INTENT(OUT) :: KG(18,18)
+      REAL*8 :: D(5,5),RZ(3)
+      CALL mitc3p_iso_section(E,NU,D,RZ)
+      CALL mitc3p_kglobal_nodal_mat(XG,HN,D,D(3,3),KG)
+      RETURN
+      END
+      SUBROUTINE mitc3p_kglobal_nodal_mat(XG,HN,D,GD,KG)
+C     MITC3+ linear stiffness using linear corner thickness interpolation.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),HN(3),D(5,5),GD
       REAL*8, INTENT(OUT) :: KG(18,18)
       REAL*8 :: TM(3,3),TMG(18,18),XC(3),XL(3,3)
       REAL*8 :: K20(20,20),KL(18,18)
@@ -4160,7 +4253,7 @@ C     MITC3+ linear stiffness using linear corner thickness interpolation.
       DO I=1,3
         XL(I,:)=MATMUL(TM,XG(I,:)-XC)
       ENDDO
-      CALL mitc3p_k20_nodal(XL,HN,E,NU,K20)
+      CALL mitc3p_k20_nodal_mat(XL,HN,D,GD,K20)
       CALL mitc3p_condense(K20,KL)
       KG=MATMUL(TRANSPOSE(TMG),MATMUL(KL,TMG))
       RETURN
@@ -4483,10 +4576,24 @@ C     Output order is xx,yy,zz,xy,xz,yz; bottom then top at each point.
       RETURN
       END
       SUBROUTINE mitc3p_recover_nodal(XG,QMAT,UL,HN,OFFSET,ST,EP)
+C     Isotropic form of mitc3p_recover_nodal_mat.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),QMAT(3,3),UL(18),HN(3),OFFSET
+      REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6)
+      REAL*8 :: D(5,5),RZ(3),NU
+      NU=QMAT(1,2)/QMAT(1,1)
+      CALL mitc3p_iso_section(QMAT(1,1)*(1.D0-NU*NU),NU,D,RZ)
+      CALL mitc3p_recover_nodal_mat(XG,D,RZ,QMAT(3,3),UL,HN,OFFSET,
+     &     ST,EP)
+      RETURN
+      END
+      SUBROUTINE mitc3p_recover_nodal_mat(XG,D5,RZ,GD,UL,HN,OFFSET,
+     &     ST,EP)
 C     Linear section recovery at three triangle points and two faces.
 C     Output order is xx,yy,zz,xy,xz,yz; bottom then top at each point.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: XG(3,3),QMAT(3,3),UL(18),HN(3),OFFSET
+      REAL*8, INTENT(IN) :: XG(3,3),D5(5,5),RZ(3),GD
+      REAL*8, INTENT(IN) :: UL(18),HN(3),OFFSET
       REAL*8, INTENT(OUT) :: ST(6,6),EP(6,6)
       REAL*8 :: TM(3,3),TMG(18,18),AOFF(18,18),XC(3),XL(3,3)
       REAL*8 :: DM(3,3),DB(3,3),DS(2,2),K20(20,20),U20(20)
@@ -4496,9 +4603,9 @@ C     Output order is xx,yy,zz,xy,xz,yz; bottom then top at each point.
       REAL*8 :: BM(3,20),BB(3,20),HR(3),HS(3)
       REAL*8 :: F(4),FR(4),FS(4),DX(3),DY(3),DFX(4),DFY(4)
       REAL*8 :: ERTA,ESTA,ERTB,ESTB,ERTC,ESTC,ERTD,ESTE,ERTF,ESTF
-      REAL*8 :: ERTR,ESTR,EPS(3),KAP(3),GAM(2),SIG(3),Z,D,G
+      REAL*8 :: ERTR,ESTR,EPS(3),KAP(3),GAM(2),SIG(5),EV(5),Z,D
       REAL*8 :: SL(3,3),EL(3,3),SG(3,3),EG(3,3),R,S,RP(3),SP(3)
-      REAL*8 :: THICK,ENU,EMOD
+      REAL*8 :: THICK
       INTEGER :: I,IP,ISIDE,IU,IV,IRX,IRY,IDX
       IF(MINVAL(HN).LE.0.D0) CALL EXIT(201)
       XC=(XG(1,:)+XG(2,:)+XG(3,:))/3.D0
@@ -4520,10 +4627,7 @@ C     Output order is xx,yy,zz,xy,xz,yz; bottom then top at each point.
       JI(1,2)=-J(1,2)/D
       JI(2,1)=-J(2,1)/D
       JI(2,2)= J(1,1)/D
-      G=QMAT(3,3)
-      ENU=QMAT(1,2)/QMAT(1,1)
-      EMOD=QMAT(1,1)*(1.D0-ENU*ENU)
-      CALL mitc3p_k20_nodal(XL,HN,EMOD,ENU,K20)
+      CALL mitc3p_k20_nodal_mat(XL,HN,D5,GD,K20)
       U20(1:18)=MATMUL(TMG,MATMUL(AOFF,UL))
       KBB=K20(19:20,19:20)
       KBN=K20(19:20,1:18)
@@ -4604,22 +4708,21 @@ C     Output order is xx,yy,zz,xy,xz,yz; bottom then top at each point.
           IF(ISIDE.EQ.2) Z=THICK/2.D0
           EL=0.D0
           SL=0.D0
-          EL(1,1)=EPS(1)+Z*KAP(1)
-          EL(2,2)=EPS(2)+Z*KAP(2)
-          EL(1,2)=0.5D0*(EPS(3)+Z*KAP(3))
+          EV(1:3)=EPS+Z*KAP
+          EV(4:5)=GAM
+          SIG=MATMUL(D5,EV)
+          EL(1,1)=EV(1)
+          EL(2,2)=EV(2)
+          EL(1,2)=0.5D0*EV(3)
           EL(2,1)=EL(1,2)
-          EL(3,3)=-QMAT(1,2)/(QMAT(1,1)-QMAT(1,2))*
-     &            (EL(1,1)+EL(2,2))
-          SIG(1)=QMAT(1,1)*EL(1,1)+QMAT(1,2)*EL(2,2)
-          SIG(2)=QMAT(2,1)*EL(1,1)+QMAT(2,2)*EL(2,2)
-          SIG(3)=QMAT(3,3)*(EPS(3)+Z*KAP(3))
+          EL(3,3)=DOT_PRODUCT(RZ,EV(1:3))
           SL(1,1)=SIG(1)
           SL(2,2)=SIG(2)
           SL(1,2)=SIG(3)
           SL(2,1)=SIG(3)
-          SL(1,3)=5.D0*G*GAM(1)/6.D0
+          SL(1,3)=SIG(4)
           SL(3,1)=SL(1,3)
-          SL(2,3)=5.D0*G*GAM(2)/6.D0
+          SL(2,3)=SIG(5)
           SL(3,2)=SL(2,3)
           SG=MATMUL(TRANSPOSE(TM),MATMUL(SL,TM))
           EG=MATMUL(TRANSPOSE(TM),MATMUL(EL,TM))

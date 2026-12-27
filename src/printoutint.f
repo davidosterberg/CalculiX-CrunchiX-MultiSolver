@@ -60,6 +60,10 @@
 !
       if((lakon(nelel)(1:2).eq.'S3').or.(lakon(nelel)(1:2).eq.'S4'))
      &   then
+         if((norien.gt.0).and.(prlab(ii)(6:6).ne.'G').and.
+     &      ((prlab(ii)(1:4).eq.'S   ').or.(prlab(ii)(1:4).eq.'E   ')
+     &      .or.(prlab(ii)(1:4).eq.'ME  ')))
+     &      call mitc_local_output_warning(ielorien(1,nelel))
          call printoutshell(prlab(ii),lakon(nelel),konf(indexe+1),stx,
      &        eme,mi,nelem,nelel,co,thicke(1,indexe+1),
      &        prop(ielprop(nelel)+1))

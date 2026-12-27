@@ -9,7 +9,7 @@
 #define CCX_ELEMENT_STATE_RESTART_VERSION UINT32_C(1)
 #define CCX_ELEMENT_STATE_RESTART_NAME_MAX 256
 typedef struct {
-    double key[12];
+    double key[19];
     double cm[21 * 21];
     double mref[21];
 } CcxMitc3pMetricCacheEntry;

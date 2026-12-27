@@ -10,7 +10,7 @@
      &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
      &     i,j,k,node,indexe,rhsizero,nlgeom_mitc3p,state_capacity,
-     &     iperturb_base(2)
+     &     iperturb_base(2),iorien
         integer niter,ifail,irecover
        integer*8 state_offset,state_length,state_schema,
      &     state_schema_out
@@ -22,16 +22,17 @@
      &     alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),prop(*),
-     &     fn(0:mi(2),*),xg(3,3),q(3,3),st(6,6),ep(6,6),
+     &     fn(0:mi(2),*),xg(3,3),st(6,6),ep(6,6),
      &     ul(18),flocal(18),s(60,60),sbase(18,18),sm(60,60),
      &     ff(60),h,offset,
-     &     emitc,numitc,gmitc,omzero,bodyzero(3),p2(3),
+     &     omzero,bodyzero(3),p2(3),
      &     state_values(3),uoff(18),aoff(18,18),du(3,3),
      &     rot(3,3),vbub(3),stmid(6,3),xloadzero(2,1)
       real*8 bubble_total_time,bubble_loop_time,bubble_final_time,
      &     bubble_hessian_time,bubble_strain_time,
      &     bubble_material_time,bubble_geometric_time,energy
-       real*8 hn3(3)
+       real*8 hn3(3),tm(3,3),tmg(18,18),coords(3),dmat(5,5),
+     &     rz(3),gd
        indexe=ipkon(nelem)
        h=0.d0
        hn3=0.d0
@@ -50,24 +51,22 @@
         write(*,*) '*ERROR in resultsmech_mitc3p: missing material'
         call exit(201)
       endif
-      emitc=elcon(1,1,ielmat(1,nelem))
-      numitc=elcon(2,1,ielmat(1,nelem))
-      if((emitc.le.0.d0).or.(numitc.le.-1.d0).or.
-     &   (numitc.ge.0.5d0).or.(h.le.0.d0)) then
-        write(*,*) '*ERROR in resultsmech_mitc3p: invalid material'
-        write(*,*) '       or thickness data'
+      if(h.le.0.d0) then
+        write(*,*) '*ERROR in resultsmech_mitc3p: invalid thickness'
         call exit(201)
       endif
-      gmitc=emitc/(2.d0*(1.d0+numitc))
-      q=0.d0
-      q(1,1)=emitc/(1.d0-numitc*numitc)
-      q(1,2)=numitc*q(1,1)
-      q(2,1)=q(1,2)
-      q(2,2)=q(1,1)
-      q(3,3)=gmitc
+      iorien=0
+      if(norien.gt.0) iorien=max(0,ielorien(1,nelem))
+      do k=1,3
+        coords(k)=(xg(1,k)+xg(2,k)+xg(3,k))/3.d0
+      enddo
+      call mitc3p_csys(xg,tm,tmg)
+      call mitc_lamina_section(elcon,nelcon,ncmat_,ntmat_,
+     &     ielmat(1,nelem),iorien,orab,coords,tm,nelem,dmat,rz,gd)
       offset=prop(ielprop(nelem)+1)
        call ccx_element_state_get_nlgeom(nlgeom_mitc3p)
-      call mitc3p_recover_nodal(xg,q,ul,hn3,offset,st,ep)
+      call mitc3p_recover_nodal_mat(xg,dmat,rz,gd,ul,hn3,offset,
+     &     st,ep)
       if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
         call mitc3p_offset_state(xg,hn3,offset,ul,uoff,aoff)
         do j=1,3
@@ -92,7 +91,7 @@
      &          state_capacity,state_length_out,state_schema_out)
            if((state_length_out.eq.3).and.(state_schema_out.eq.1)) then
              vbub=state_values(1:3)
-             call mitc3p_recover_nl(xg,du,rot,vbub,h,emitc,numitc,
+             call mitc3p_recover_nl_mat(xg,du,rot,vbub,h,dmat,rz,
      &            st,ep,stmid,irecover,nelem)
              if(irecover.ne.0) then
                 return
@@ -148,7 +147,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
           state_length=3
           state_schema=state_schema_out
           call mitc3p_tl_internal_force_recovery(xg,du,rot,
-     &       state_values,aoff,h,emitc,numitc,nelem,
+     &       state_values,aoff,h,dmat,gd,nelem,
      &       0,energy,flocal,vbub,niter,
      &       ifail,bubble_total_time,bubble_loop_time,
      &       bubble_final_time,bubble_hessian_time,bubble_strain_time,
@@ -162,7 +161,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
             nmethod=-999
             return
           endif
-          call mitc3p_recover_nl(xg,du,rot,vbub,h,emitc,numitc,
+          call mitc3p_recover_nl_mat(xg,du,rot,vbub,h,dmat,rz,
      &       st,ep,stmid,irecover,nelem)
           if(irecover.ne.0) then
             return

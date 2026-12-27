@@ -418,6 +418,8 @@
          elseif(lakonl(1:2).eq.'S3') then
 !     Native MITC3+ has three shell nodes and six section values
 !     (three points on each face).
+          if(iorienloc.ne.0)
+     &         call mitc_local_output_warning(ielorien(1,i))
           nope=3
           do j=1,nope
             do k=1,nfield
