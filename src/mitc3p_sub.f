@@ -157,8 +157,8 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
           IF(ISIDE.EQ.3) ZETA=0.D0
           CALL mitc3p_tl_assumed_current(XG,DU,ROT,H,RP(IP),SP(IP),
      &         ZETA,EST,BM,VBUB)
-          CALL mitc3p_tl_point_material(XG,EST,BM,E,NU,5.D0*GMOD/6.D0,
-     &         ENERGY,SPT,FINT,KMAT)
+          CALL mitc3p_tl_point_material(XG,H,EST,BM,
+     &         E,NU,5.D0*GMOD/6.D0,ENERGY,SPT,FINT,KMAT)
           CALL mitc3p_tl_current_basis(XG,DU,ROT,H,RP(IP),SP(IP),
      &         ZETA,VBUB,G0,G)
           C12(1)=G0(2,2)*G0(3,3)-G0(3,2)*G0(2,3)
@@ -198,7 +198,7 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
           SL(3,2)=SPT(5)
           SREF=MATMUL(TRANSPOSE(TM),MATMUL(SL,TM))
           SIGMA=MATMUL(FDEF,MATMUL(SREF,TRANSPOSE(FDEF)))/JCUR
-          CALL mitc3p_tl_local_strain(XG,EST,NU,TM,EL)
+          CALL mitc3p_tl_local_strain(XG,H,EST,NU,EL)
           EG=MATMUL(TRANSPOSE(TM),MATMUL(EL,TM))
           IF(ISIDE.LE.2) THEN
             IDX=2*(IP-1)+ISIDE
@@ -215,53 +215,14 @@ C     The constitutive response is second-Piola StVK; S output is Cauchy.
       RETURN
       END
 
-      SUBROUTINE mitc3p_tl_local_strain(XG,EST,NU,TM,EL)
+      SUBROUTINE mitc3p_tl_local_strain(XG,H,EST,NU,EL)
 C     Convert covariant Green-Lagrange strain to the local material frame.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: XG(3,3),EST(6),NU,TM(3,3)
+      REAL*8, INTENT(IN) :: XG(3,3),H,EST(6),NU
       REAL*8, INTENT(OUT) :: EL(3,3)
-      REAL*8 :: XL(3,3),A(2,2),AI(2,2),EC(2,2),EP2(2,2)
-      REAL*8 :: P(5,5),ECOV(5),EPSV(5),SV(2),SP(2),DET
-      INTEGER :: I,K
-      DO I=1,3
-        XL(I,:)=MATMUL(TM,XG(I,:))
-      ENDDO
-      A(1,1)=XL(2,1)-XL(1,1)
-      A(1,2)=XL(2,2)-XL(1,2)
-      A(2,1)=XL(3,1)-XL(1,1)
-      A(2,2)=XL(3,2)-XL(1,2)
-      DET=A(1,1)*A(2,2)-A(1,2)*A(2,1)
-      IF(ABS(DET).LE.1.D-14) THEN
-        WRITE(*,*) '*ERROR in mitc3p_tl_local_strain: singular metric'
-        CALL EXIT(201)
-      ENDIF
-      AI(1,1)= A(2,2)/DET
-      AI(1,2)=-A(1,2)/DET
-      AI(2,1)=-A(2,1)/DET
-      AI(2,2)= A(1,1)/DET
+      REAL*8 :: P(5,5),ECOV(5),EPSV(5)
       ECOV=(/EST(1),EST(2),2.D0*EST(4),2.D0*EST(5),2.D0*EST(6)/)
-      P=0.D0
-      DO K=1,3
-        EC=0.D0
-        IF(K.EQ.1) EC(1,1)=1.D0
-        IF(K.EQ.2) EC(2,2)=1.D0
-        IF(K.EQ.3) THEN
-          EC(1,2)=0.5D0
-          EC(2,1)=0.5D0
-        ENDIF
-        EP2=MATMUL(AI,MATMUL(EC,TRANSPOSE(AI)))
-        P(1,K)=EP2(1,1)
-        P(2,K)=EP2(2,2)
-        P(3,K)=2.D0*EP2(1,2)
-      ENDDO
-      DO K=4,5
-        SV=0.D0
-        IF(K.EQ.4) SV(1)=0.5D0
-        IF(K.EQ.5) SV(2)=0.5D0
-        SP=MATMUL(AI,SV)
-        P(4,K)=2.D0*SP(1)
-        P(5,K)=2.D0*SP(2)
-      ENDDO
+      CALL mitc3p_tl_stress_transform(XG,H,P)
       EPSV=MATMUL(P,ECOV)
       EL=0.D0
       EL(1,1)=EPSV(1)
@@ -1558,53 +1519,15 @@ C     Apply the MITC3+ tying interpolation to the 2x2 bubble Hessian.
        RETURN
        END
 
-       SUBROUTINE mitc3p_tl_point_geometric(XG,HSTRAIN,STRESS,KGEO)
+       SUBROUTINE mitc3p_tl_point_geometric(XG,H,HSTRAIN,STRESS,KGEO)
 C     Contract the analytical covariant strain Hessian with orthonormal
 C     plane-stress resultants to form the point geometric tangent.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: XG(3,3),HSTRAIN(6,20,20),STRESS(5)
+      REAL*8, INTENT(IN) :: XG(3,3),H,HSTRAIN(6,20,20),STRESS(5)
       REAL*8, INTENT(OUT) :: KGEO(20,20)
-      REAL*8 :: TM(3,3),TMG(18,18),XL(3,3),A(2,2),AI(2,2)
-      REAL*8 :: P(5,5),EC(2,2),EP(2,2),SV(2),SP(2),EV,HV(5)
-      INTEGER :: I,J,K
-      CALL mitc3p_csys(XG,TM,TMG)
-      DO I=1,3
-        XL(I,:)=MATMUL(TM,XG(I,:))
-      ENDDO
-      A(1,1)=XL(2,1)-XL(1,1)
-      A(1,2)=XL(2,2)-XL(1,2)
-      A(2,1)=XL(3,1)-XL(1,1)
-      A(2,2)=XL(3,2)-XL(1,2)
-      EV=A(1,1)*A(2,2)-A(1,2)*A(2,1)
-      AI(1,1)= A(2,2)/EV
-      AI(1,2)=-A(1,2)/EV
-      AI(2,1)=-A(2,1)/EV
-      AI(2,2)= A(1,1)/EV
-      P=0.D0
-      DO K=1,5
-        EC=0.D0
-        IF(K.EQ.1) EC(1,1)=1.D0
-        IF(K.EQ.2) EC(2,2)=1.D0
-        IF(K.EQ.3) THEN
-          EC(1,2)=0.5D0
-          EC(2,1)=0.5D0
-        ENDIF
-        IF(K.EQ.4) THEN
-          SV=(/0.5D0,0.D0/)
-        ELSEIF(K.EQ.5) THEN
-          SV=(/0.D0,0.5D0/)
-        ENDIF
-        IF(K.LE.3) THEN
-          EP=MATMUL(AI,MATMUL(EC,TRANSPOSE(AI)))
-          P(1,K)=EP(1,1)
-          P(2,K)=EP(2,2)
-          P(3,K)=2.D0*EP(1,2)
-        ELSE
-          SP=MATMUL(AI,SV)
-          P(4,K)=2.D0*SP(1)
-          P(5,K)=2.D0*SP(2)
-        ENDIF
-      ENDDO
+      REAL*8 :: P(5,5),HV(5)
+      INTEGER :: I,J
+      CALL mitc3p_tl_stress_transform(XG,H,P)
       KGEO=0.D0
       DO I=1,20
         DO J=1,20
@@ -1617,11 +1540,13 @@ C     plane-stress resultants to form the point geometric tangent.
       RETURN
        END
 
-       SUBROUTINE mitc3p_tl_stress_transform(XG,P)
+       SUBROUTINE mitc3p_tl_stress_transform(XG,H,P)
 C     Geometry-only map from covariant to orthonormal strain components;
 C     its transpose maps orthonormal stresses to covariant weights.
+C     The third covariant tangent is dX/dzeta=(H/2)*normal, so its dual
+C     contributes 2/H to the physical transverse shear strains.
        IMPLICIT NONE
-       REAL*8, INTENT(IN) :: XG(3,3)
+       REAL*8, INTENT(IN) :: XG(3,3),H
        REAL*8, INTENT(OUT) :: P(5,5)
        REAL*8 :: TM(3,3),TMG(18,18),XL(3,3),A(2,2),AI(2,2)
        REAL*8 :: EC(2,2),EP(2,2),SV(2),SP(2),EV
@@ -1635,6 +1560,11 @@ C     its transpose maps orthonormal stresses to covariant weights.
        A(2,1)=XL(3,1)-XL(1,1)
        A(2,2)=XL(3,2)-XL(1,2)
        EV=A(1,1)*A(2,2)-A(1,2)*A(2,1)
+       IF(ABS(EV).LE.1.D-14.OR.H.LE.0.D0) THEN
+         WRITE(*,*) '*ERROR in mitc3p_tl_stress_transform:'
+         WRITE(*,*) '       singular reference metric'
+         CALL EXIT(201)
+       ENDIF
        AI(1,1)= A(2,2)/EV
        AI(1,2)=-A(1,2)/EV
        AI(2,1)=-A(2,1)/EV
@@ -1660,19 +1590,19 @@ C     its transpose maps orthonormal stresses to covariant weights.
            P(3,K)=2.D0*EP(1,2)
          ELSE
            SP=MATMUL(AI,SV)
-           P(4,K)=2.D0*SP(1)
-           P(5,K)=2.D0*SP(2)
+           P(4,K)=4.D0*SP(1)/H
+           P(5,K)=4.D0*SP(2)/H
          ENDIF
        ENDDO
        RETURN
        END
 
-       SUBROUTINE mitc3p_tl_stress_weights(XG,STRESS,CWEIGHT)
+       SUBROUTINE mitc3p_tl_stress_weights(XG,H,STRESS,CWEIGHT)
        IMPLICIT NONE
-       REAL*8, INTENT(IN) :: XG(3,3),STRESS(5)
+       REAL*8, INTENT(IN) :: XG(3,3),H,STRESS(5)
        REAL*8, INTENT(OUT) :: CWEIGHT(5)
        REAL*8 :: P(5,5)
-       CALL mitc3p_tl_stress_transform(XG,P)
+       CALL mitc3p_tl_stress_transform(XG,H,P)
        CWEIGHT=MATMUL(TRANSPOSE(P),STRESS)
        RETURN
        END
@@ -1797,7 +1727,7 @@ C     Stress-weighted raw Hessian plus stress weights transferred to ties.
        REAL*8 :: XCCACHE(3,3),PREF(5,5),COEFP(2,2,6)
        CALL mitc3p_tl_director_cache(XG,DU,ROT,VNDIR,DVNDIR,
      &      HVNDIR,XCCACHE)
-       CALL mitc3p_tl_stress_transform(XG,PREF)
+       CALL mitc3p_tl_stress_transform(XG,H,PREF)
        CALL mitc3p_tl_shear_tie_coefficients(R,S,COEFP)
        CALL mitc3p_tl_assumed_point_geometric_direct_cached(XG,DU,
      &      ROT,H,R,S,ZETA,VBUB,STRESS,HRTIE,HSTIE,KGEO,VNDIR,
@@ -1805,52 +1735,14 @@ C     Stress-weighted raw Hessian plus stress weights transferred to ties.
        RETURN
        END
 
-       SUBROUTINE mitc3p_tl_point_geometric_bubble(XG,HBB,STRESS,KBB)
+       SUBROUTINE mitc3p_tl_point_geometric_bubble(XG,H,HBB,STRESS,KBB)
 C     Contract the strain Hessian only over the two bubble rotations.
        IMPLICIT NONE
-       REAL*8, INTENT(IN) :: XG(3,3),HBB(6,2,2),STRESS(5)
+       REAL*8, INTENT(IN) :: XG(3,3),H,HBB(6,2,2),STRESS(5)
        REAL*8, INTENT(OUT) :: KBB(2,2)
-       REAL*8 :: TM(3,3),TMG(18,18),XL(3,3),A(2,2),AI(2,2)
-       REAL*8 :: P(5,5),EC(2,2),EP(2,2),SV(2),SP(2),EV,HV(5)
-       INTEGER :: I,J,K
-       CALL mitc3p_csys(XG,TM,TMG)
-       DO I=1,3
-         XL(I,:)=MATMUL(TM,XG(I,:))
-       ENDDO
-       A(1,1)=XL(2,1)-XL(1,1)
-       A(1,2)=XL(2,2)-XL(1,2)
-       A(2,1)=XL(3,1)-XL(1,1)
-       A(2,2)=XL(3,2)-XL(1,2)
-       EV=A(1,1)*A(2,2)-A(1,2)*A(2,1)
-       AI(1,1)= A(2,2)/EV
-       AI(1,2)=-A(1,2)/EV
-       AI(2,1)=-A(2,1)/EV
-       AI(2,2)= A(1,1)/EV
-       P=0.D0
-       DO K=1,5
-         EC=0.D0
-         IF(K.EQ.1) EC(1,1)=1.D0
-         IF(K.EQ.2) EC(2,2)=1.D0
-         IF(K.EQ.3) THEN
-           EC(1,2)=0.5D0
-           EC(2,1)=0.5D0
-         ENDIF
-         IF(K.EQ.4) THEN
-           SV=(/0.5D0,0.D0/)
-         ELSEIF(K.EQ.5) THEN
-           SV=(/0.D0,0.5D0/)
-         ENDIF
-         IF(K.LE.3) THEN
-           EP=MATMUL(AI,MATMUL(EC,TRANSPOSE(AI)))
-           P(1,K)=EP(1,1)
-           P(2,K)=EP(2,2)
-           P(3,K)=2.D0*EP(1,2)
-         ELSE
-           SP=MATMUL(AI,SV)
-           P(4,K)=2.D0*SP(1)
-           P(5,K)=2.D0*SP(2)
-         ENDIF
-       ENDDO
+       REAL*8 :: P(5,5),HV(5)
+       INTEGER :: I,J
+       CALL mitc3p_tl_stress_transform(XG,H,P)
        DO I=1,2
          DO J=1,2
            HV=(/HBB(1,I,J),HBB(2,I,J),2.D0*HBB(4,I,J),
@@ -1861,53 +1753,54 @@ C     Contract the strain Hessian only over the two bubble rotations.
        RETURN
        END
 
-      SUBROUTINE mitc3p_tl_point_material(XG,ESTRAIN,BMAT,E,NU,
+      SUBROUTINE mitc3p_tl_point_material(XG,H,ESTRAIN,BMAT,E,NU,
      &     GSHEAR,ENERGY,STRESS,FINT,KMAT)
        IMPLICIT NONE
-       REAL*8, INTENT(IN) :: XG(3,3),ESTRAIN(6),BMAT(6,20),E,NU,GSHEAR
+       REAL*8, INTENT(IN) :: XG(3,3),H,ESTRAIN(6),BMAT(6,20)
+       REAL*8, INTENT(IN) :: E,NU,GSHEAR
        REAL*8, INTENT(OUT) :: ENERGY,STRESS(5),FINT(20),KMAT(20,20)
-       CALL mitc3p_tl_point_material_mode(XG,ESTRAIN,BMAT,E,NU,
-     &     GSHEAR,ENERGY,STRESS,FINT,KMAT,1)
+       CALL mitc3p_tl_point_material_mode(XG,H,ESTRAIN,BMAT,E,
+     &     NU,GSHEAR,ENERGY,STRESS,FINT,KMAT,1)
        RETURN
        END
 
-       SUBROUTINE mitc3p_tl_point_force(XG,ESTRAIN,BMAT,E,NU,
+       SUBROUTINE mitc3p_tl_point_force(XG,H,ESTRAIN,BMAT,E,NU,
      &     GSHEAR,ENERGY,STRESS,FINT)
        IMPLICIT NONE
-       REAL*8, INTENT(IN) :: XG(3,3),ESTRAIN(6),BMAT(6,20),E,NU,GSHEAR
+       REAL*8, INTENT(IN) :: XG(3,3),H,ESTRAIN(6),BMAT(6,20)
+       REAL*8, INTENT(IN) :: E,NU,GSHEAR
        REAL*8, INTENT(OUT) :: ENERGY,STRESS(5),FINT(20)
        REAL*8 :: KMAT(20,20)
-       CALL mitc3p_tl_point_material_mode(XG,ESTRAIN,BMAT,E,NU,
-     &     GSHEAR,ENERGY,STRESS,FINT,KMAT,0)
+       CALL mitc3p_tl_point_material_mode(XG,H,ESTRAIN,BMAT,E,
+     &     NU,GSHEAR,ENERGY,STRESS,FINT,KMAT,0)
        RETURN
        END
 
-       SUBROUTINE mitc3p_tl_point_bubble_material(XG,ESTRAIN,BMAT,E,
-     &     NU,GSHEAR,ENERGY,STRESS,FINT,KBB)
+       SUBROUTINE mitc3p_tl_point_bubble_material(XG,H,ESTRAIN,BMAT,
+     &     E,NU,GSHEAR,ENERGY,STRESS,FINT,KBB)
        IMPLICIT NONE
-       REAL*8, INTENT(IN) :: XG(3,3),ESTRAIN(6),BMAT(6,20),E,NU,GSHEAR
+       REAL*8, INTENT(IN) :: XG(3,3),H,ESTRAIN(6),BMAT(6,20)
+       REAL*8, INTENT(IN) :: E,NU,GSHEAR
        REAL*8, INTENT(OUT) :: ENERGY,STRESS(5),FINT(20),KBB(2,2)
        REAL*8 :: KMAT(20,20)
-       CALL mitc3p_tl_point_material_mode(XG,ESTRAIN,BMAT,E,NU,
-     &     GSHEAR,ENERGY,STRESS,FINT,KMAT,2)
+       CALL mitc3p_tl_point_material_mode(XG,H,ESTRAIN,BMAT,E,
+     &     NU,GSHEAR,ENERGY,STRESS,FINT,KMAT,2)
        KBB=KMAT(19:20,19:20)
        RETURN
        END
 
-       SUBROUTINE mitc3p_tl_point_material_mode(XG,ESTRAIN,BMAT,E,NU,
-     &     GSHEAR,ENERGY,STRESS,FINT,KMAT,ITANGENT)
+       SUBROUTINE mitc3p_tl_point_material_mode(XG,H,ESTRAIN,BMAT,E,
+     &     NU,GSHEAR,ENERGY,STRESS,FINT,KMAT,ITANGENT)
 C     Plane-stress St. Venant-Kirchhoff material-point response for the
 C     current-state MITC3+ prototype. KMAT is the material tangent only;
 C     the stress-dependent geometric tangent is assembled separately.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: XG(3,3),ESTRAIN(6),BMAT(6,20),E,NU,GSHEAR
+      REAL*8, INTENT(IN) :: XG(3,3),H,ESTRAIN(6),BMAT(6,20)
+      REAL*8, INTENT(IN) :: E,NU,GSHEAR
        REAL*8, INTENT(OUT) :: ENERGY,STRESS(5),FINT(20),KMAT(20,20)
        INTEGER, INTENT(IN) :: ITANGENT
       REAL*8 :: D(5,5),BENG(5,20),EPSV(5),BCOV(5,20)
-      REAL*8 :: ECOV(5),TM(3,3),TMG(18,18),XL(3,3),A(2,2)
-      REAL*8 :: AI(2,2),EC(2,2),EP(2,2),P(5,5),SV(2),SP(2)
-      REAL*8 :: EV
-      INTEGER :: I,J,K
+      REAL*8 :: ECOV(5),P(5,5)
       D=0.D0
       D(1,1)=E/(1.D0-NU*NU)
       D(1,2)=NU*D(1,1)
@@ -1916,24 +1809,7 @@ C     the stress-dependent geometric tangent is assembled separately.
       D(3,3)=E/(2.D0*(1.D0+NU))
       D(4,4)=GSHEAR
       D(5,5)=GSHEAR
-      CALL mitc3p_csys(XG,TM,TMG)
-      DO I=1,3
-        XL(I,:)=MATMUL(TM,XG(I,:))
-      ENDDO
-      A(1,1)=XL(2,1)-XL(1,1)
-      A(1,2)=XL(2,2)-XL(1,2)
-      A(2,1)=XL(3,1)-XL(1,1)
-      A(2,2)=XL(3,2)-XL(1,2)
-      EV=A(1,1)*A(2,2)-A(1,2)*A(2,1)
-      IF(ABS(EV).LE.1.D-14) THEN
-        WRITE(*,*) '*ERROR in mitc3p_tl_point_material:'
-        WRITE(*,*) '       singular reference metric'
-        CALL EXIT(201)
-      ENDIF
-      AI(1,1)= A(2,2)/EV
-      AI(1,2)=-A(1,2)/EV
-      AI(2,1)=-A(2,1)/EV
-      AI(2,2)= A(1,1)/EV
+      CALL mitc3p_tl_stress_transform(XG,H,P)
       ECOV=(/ESTRAIN(1),ESTRAIN(2),2.D0*ESTRAIN(4),
      &       2.D0*ESTRAIN(5),2.D0*ESTRAIN(6)/)
       BCOV(1,:)=BMAT(1,:)
@@ -1941,31 +1817,6 @@ C     the stress-dependent geometric tangent is assembled separately.
       BCOV(3,:)=2.D0*BMAT(4,:)
       BCOV(4,:)=2.D0*BMAT(5,:)
       BCOV(5,:)=2.D0*BMAT(6,:)
-      P=0.D0
-      DO K=1,5
-        EC=0.D0
-        IF(K.EQ.1) EC(1,1)=1.D0
-        IF(K.EQ.2) EC(2,2)=1.D0
-        IF(K.EQ.3) THEN
-          EC(1,2)=0.5D0
-          EC(2,1)=0.5D0
-        ENDIF
-        IF(K.EQ.4) SV(1)=0.5D0
-        IF(K.EQ.5) SV(2)=0.5D0
-        IF(K.LE.3) THEN
-          EP=MATMUL(AI,MATMUL(EC,TRANSPOSE(AI)))
-          P(1,K)=EP(1,1)
-          P(2,K)=EP(2,2)
-          P(3,K)=2.D0*EP(1,2)
-        ELSE
-          SV=0.D0
-          IF(K.EQ.4) SV(1)=0.5D0
-          IF(K.EQ.5) SV(2)=0.5D0
-          SP=MATMUL(AI,SV)
-          P(4,K)=2.D0*SP(1)
-          P(5,K)=2.D0*SP(2)
-        ENDIF
-      ENDDO
       EPSV=MATMUL(P,ECOV)
       BENG=MATMUL(P,BCOV)
       STRESS=MATMUL(D,EPSV)
@@ -2042,8 +1893,8 @@ C     stress-dependent geometric tangent is included.
         DO J=1,3
           CALL mitc3p_tl_assumed_current(XG,DU,ROT,H,RQ(I),SQ(I),
      &         ZQ(J),EST,BM,VBZERO)
-              CALL mitc3p_tl_point_material(XG,EST,BM,E,NU,
-     &         5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
+              CALL mitc3p_tl_point_material(XG,H,EST,BM,
+     &         E,NU,5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
           FAC=JAREA*H*WQ(I)*WZ(J)/2.D0
           ENERGY=ENERGY+FAC*ENPT
           FINT=FINT+FAC*FPT
@@ -2099,7 +1950,7 @@ C     caller owns it; no current-state cache or persistent state is used.
       INTEGER :: I,J,K,L,T
       CALL mitc3p_tl_bubble_quadrature(XG,H,E,NU,RQ,SQ,WQ,ZQ,WZ,
      &     JAREA,G)
-      CALL mitc3p_tl_stress_transform(XG,P)
+      CALL mitc3p_tl_stress_transform(XG,H,P)
       D=0.D0
       D(1,1)=E/(1.D0-NU*NU)
       D(2,2)=D(1,1)
@@ -2321,11 +2172,11 @@ C     internal bubble rotations are not included or statically condensed.
         DO J=1,3
           CALL mitc3p_tl_assumed_current(XG,DU,ROT,H,RQ(I),SQ(I),
      &         ZQ(J),EST,BM,VBZERO)
-          CALL mitc3p_tl_point_material(XG,EST,BM,E,NU,
-     &         5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
+          CALL mitc3p_tl_point_material(XG,H,EST,BM,
+     &         E,NU,5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
           CALL mitc3p_tl_assumed_hessian(XG,DU,ROT,H,RQ(I),SQ(I),
      &         ZQ(J),HS,VBZERO)
-          CALL mitc3p_tl_point_geometric(XG,HS,SPT,KG)
+          CALL mitc3p_tl_point_geometric(XG,H,HS,SPT,KG)
           FAC=JAREA*H*WQ(I)*WZ(J)/2.D0
           ENERGY=ENERGY+FAC*ENPT
           FINT=FINT+FAC*FPT
@@ -2385,7 +2236,7 @@ C     bubble director and all 20 element DOFs retained before condensation.
         KFULL=0.D0
         CALL mitc3p_tl_director_cache(XG,DU,ROT,VNDIR,DVNDIR,
      &       HVNDIR,XCCACHE)
-        CALL mitc3p_tl_stress_transform(XG,PREF)
+        CALL mitc3p_tl_stress_transform(XG,H,PREF)
         DO J=1,3
          IF(ITIMER.NE.0) TPOINT=OMP_GET_WTIME()
           CALL mitc3p_tl_assumed_current_prepare_cached(XG,DU,ROT,
@@ -2408,8 +2259,8 @@ C     bubble director and all 20 element DOFs retained before condensation.
      &         XCCACHE)
            IF(ITIMER.NE.0) TSTRAIN=TSTRAIN+OMP_GET_WTIME()-TPOINT
            IF(ITIMER.NE.0) TPOINT=OMP_GET_WTIME()
-           CALL mitc3p_tl_point_material(XG,EST,BM,E,NU,
-     &         5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
+           CALL mitc3p_tl_point_material(XG,H,EST,BM,
+     &         E,NU,5.D0*G/6.D0,ENPT,SPT,FPT,KPT)
            IF(ITIMER.NE.0) TMATERIAL=TMATERIAL+OMP_GET_WTIME()-TPOINT
            IF(ITIMER.NE.0) TPOINT=OMP_GET_WTIME()
             CALL mitc3p_tl_assumed_point_geometric_direct_cached(
@@ -2499,8 +2350,8 @@ C     Integrate the force and the 2-by-2 tangent needed by bubble Newton.
               IF(ITIMER.NE.0) TSTRAIN=TSTRAIN+
      &         OMP_GET_WTIME()-TPOINT
              IF(ITIMER.NE.0) TPOINT=OMP_GET_WTIME()
-            CALL mitc3p_tl_point_bubble_material(XG,EST,BM,E,NU,
-     &         5.D0*G/6.D0,ENPT,SPT,FPT,KBBMAT)
+            CALL mitc3p_tl_point_bubble_material(XG,H,EST,BM,
+     &         E,NU,5.D0*G/6.D0,ENPT,SPT,FPT,KBBMAT)
             IF(ITIMER.NE.0) TMATERIAL=TMATERIAL+
      &         OMP_GET_WTIME()-TPOINT
              CALL mitc3p_tl_assumed_bubble_hessian_eval_cached(XG,DU,
@@ -2508,7 +2359,8 @@ C     Integrate the force and the 2-by-2 tangent needed by bubble Newton.
      &         HSBB,THESSPOINT,VNDIR,XCCACHE)
             THESSTIME=THESSTIME+THESSPOINT
             IF(ITIMER.NE.0) TPOINT=OMP_GET_WTIME()
-            CALL mitc3p_tl_point_geometric_bubble(XG,HSBB,SPT,KBGEO)
+            CALL mitc3p_tl_point_geometric_bubble(XG,H,HSBB,SPT,
+     &         KBGEO)
             IF(ITIMER.NE.0) TGEOMETRIC=TGEOMETRIC+
      &         OMP_GET_WTIME()-TPOINT
            FAC=JAREA*H*WQ(I)*WZ(J)/2.D0
@@ -2564,8 +2416,8 @@ C     Integrate only energy and force for a converged bubble director.
      &         RQ(I),SQ(I),ZQ(J),VBUB,TIER(:,J),TIES(:,J),
      &         TIEBRT(:,:,J),TIEBST(:,:,J),EST,BM,VNDIR,DVNDIR,
      &         XCCACHE)
-           CALL mitc3p_tl_point_force(XG,EST,BM,E,NU,
-     &         5.D0*G/6.D0,ENPT,SPT,FPT)
+           CALL mitc3p_tl_point_force(XG,H,EST,BM,
+     &         E,NU,5.D0*G/6.D0,ENPT,SPT,FPT)
            FAC=JAREA*H*WQ(I)*WZ(J)/2.D0
            ENERGY=ENERGY+FAC*ENPT
            FINT=FINT+FAC*FPT
@@ -2868,6 +2720,36 @@ C     Standalone seed entry point; the two-seed driver prepares only once.
       TLOOP=TLOOP+TPREP
       END
 
+      SUBROUTINE mitc3p_tl_bubble_noise(CM,MREF,XCCACHE,FNOISE)
+C     Rounding bound of the two bubble forces F=(dm/dq)^T*CM*(m-mref).
+C     The Gram entries m=Yi.Yj carry an absolute error of about
+C     eps*|Yi|*|Yj|, with edge vectors formed from absolute coordinates.
+C     A smaller bubble residual is not attainable, however small the load.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: CM(21,21),MREF(21),XCCACHE(3,3)
+      REAL*8, INTENT(OUT) :: FNOISE
+      REAL*8 :: YN(6),YA(6),ERRM(21)
+      INTEGER :: I,J,K
+      YN=1.D0
+      YN(1)=SQRT(MREF(1))
+      YN(2)=SQRT(MREF(3))
+      YA=YN
+      YA(1:2)=YN(1:2)+MAXVAL(ABS(XCCACHE))
+      K=0
+      DO J=1,6
+        DO I=1,J
+          K=K+1
+          ERRM(K)=EPSILON(1.D0)*(YA(I)*YN(J)+YA(J)*YN(I))
+        ENDDO
+      ENDDO
+      FNOISE=0.D0
+C     Entries 16..20 pair the bubble director with the other five vectors.
+      DO I=1,5
+        FNOISE=FNOISE+YN(I)*DOT_PRODUCT(ABS(CM(15+I,:)),ERRM)
+      ENDDO
+      RETURN
+      END
+
        SUBROUTINE mitc3p_tl_bubble_seed_prepared(XG,DU,ROT,VBUB,
      &     H,E,NU,RTOL,MAXIT,ENERGY,F18,K18,VBOUT,NITER,IFAIL,
      &     IELEM,ISEED,ITIMER,IFORCEONLY,IFDEFERFULL,TLOOP,TFINAL,
@@ -2893,7 +2775,7 @@ C     VBOUT is the updated director and must be retained by the caller.
          REAL*8, INTENT(OUT) :: TFULLHESS,TFULLGEOMETRIC
        REAL*8 :: F20(20),KMAT(20,20),KBB(2,2),KFULL(20,20),RCOND(18)
       REAL*8 :: DBUB(2),A(2,2),RB(2),DET,DNORM,FSCALE
-      REAL*8 :: VNEW(3),ENORM,RESLIMIT,DETMAX
+      REAL*8 :: VNEW(3),ENORM,RESLIMIT,DETMAX,FNOISE,DPREV
        REAL*8 :: TSTART,THESSTIME,TSTRAINPOINT,TMATERIALPOINT
         REAL*8 :: TGEOMETRICPOINT
          REAL*8 :: VNDIR(3,3),DVNDIR(3,3,3)
@@ -2924,6 +2806,8 @@ C     VBOUT is the updated director and must be retained by the caller.
      &      XCCACHE)
       HVNDIR=0.D0
       THESSTIME=0.D0
+      CALL mitc3p_tl_bubble_noise(CM,MREF,XCCACHE,FNOISE)
+      DPREV=HUGE(1.D0)
         DO I=1,MAXIT
          NITER=I
          CALL mitc3p_tl_metric_eval_cached(CM,MREF,VBOUT,VNDIR,
@@ -2941,6 +2825,12 @@ C     VBOUT is the updated director and must be retained by the caller.
           IFAIL=0
           EXIT
         ENDIF
+C       Newton no longer improves and the residual is rounding noise.
+        IF(DNORM.LE.FNOISE.AND.DNORM.GT.0.5D0*DPREV) THEN
+          IFAIL=0
+          EXIT
+        ENDIF
+        DPREV=DNORM
         A=KBB
         DET=A(1,1)*A(2,2)-A(1,2)*A(2,1)
         DETMAX=1.D-14*MAX(1.D0,MAXVAL(ABS(A))**2)
@@ -2979,7 +2869,7 @@ C     VBOUT is the updated director and must be retained by the caller.
       RB=F20(19:20)
       DNORM=SQRT(DOT_PRODUCT(RB,RB))
       FSCALE=MAX(1.D0,SQRT(DOT_PRODUCT(F20(1:18),F20(1:18))))
-      RESLIMIT=RTOL*FSCALE
+      RESLIMIT=MAX(RTOL*FSCALE,FNOISE)
       IF(DNORM.GT.RESLIMIT) THEN
         IFAIL=1
         IF(IELEM.GT.0) WRITE(*,*)

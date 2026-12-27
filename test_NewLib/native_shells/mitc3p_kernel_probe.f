@@ -744,7 +744,7 @@ C     perturbing its two local incremental rotation coordinates.
        VNBASE=(/0.D0,0.D0,1.D0/)
        CALL mitc3p_tl_assumed_current(XFLAT,UZERO,RZERO,0.1D0,
      &     1.D0/3.D0,1.D0/3.D0,0.D0,ESTRAIN,BMAT,VNBASE)
-       CALL mitc3p_tl_point_material(XFLAT,ESTRAIN,BMAT,210000.D0,
+       CALL mitc3p_tl_point_material(XFLAT,0.1D0,ESTRAIN,BMAT,210000.D0,
      &     0.3D0,5.D0*210000.D0/(6.D0*2.6D0),ENMAT,STRESS5,
      &     FINT20,KMAT20)
        CALL mitc3p_tl_assumed_hessian_prepare(XFLAT,UZERO,RZERO,
@@ -752,7 +752,7 @@ C     perturbing its two local incremental rotation coordinates.
        CALL mitc3p_tl_assumed_hessian_eval(XFLAT,UZERO,RZERO,0.1D0,
      &     1.D0/3.D0,1.D0/3.D0,0.D0,VNBASE,HRTIEPROBE,
      &     HSTIEPROBE,HSTRAIN)
-       CALL mitc3p_tl_point_geometric(XFLAT,HSTRAIN,STRESS5,KGREFPROBE)
+       CALL mitc3p_tl_point_geometric(XFLAT,0.1D0,HSTRAIN,STRESS5,KGREFPROBE)
        CALL mitc3p_tl_assumed_point_geometric_direct(XFLAT,UZERO,
      &     RZERO,0.1D0,1.D0/3.D0,1.D0/3.D0,0.D0,VNBASE,STRESS5,
      &     HRTIEPROBE,HSTIEPROBE,KDIRPROBE)
@@ -787,6 +787,8 @@ C     perturbing its two local incremental rotation coordinates.
       KFBUB0=KFBUB
       ENBASE=EBUB
       VNBASE=(/0.D0,0.D0,1.D0/)
+C     The perturbation axes must belong to this base director.
+      CALL mitc3p_bubble_frame(VNBASE,VB1,VB2)
       DO IDOF=1,20
         IF(IDOF.LE.18) THEN
           CALL probe_bubble_force(XFLAT,UZERO,RZERO,VNBASE,VB1,VB2,
@@ -928,7 +930,7 @@ C     perturbing its two local incremental rotation coordinates.
       ENDDO
       CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &     0.21D0,0.32D0,0.25D0,E6,BMAT,VZERO)
-      CALL mitc3p_tl_point_material(XG,E6,BMAT,210000.D0,0.3D0,
+      CALL mitc3p_tl_point_material(XG,0.1D0,E6,BMAT,210000.D0,0.3D0,
      &     5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,STRESS5,
      &     FINT20,KMAT20)
       FBASE=FINT20
@@ -936,13 +938,13 @@ C     perturbing its two local incremental rotation coordinates.
       ROT3(1,1)=ROTBASE+1.D-6
       CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &     0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VZERO)
-      CALL mitc3p_tl_point_material(XG,EPLUS,BMAT,210000.D0,0.3D0,
+      CALL mitc3p_tl_point_material(XG,0.1D0,EPLUS,BMAT,210000.D0,0.3D0,
      &     5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENPLUS,STRESS5,
      &     FINT20,KMAT20)
       ROT3(1,1)=ROTBASE-1.D-6
       CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &     0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VZERO)
-      CALL mitc3p_tl_point_material(XG,EMINUS,BMAT,210000.D0,0.3D0,
+      CALL mitc3p_tl_point_material(XG,0.1D0,EMINUS,BMAT,210000.D0,0.3D0,
      &     5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMINUS,STRESS5,
      &     FINT20,KMAT20)
       ROT3(1,1)=ROTBASE
@@ -952,7 +954,7 @@ C     The full point energy Hessian contains geometric terms beyond B^T*C*B.
       U3(1,2)=U3(1,2)+0.01D0
       CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &     0.21D0,0.32D0,0.25D0,E6,BMAT,VZERO)
-      CALL mitc3p_tl_point_material(XG,E6,BMAT,210000.D0,0.3D0,
+      CALL mitc3p_tl_point_material(XG,0.1D0,E6,BMAT,210000.D0,0.3D0,
      &     5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,STRESS5,
      &     FINT20,KBASE)
       STRESSBASE=STRESS5
@@ -970,7 +972,7 @@ C     The full point energy Hessian contains geometric terms beyond B^T*C*B.
         ENDIF
         CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &       0.21D0,0.32D0,0.25D0,EPLUS,BMAT,VZERO)
-      CALL mitc3p_tl_point_material(XG,EPLUS,BMAT,210000.D0,
+      CALL mitc3p_tl_point_material(XG,0.1D0,EPLUS,BMAT,210000.D0,
      &       0.3D0,5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,
      &       STRESS5,FPLUS20,KMAT20)
         IF(ICOMP.LE.3) THEN
@@ -980,7 +982,7 @@ C     The full point energy Hessian contains geometric terms beyond B^T*C*B.
         ENDIF
         CALL mitc3p_tl_assumed_current(XG,U3,ROT3,0.1D0,
      &       0.21D0,0.32D0,0.25D0,EMINUS,BMAT,VZERO)
-      CALL mitc3p_tl_point_material(XG,EMINUS,BMAT,210000.D0,
+      CALL mitc3p_tl_point_material(XG,0.1D0,EMINUS,BMAT,210000.D0,
      &       0.3D0,5.D0/6.D0*210000.D0/(2.D0*1.3D0),ENMAT,
      &       STRESS5,FMINUS20,KMAT20)
         IF(ICOMP.LE.3) THEN
@@ -996,7 +998,7 @@ C     The full point energy Hessian contains geometric terms beyond B^T*C*B.
       IF(MAXVAL(ABS(KFD-KBASE)).LT.1.D-8*SCALE) STOP 57
       CALL mitc3p_tl_assumed_hessian(XG,U3,ROT3,0.1D0,
      &     0.21D0,0.32D0,0.25D0,HSTRAIN,VZERO)
-      CALL mitc3p_tl_point_geometric(XG,HSTRAIN,STRESSBASE,KGEO)
+      CALL mitc3p_tl_point_geometric(XG,0.1D0,HSTRAIN,STRESSBASE,KGEO)
       KFULL=KBASE+KGEO
       IF(MAXVAL(ABS(KFD-KFULL)).GT.3.D-5*SCALE) THEN
         WRITE(*,*) 'material+geometric tangent error',

@@ -50,7 +50,7 @@
      &     istrainfree,nlgeom_undo,list,ilist(*),m,j1,mscalmethod,
      &     irowt(*),jqt(*),jqte(21),irowte(96),icmdcpy,length,id,
      &     islavquadel(*),node1,node2,j2,ii,mortartrafoflag,
-     &     neldummy(2,1),masszero,nloadzero,nbodyzero,kkd
+     &     neldummy(2,1),masszero,nloadzero,nbodyzero,kkd,nmethodshell
 !     
       real*8 co(3,*),v(0:mi(2),*),shp(4,20),stiini(6,mi(1),*),
      &     stx(6,mi(1),*),xl(3,20),vl(0:mi(2),20),stre(6),prop(*),
@@ -120,12 +120,19 @@
               enddo
             enddo
           endif
+!     a failed local bubble solve is reported through a private copy:
+!     nmethod is shared by all threads
+          nmethodshell=nmethod
           call resultsmech_mitc3p(co,kon,ipkon,i,v,stx,eme,elcon,
      &         nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
      &         ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
      &         plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,
      &         mi,dtime,matname,thicke,prop,ielprop,fn,calcul_fn,
-     &         nmethod)
+     &         nmethodshell)
+          if(nmethodshell.eq.-999) then
+!     request an increment cutback, as the material routines do
+            if((qa(3).lt.0.d0).or.(qa(3).gt.0.5d0)) qa(3)=0.5d0
+          endif
           if(calcul_qa.eq.1) then
             do m1=1,3
               node1=kon(indexe+m1)

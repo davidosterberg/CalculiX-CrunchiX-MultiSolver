@@ -71,7 +71,9 @@ program mitc3p_metric_probe
           err=max(err,maxval(abs(ff-ff0))/max(1.d0,maxval(abs(ff0))))
           err=max(err,maxval(abs(kk-kk0))/max(1.d0,maxval(abs(kk0))))
           err=max(err,maxval(abs(bout-bout0)))
-          if(.not.ieee_is_finite(err).or.err.gt.1.d-8) then
+          ! Both seeds may reach the same minimum; rounding then selects either one. The
+          ! force-only response is first order in their 1.d-8 bubble tolerance.
+          if(.not.ieee_is_finite(err).or.err.gt.merge(1.d-7,1.d-8,mode.eq.1)) then
             print *, 'FAIL metric bubble selected state/response',it,mode,err
             stop 205
           endif

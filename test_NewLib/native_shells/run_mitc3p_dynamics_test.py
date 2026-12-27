@@ -209,8 +209,13 @@ def main() -> int:
             FORCE_ROW.findall(nlgeom_dat[force_start:]) if force_start >= 0 else []
         )
         node1_rf = next((row for row in force_rows if int(row[0]) == 1), None)
+        # At this load the response is linear: the linear step is the reference.
+        linear_dat = run(executable, work, "nlgeom_linear",
+                         nlgeom_deck().replace(",NLGEOM=YES", ""))
+        linear_rf = next(row for row in FORCE_ROW.findall(
+            linear_dat[linear_dat.index("forces (fx,fy,fz)"):]) if int(row[0]) == 1)
         if node1_rf is None or not math.isclose(
-            float(node1_rf[3]), -8.090634e-4, rel_tol=2.0e-5, abs_tol=1.0e-8
+            float(node1_rf[3]), float(linear_rf[3]), rel_tol=2.0e-5, abs_tol=1.0e-8
         ):
             raise AssertionError(
                 "nonlinear MITC3+ RF recovery did not use the converged element state: "

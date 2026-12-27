@@ -372,6 +372,21 @@ path does not extend material or geometric capabilities beyond the stated
 StVK formulation, nor alter drilling, offset mapping, condensation, seed
 selection, residual scaling, or the bubble-state ownership contract.
 
+`mitc3p_tl_stress_transform` is the only conversion from covariant to physical
+strain in the nonlinear S3 path (force, tangent, metric preparation and
+recovery). It includes the thickness dual factor `2/h` for transverse shear.
+The factor was previously missing, so the nonlinear S3 shear stiffness was
+scaled by `h^2/4`: correct only for `h=2` in the model's length unit, too soft
+for thinner and too stiff for thicker shells. Nonlinear S3 results from before
+this correction should be rechecked, especially for short or thick members.
+`run_native_linear_limit_test.py` guards it in two unit systems.
+
+The bubble solve accepts a residual above its relative tolerance only when
+Newton has stopped improving and the residual is below the rounding bound of
+the evaluated force (`mitc3p_tl_bubble_noise`); lightly loaded elements could
+otherwise never converge. A bubble failure during force recovery requests an
+increment cutback through `qa(3)`, as material routines do.
+
 The working kinematic contract uses the current total global nodal rotation
 vector provided at the element call to reconstruct each corner director and
 chains the MITC3+ current-frame incremental kinematics through the
