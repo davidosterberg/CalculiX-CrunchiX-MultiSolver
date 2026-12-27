@@ -699,12 +699,18 @@ c     &              (stx(k,j,nelel),k=1,6)
                do iside=1,2
                   j=2*nope*(l-1)+2*(ip-1)+iside
                   if(prlab(1:4).eq.'S   ') then
-                     t=stx(:,j,nelel)
-                     if(nlayer.gt.1) t=st(:,j)
+                     if(nlayer.gt.1) then
+                        t=st(:,j)
+                     else
+                        t=stx(:,j,nelel)
+                     endif
                      fr=stx(:,3*nope+ip,nelel)
                   else
-                     t=eme(:,j,nelel)
-                     if(nlayer.gt.1) t=ep(:,j)
+                     if(nlayer.gt.1) then
+                        t=ep(:,j)
+                     else
+                        t=eme(:,j,nelel)
+                     endif
                      fr=eme(:,3*nope+ip,nelel)
                   endif
                   if(prlab(6:6).eq.'G') then
