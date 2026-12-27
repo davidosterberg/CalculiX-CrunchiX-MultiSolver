@@ -209,7 +209,11 @@ C       internal-force reconstruction correction into fext.
             call mitc3p_follower_pressure(xcur,pres,fpres,kpres)
             kpres=0.5d0*(kpres+transpose(kpres))
             ff(1:18)=ff(1:18)+fpres
-            s(1:18,1:18)=s(1:18,1:18)-kpres
+C           Load stiffness: not in a linear static or buckling step, as for
+C           the other elements.
+            if(nonlin.or.((mass.eq.1).and.((iperturb(1).eq.1).or.
+     &           (iperturb(2).eq.1))))
+     &           s(1:18,1:18)=s(1:18,1:18)-kpres
           enddo
         endif
       endif

@@ -523,6 +523,13 @@ Conventions and assumptions:
   restart. After a linear static step the stiffness is that of the undeformed
   shell plus the initial-stress stiffness, because the displacements of a linear
   solution would give false membrane stresses.
+- The load stiffness of a pressure is used in `NLGEOM` and preloaded frequency
+  steps only. It used to enter linear static steps as well, whose result was then
+  not proportional to the pressure (5% at 9 times the buckling pressure of a
+  clamped curved panel).
+- `OFFSET` on a curved shell: the bending deflection of a ring with the nodes on
+  the outer surface is too large by `h/(2*R)`, on any mesh; the buckling load of a
+  clamped cylindrical panel is 0.5% to 1.3% too low for `h/R` of 0.01 to 0.03.
 - Limits: the stresses and strains of a mode shape, the Coriolis matrix with
   `OFFSET`, and `*BUCKLE` after an `NLGEOM` step refer to the undeformed shell.
 - S4 uses the same section data as S3. Its strain is a quadratic polynomial of

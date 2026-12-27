@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import subprocess
 import tempfile
@@ -122,6 +123,37 @@ def run_body(executable: Path, folder: Path, kind: str,
     return displacements((folder / f"{job}.dat").read_text(errors="replace"))
 
 
+def linear_pressure(executable: Path, folder: Path, kind: str) -> None:
+    """A linear static step is proportional to the pressure, also when that is
+    high enough for its load stiffness to matter (curved panel, clamped)."""
+    n, lines, elements = 6, ["*NODE,NSET=N"], []
+    for j in range(n + 1):
+        for i in range(n + 1):
+            a = math.pi / 2 * i / n
+            lines.append(f"{(n + 1) * j + i + 1},{100. * j / n},{100. * math.sin(a):.12g},{100. * math.cos(a):.12g}")
+    for j in range(n):
+        for i in range(n):
+            a = (n + 1) * j + i + 1
+            q = (a, a + n + 1, a + n + 2, a + 1)
+            elements += [q] if kind == "S4" else [q[:3], (q[0], q[2], q[3])]
+    lines += [f"*ELEMENT,TYPE={kind},ELSET=E"] + [f"{k + 1}," + ",".join(map(str, e)) for k, e in enumerate(elements)]
+    lines += [f"*SHELL SECTION,ELSET=E,MATERIAL=M,FORM={'MITC3+' if kind == 'S3' else 'MITC4+'}", "1.",
+              "*MATERIAL,NAME=M", "*ELASTIC", "70000.,0.3", "*BOUNDARY"]
+    lines += [f"{(n + 1) * j + i + 1},1,6" for j in range(n + 1) for i in range(n + 1) if i in (0, n) or j in (0, n)]
+    centre, values = (n + 1) * (n // 2) + n // 2 + 1, []
+    for pressure in (0.001, 10.0):
+        job = f"{kind.lower()}_proportional"
+        (folder / f"{job}.inp").write_text("\n".join(lines + ["*STEP", "*STATIC", "*DLOAD", f"E,P,{pressure}",
+                                                              "*NODE PRINT,NSET=N", "U", "*END STEP", ""]))
+        proc = subprocess.run([str(executable), job], cwd=folder, capture_output=True, text=True, check=False)
+        if proc.returncode or "Job finished" not in proc.stdout:
+            raise AssertionError(f"{job} failed\n{proc.stdout}\n{proc.stderr}")
+        values.append(displacements((folder / f"{job}.dat").read_text(errors="replace"))[centre][2] / pressure)
+    if abs(values[1] / values[0] - 1) > 1e-5:
+        raise AssertionError(f"{kind} linear pressure response is not proportional: {values}")
+    print(f"PASS {kind} linear static response is proportional to the pressure")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--ccx", type=Path, required=True)
@@ -145,6 +177,7 @@ def main() -> int:
             if max(row[2] for row in nl.values()) <= 0.:
                 raise AssertionError(f"{kind} NLGEOM pressure sign is incorrect")
             print(f"PASS {kind} P/P1/P2 signs and NLGEOM follower-load solve")
+            linear_pressure(exe, folder, kind)
             gravity = run_body(exe, folder, kind, False)
             centrifugal = run_body(exe, folder, kind, True)
             if min(row[2] for row in gravity.values()) >= 0.:

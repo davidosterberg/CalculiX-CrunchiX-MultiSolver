@@ -173,7 +173,11 @@ C       resultsmech_mitc4p, so ff holds external loads only.
             call mitc4p_follower_pressure(xcur,pres,fpres,kpres)
             kpres=0.5d0*(kpres+transpose(kpres))
             ff(1:24)=ff(1:24)+fpres
-            s(1:24,1:24)=s(1:24,1:24)-kpres
+C           Load stiffness: not in a linear static or buckling step, as for
+C           the other elements.
+            if(nonlin.or.((mass.eq.1).and.((iperturb(1).eq.1).or.
+     &           (iperturb(2).eq.1))))
+     &           s(1:24,1:24)=s(1:24,1:24)-kpres
           enddo
         endif
       endif
