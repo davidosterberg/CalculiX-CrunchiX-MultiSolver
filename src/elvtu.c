@@ -780,7 +780,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
 	    (*mode>=0)?"MODE":"INCREMENT",(int)((*mode>=0)?*mode+1:*iinc));
     if(narrays>npoint_arrays) write_mode_legend(f);
     fprintf(f,"    </FieldData>\n    <Piece NumberOfPoints=\"%llu\" NumberOfCells=\"%lld\">\n"
-	    "      <PointData>\n",(unsigned long long)npoints,
+	    "      <PointData Vectors=\"U\">\n",(unsigned long long)npoints,
 	    (long long)nelements);
     for(k=0;k<npoint_arrays;k++)
       write_array_header(f,&arrays[k],&offset,npoints);
