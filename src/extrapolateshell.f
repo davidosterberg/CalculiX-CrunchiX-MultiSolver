@@ -68,6 +68,8 @@
      &           nfield,mi,ndim,i,iflag,iorienloc,co,orab,
      &           ielorien)
           elseif(lakon(i)(1:3).eq.'S4 ') then
+             call mitc_layer_count(mi,ielmat(1,i),nlayer)
+             if(nlayer.gt.1) cycle
              call extrapolateshell_mitc4p(yi,yn,ipkon,inum,kon,
      &           nfield,mi,ndim,i,iflag,iorienloc,co,orab,
      &           ielorien)

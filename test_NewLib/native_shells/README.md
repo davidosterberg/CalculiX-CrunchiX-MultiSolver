@@ -413,14 +413,14 @@ solutions, linear and with `NLGEOM` (about one minute), run:
 python test_NewLib/native_shells/run_native_warped_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
-To check a single orthotropic ply with `*ORIENTATION` on S3 against textbook
+To check a single orthotropic ply with `*ORIENTATION` on S3 and S4 against textbook
 solutions and the expanded S8R element, run:
 
 ```bash
 python test_NewLib/native_shells/run_native_lamina_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
-To check `*SHELL SECTION, COMPOSITE` on S3 against laminate theory, a sandwich
+To check `*SHELL SECTION, COMPOSITE` on S3 and S4 against laminate theory, a sandwich
 solid mesh and S8R, and the ParaView files of `*EL VTU`, run:
 
 ```bash

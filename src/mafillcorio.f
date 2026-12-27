@@ -179,7 +179,7 @@ c     Bernhardi end
              h=0.25d0*sum(hnmitc(1:4))
              cm=0.d0
              call mitc4p_coriolis(xgmitc,rho,h,om,p2,
-     &            prop(ielprop(i)+1),cm)
+     &            prop(ielprop(i)+1)-zcg,cm)
               s=0.d0
               s(1:24,1:24)=cm
            elseif(ius3.eq.3) then

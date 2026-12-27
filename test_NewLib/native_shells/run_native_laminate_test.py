@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check *SHELL SECTION, COMPOSITE on native S3 shells.
+"""Check *SHELL SECTION, COMPOSITE on native S3 and S4 shells.
 
 * One ply split into three layers gives the result of the single ply.
 * Simply supported cross-ply plates, also unsymmetric (bending-stretching
@@ -15,6 +15,8 @@
   and an isotropic shell and a solid, not averaged where layups meet; the .frd
   file has no stresses of the composite shell. File names, time series, element
   sets, frequency and buckling steps.
+* A rotating strip (centrifugal load, OFFSET, layers of different density)
+  against S8R: linear, NLGEOM and frequencies of the rotating strip.
 * A layer without orientation uses that of the *SHELL SECTION card.
 """
 
@@ -31,6 +33,7 @@ from pathlib import Path
 from run_native_lamina_test import FORM, PLY, Vector, check, compare, grid, material, run, solve, table
 
 Layer = tuple[float, str, float]  # thickness, material, angle in degrees
+CORNERS = {"S3": 3, "S4": 4, "S8R": 4}
 AXES = {0.0: "R0", 90.0: "R90", 45.0: "R45", -30.0: "RM30"}
 
 
@@ -117,8 +120,8 @@ class CrossPly:
         return s1 * x * x + s2 * y * y - sum(p * q for p, q in zip(r, u))
 
 
-def plate(exe: Path, folder: Path, name: str, layers: list[Layer], buckling: bool) -> None:
-    kind, a, b, nx, ny = "S3", 10.0, 8.0, 40, 32
+def plate(exe: Path, folder: Path, kind: str, name: str, layers: list[Layer], buckling: bool) -> None:
+    a, b, nx, ny = 10.0, 8.0, 40, 32
     points, elements = grid(kind, nx, ny, a, b)
     base = deck(kind, points, elements, layers) + ["*BOUNDARY"]
     for k, (x, y, _) in enumerate(points):
@@ -145,10 +148,10 @@ def plate(exe: Path, folder: Path, name: str, layers: list[Layer], buckling: boo
                     * math.sin(m * math.pi / 2) * math.sin(n * math.pi / 2)
                     for m in range(1, 40, 2) for n in range(1, 40, 2))
     check(abs(value / exact - 1) < 0.01,
-          f"S3 plate {name}: {'buckling load' if buckling else 'deflection'} / series solution {value / exact:.4f}")
+          f"{kind} plate {name}: {'buckling load' if buckling else 'deflection'} / series solution {value / exact:.4f}")
 
 
-def sandwich(exe: Path, folder: Path) -> None:
+def sandwich(exe: Path, folder: Path, kind: str) -> None:
     """Unequal skins; tip load; reference CPS8 mesh resolving the layers.
 
     The 5/6 rule for the mean shear modulus would give 0.62 of the deflection.
@@ -159,10 +162,10 @@ def sandwich(exe: Path, folder: Path) -> None:
     materials = []
     for name, (e, nu) in elastic.items():
         materials += [f"*MATERIAL,NAME={name}", "*ELASTIC", f"{e},{nu}"]
-    points, elements = grid("S3", 50, 1, length, 2.0)
+    points, elements = grid(kind, 50, 1, length, 2.0)
     lines = ["*NODE,NSET=N"] + [f"{i + 1}," + ",".join(f"{v:.12g}" for v in p) for i, p in enumerate(points)]
-    lines += ["*ELEMENT,TYPE=S3,ELSET=E"] + [f"{i + 1}," + ",".join(map(str, e)) for i, e in enumerate(elements)]
-    lines += materials + ["*SHELL SECTION,ELSET=E,COMPOSITE,FORM=MITC3+", f"{skins[0]},,SKIN", f"{core},,CORE",
+    lines += [f"*ELEMENT,TYPE={kind},ELSET=E"] + [f"{i + 1}," + ",".join(map(str, e)) for i, e in enumerate(elements)]
+    lines += materials + [f"*SHELL SECTION,ELSET=E,COMPOSITE{FORM[kind]}", f"{skins[0]},,SKIN", f"{core},,CORE",
                           f"{skins[1]},,SKIN", "*BOUNDARY", "1,1,6", "52,1,6",
                           "*STEP", "*STATIC", "*CLOAD", "51,3,1.", "102,3,1.", "*NODE PRINT,NSET=N", "U", "*END STEP"]
     shell = table(solve(exe, folder, "sandwich_shell", lines), "displacements")
@@ -200,11 +203,12 @@ def sandwich(exe: Path, folder: Path) -> None:
     solid = table(solve(exe, folder, "sandwich_solid", lines), "displacements")
     solid_tip = solid[ids[2 * nx, 2 * (ny // 2)]][1]
     check(abs(shell_tip / solid_tip - 1) < 0.02,
-          f"S3 sandwich with soft core: tip deflection {shell_tip:.4g}, ratio to plane-stress mesh "
+          f"{kind} sandwich with soft core: tip deflection {shell_tip:.4g}, ratio to plane-stress mesh "
           f"{shell_tip / solid_tip:.4f}")
 
 
-def strip(exe: Path, folder: Path, kind: str, layers: list[Layer], step: str, offset: float = 0.0) -> Vector:
+def strip(exe: Path, folder: Path, kind: str, layers: list[Layer], step: str, offset: float = 0.0,
+          spin: float = 0.0, force: float = 6.0, axis: float = -20.0) -> Vector:
     length, width, nx, ny = 50.0, 10.0, 40, 8
     points, elements = grid(kind, nx, ny, length, width)
     if kind == "S8R":
@@ -230,9 +234,17 @@ def strip(exe: Path, folder: Path, kind: str, layers: list[Layer], step: str, of
     weights = [(4.0 if k % 2 else 2.0) if kind == "S8R" else 1.0 for k in range(len(tip))]
     weights[0] /= 2
     weights[-1] /= 2
-    lines += ["*CLOAD"] + [f"{n},3,{6 * w / sum(weights):.12g}" for n, w in zip(tip, weights)]
+    lines += ["*CLOAD"] + [f"{n},3,{force * w / sum(weights):.12g}" for n, w in zip(tip, weights)]
+    if spin:
+        lines += ["*DLOAD", f"E,CENTRIF,{spin},0.,0.,{axis},0.,1.,0."]
     lines += ["*NODE PRINT,NSET=N,FREQUENCY=1000", "U", "*END STEP"]
-    u = table(solve(exe, folder, job, lines), "displacements")
+    if spin and nlgeom:
+        lines += ["*STEP,PERTURBATION", "*FREQUENCY", "4", "*DLOAD", f"E,CENTRIF,{spin},0.,0.,{axis},0.,1.,0.", "*END STEP"]
+    dat = solve(exe, folder, job, lines)
+    u = table(dat.split("E I G E N V A L U E")[0], "displacements")
+    if spin:  # S8R reports the in-plane displacement at the midsurface, not at the reference surface
+        rows = re.findall(r"\n\s+\d+\s+[\d.E+-]+\s+[\d.E+-]+\s+([\d.E+-]+)", dat[dat.index("E I G E N V A L U E"):]) if nlgeom else []
+        return [u[tip[0]][2], u[tip[-1]][2]] + [float(v) for v in rows[:4]]
     return u[tip[0]][:3] + u[tip[-1]][:3]
 
 
@@ -247,10 +259,10 @@ def layer_rows(dat: str, title: str) -> dict[tuple[int, int], Vector]:
     return rows
 
 
-def layer_stress(exe: Path, folder: Path) -> None:
+def layer_stress(exe: Path, folder: Path, shell: str) -> None:
     layup = [(0.15, "PLY", 45.0), (0.2, "PLY", 0.0), (0.15, "PLY", -30.0)]
     means = {}
-    for kind in ("S3", "S8R"):
+    for kind in (shell, "S8R"):
         nx, ny = 40, 8
         points, elements = grid(kind, nx, ny, 50.0, 10.0)
         if kind == "S8R":
@@ -276,22 +288,22 @@ def layer_stress(exe: Path, folder: Path) -> None:
         for title in ("stresses", "strains"):
             groups: dict[int, list[Vector]] = {}
             for (_, point), row in layer_rows(dat, f" {title} (elem").items():
-                groups.setdefault((point - 1) // (6 if kind == "S3" else 8), []).append(row)
+                groups.setdefault((point - 1) // (2 * CORNERS[kind]), []).append(row)
             means[kind, title] = [sum(r[c] for r in rows) / len(rows) for _, rows in sorted(groups.items())
                                   for c in (0, 1, 3)]
     for title in ("stresses", "strains"):
-        a, b = means["S3", title], means["S8R", title]
+        a, b = means[shell, title], means["S8R", title]
         error = max(abs(p - q) for p, q in zip(a, b)) / max(map(abs, b))
-        check(len(a) == len(b) == 9 and error < 0.01, f"S3 {title} per layer in material axes against S8R: {error:.1e}")
+        check(len(a) == len(b) == 9 and error < 0.01, f"{shell} {title} per layer in material axes against S8R: {error:.1e}")
 
 
-def turned_layers(exe: Path, folder: Path) -> None:
+def turned_layers(exe: Path, folder: Path, kind: str) -> None:
     """Stretch a laminate by 0.1%, without and with a turn of 90 degrees."""
     layup = [(0.03, "PLY", 45.0), (0.04, "PLY", -30.0), (0.03, "PLY", 45.0)]  # symmetric: no warping
     results, steps = [], 40
     for angle in (0.0, math.pi / 2):
-        points, elements = grid("S3", 1, 1, 2.0, 1.0)
-        lines = deck("S3", points, elements, layup)
+        points, elements = grid(kind, 1, 1, 2.0, 1.0)
+        lines = deck(kind, points, elements, layup)
         for name, f in (("C", lambda t: 1 - math.cos(angle * t)), ("S", lambda t: math.sin(angle * t)),
                         ("L", lambda t: t)):
             pairs = [f"{k / steps:.6g},{f(k / steps):.10g}" for k in range(steps + 1)]
@@ -310,25 +322,25 @@ def turned_layers(exe: Path, folder: Path) -> None:
         results.append([v for title in (" stresses", " strains") for row in layer_rows(dat, title).values() for v in row])
     size = max(map(abs, results[0]))
     error = max(abs(a - b) for a, b in zip(*results)) / size
-    check(len(results[0]) == 2 * 2 * 18 * 6 and size > 10 and error < 1e-4,
-          f"S3 NLGEOM layer stresses follow the shell through 90 degrees: difference {error:.1e}")
+    check(len(results[0]) == 2 * len(elements) * 3 * 2 * CORNERS[kind] * 6 and size > 10 and error < 1e-4,
+          f"{kind} NLGEOM layer stresses follow the shell through 90 degrees: difference {error:.1e}")
 
 
-def interlaminar_shear(exe: Path, folder: Path) -> None:
-    points, elements = grid("S3", 40, 2, 20.0, 2.0)
+def interlaminar_shear(exe: Path, folder: Path, kind: str) -> None:
+    points, elements = grid(kind, 40, 2, 20.0, 2.0)
     middle = [k + 1 for k, e in enumerate(elements) if all(7.9 < points[n - 1][0] < 12.1 for n in e)]
-    lines = deck("S3", points, elements, [(0.1, "PLY", 0.0)] * 4) + ["*ELSET,ELSET=MID"] + [str(k) for k in middle]
+    lines = deck(kind, points, elements, [(0.1, "PLY", 0.0)] * 4) + ["*ELSET,ELSET=MID"] + [str(k) for k in middle]
     lines += ["*BOUNDARY", "1,1,6", "42,1,6", "83,1,6", "*STEP", "*STATIC", "*CLOAD", "41,3,.25", "82,3,.5", "123,3,.25",
               "*EL PRINT,ELSET=MID", "S", "*END STEP"]
     rows = layer_rows(solve(exe, folder, "interlaminar", lines), " stresses")
     value = []
     for layer in range(4):
         for side in (1, 0):
-            group = [r[4] for (_, point), r in rows.items() if (point - 1) // 6 == layer and point % 2 == side]
+            group = [r[4] for (_, point), r in rows.items() if (point - 1) // (2 * CORNERS[kind]) == layer and point % 2 == side]
             value.append(sum(group) / len(group) / (1.5 / (2.0 * 0.4)))
     exact = (0, 0.75, 0.75, 1, 1, 0.75, 0.75, 0)
     error = max(abs(a - b) for a, b in zip(value, exact))
-    check(error < 0.01, f"S3 shear stress at the layer interfaces of a beam, parabolic: error {error:.1e}")
+    check(error < 0.01, f"{kind} shear stress at the layer interfaces of a beam, parabolic: error {error:.1e}")
 
 
 def frd_blocks(path: Path) -> dict[str, dict[int, Vector]]:
@@ -372,18 +384,22 @@ def read_vtu(path: Path) -> tuple[dict[str, tuple[int, tuple]], dict[str, str]]:
     return arrays, names
 
 
-def element_values(exe: Path, folder: Path) -> None:
+def element_values(exe: Path, folder: Path, kind: str) -> None:
+    corners = CORNERS[kind]
+    half = 4 if kind == "S3" else 2  # elements of the composite and of the single ply
+    first = 2 * half + 1  # isotropic S4
     e1, e2, _, nu12, _, _, g12, _, _ = PLY
     d = 1 - nu12**2 * e2 / e1
-    points, elements = grid("S3", 6, 1, 6.0, 1.0)
+    points, elements = grid(kind, 6, 1, 6.0, 1.0)
     cube = [[10.0 + x, y, z] for z in (0.0, 1.0) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
-    lines = deck("S3", points + cube, elements[:4], [(0.1, "PLY", 45.0), (0.2, "PLY", 0.0), (0.1, "PLY", -30.0)])
+    lines = deck(kind, points + cube, elements[:half], [(0.1, "PLY", 45.0), (0.2, "PLY", 0.0), (0.1, "PLY", -30.0)])
     k = next(i for i, line in enumerate(lines) if line.startswith("*MATERIAL"))
-    lines[k:k] = (["*ELEMENT,TYPE=S3,ELSET=SINGLE"] + [f"{n + 1}," + ",".join(map(str, elements[n])) for n in range(4, 8)]
-                  + ["*ELEMENT,TYPE=S4,ELSET=STEEL", "9,5,6,13,12", "10,6,7,14,13",
-                     "*ELEMENT,TYPE=C3D8,ELSET=SOLID", "11,15,16,17,18,19,20,21,22", "*MATERIAL,NAME=IRON",
+    lines[k:k] = ([f"*ELEMENT,TYPE={kind},ELSET=SINGLE"]
+                  + [f"{n + 1}," + ",".join(map(str, elements[n])) for n in range(half, 2 * half)]
+                  + ["*ELEMENT,TYPE=S4,ELSET=STEEL", f"{first},5,6,13,12", f"{first + 1},6,7,14,13",
+                     "*ELEMENT,TYPE=C3D8,ELSET=SOLID", f"{first + 2},15,16,17,18,19,20,21,22", "*MATERIAL,NAME=IRON",
                      "*ELASTIC", "210000.,0.3"])
-    lines += ["*SHELL SECTION,ELSET=SINGLE,MATERIAL=PLY,ORIENTATION=R90,FORM=MITC3+", "0.4",
+    lines += ["*SHELL SECTION,ELSET=SINGLE,MATERIAL=PLY,ORIENTATION=R90" + FORM[kind], "0.4",
               "*SHELL SECTION,ELSET=STEEL,MATERIAL=IRON,FORM=MITC4+", "0.4",
               "*SOLID SECTION,ELSET=SOLID,MATERIAL=PLY"]
     ex, ey, gxy, kx = 1e-3, -4e-4, 6e-4, 2e-3
@@ -401,14 +417,15 @@ def element_values(exe: Path, folder: Path) -> None:
     data, names = read_vtu(folder / "values_shells.1.vtu")
     part, _ = read_vtu(folder / "values_STEEL.1.vtu")
     series = (folder / "values_shells.pvd").read_text()
-    connectivity = [n for e in elements[:8] for n in e] + [5, 6, 13, 12, 6, 7, 14, 13]
-    check(list(data["NODE"][1]) == connectivity and data["ELEMENT"][1] == tuple(range(1, 11))
-          and data["NPLIES"][1] == (3,) * 4 + (1,) * 6 and data["types"][1] == (5,) * 8 + (9, 9)
-          and data["connectivity"][1] == tuple(range(32)) and part["ELEMENT"][1] == (9, 10)
+    connectivity = [n for e in elements[:2 * half] for n in e] + [5, 6, 13, 12, 6, 7, 14, 13]
+    check(list(data["NODE"][1]) == connectivity and data["ELEMENT"][1] == tuple(range(1, first + 2))
+          and data["NPLIES"][1] == (3,) * half + (1,) * (half + 2)
+          and data["types"][1] == (5 if kind == "S3" else 9,) * 2 * half + (9, 9)
+          and data["connectivity"][1] == tuple(range(2 * half * corners + 8)) and part["ELEMENT"][1] == (first, first + 1)
           and set(part) & {"S_BOT", "E_BOT", "S_PLY001"} == {"S_BOT"} and series.count("<DataSet") == 1
           and 'file="values_shells.1.vtu"' in series and names["S_BOT"] == "XX YY ZZ XY YZ XZ"
           and names["S_PLY002"].startswith("S11_BOT S22_BOT S12_BOT S13_BOT S23_BOT S11_TOP"),
-          "*EL VTU: elements with their own nodes, arrays, element set and time series")
+          f"{kind} *EL VTU: elements with their own nodes, arrays, element set and time series")
 
     def rows(name: str) -> list[tuple]:
         parts, values = data[name]
@@ -421,7 +438,8 @@ def element_values(exe: Path, folder: Path) -> None:
         return [a, b, g / 2], [(e1 * a + nu12 * e2 * b) / d, (e2 * b + nu12 * e2 * a) / d, g12 * g]
 
     error = 0.0
-    composite, single, steel = range(12), range(12, 24), range(24, 32)
+    n = half * corners
+    composite, single, steel = range(n), range(n, 2 * n), range(2 * n, 2 * n + 8)
     layup = [(composite, 1, 45.0, -0.2, -0.1), (composite, 2, 0.0, -0.1, 0.1), (composite, 3, -30.0, 0.1, 0.2),
              (single, 1, 90.0, -0.2, 0.2)]
     for group, layer, angle, z0, z1 in layup:
@@ -431,11 +449,11 @@ def element_values(exe: Path, folder: Path) -> None:
             values = rows(f"S_PLY{layer:03d}")[n]
             error = max(error, max(abs(v - w) for v, w in zip(values[:3] + values[5:8], stress)) / 150)
             error = max(error, max(abs(v - w) for v, w in zip(rows(f"E_PLY{layer:03d}")[n], strain)) / 1e-3)
-    check(error < 1e-5, f"*EL VTU: exact ply values at the corners, not averaged between layups: error {error:.1e}")
+    check(error < 1e-5, f"{kind} *EL VTU: exact ply values at the corners, not averaged between layups: error {error:.1e}")
     empty = all(math.isnan(v) for name, group in (("S_PLY001", steel), ("S_PLY002", single), ("S_BOT", composite),
                                                   ("S_TOP_MISES", single)) for n in group for v in rows(name)[n])
     check(empty and not any(math.isnan(v) for n in steel for v in rows("S_TOP")[n] + rows("E_BOT")[n]),
-          "*EL VTU: no value (NaN) where an element does not have the result")
+          f"{kind} *EL VTU: no value (NaN) where an element does not have the result")
     error = 0.0
     for n in steel:
         x, y, _ = points[connectivity[n] - 1]
@@ -447,12 +465,12 @@ def element_values(exe: Path, folder: Path) -> None:
             t = values
             mises = math.sqrt(t[0]**2 + t[1]**2 - t[0] * t[1] + 3 * (t[3]**2 + t[4]**2 + t[5]**2))
             error = max(error, abs(rows(f"S_{side}_MISES")[n][0] - mises) / 200)
-    check(error < 1e-5, f"*EL VTU: S4 stresses varying within the element, exact at the corners: error {error:.1e}")
+    check(error < 1e-5, f"{kind} *EL VTU: isotropic S4 stresses varying within the element, exact at the corners: error {error:.1e}")
     frd = (folder / "values.frd").read_text()
     block = frd[frd.index(" -4  STRESS"):].split("\n -3")[0]
     nodes = {int(line[3:13]) for line in block.splitlines() if line.startswith(" -1")}
     check("_PLY" not in frd and not nodes & {1, 2, 8, 9} and nodes >= {4, 5, 6, 7} | set(range(15, 23)),
-          ".frd file: no stresses at the nodes of the composite shell, others kept")
+          f"{kind} .frd file: no stresses at the nodes of the composite shell, others kept")
 
     supported = ["*BOUNDARY", "1,1,6", "8,1,6"] + [f"{n},1,3" for n in range(15, 23)]
     more = supported + ["*STEP,NLGEOM,INC=50", "*STATIC,DIRECT", "0.25,1.", "*CLOAD", "7,3,.01",
@@ -463,9 +481,58 @@ def element_values(exe: Path, folder: Path) -> None:
     frames = [read_vtu(folder / f"series_shells.{k + 1}.vtu")[0] for k in range(len(times))]
     check(times[:2] == [0.5, 1.0] and len(times) == 5 and times[2] < times[3] < times[4]
           and max(abs(v) for v in frames[1]["U"][1]) > max(abs(v) for v in frames[0]["U"][1]),
-          "*EL VTU: increments of an NLGEOM step and modes of the next step in one time series")
+          f"{kind} *EL VTU: increments of an NLGEOM step and modes of the next step in one time series")
     ok, _, log = run(exe, folder, "noset", lines + ["*STEP", "*STATIC", "*EL VTU,ELSET=NONE", "S", "*END STEP"])
-    check(not ok and "has not yet been defined" in log, "*EL VTU: unknown element set is an error")
+    check(not ok and "has not yet been defined" in log, f"{kind} *EL VTU: unknown element set is an error")
+
+
+def checks(exe: Path, folder: Path, kind: str) -> None:
+    one = [(0.5, "PLY", 45.0)]
+    three = [(0.1, "PLY", 45.0), (0.25, "PLY", 45.0), (0.15, "PLY", 45.0)]
+    for step in ("LINEAR", "NLGEOM", "FREQUENCY"):
+        a, b = (strip(exe, folder, kind, layers, step, 0.5) for layers in (three, one))
+        error = max(abs(p / q - 1) for p, q in zip(a, b) if abs(q) > 1e-6)
+        check(error < 1e-5, f"{kind} {step}: one ply split into three layers, difference {error:.1e}")
+    plate(exe, folder, kind, "0-90", [(0.4, "PLY", 0.0), (0.4, "PLY", 90.0)], False)
+    plate(exe, folder, kind, "90-0-0", [(0.4, "PLY", 90.0), (0.2, "PLY", 0.0), (0.4, "PLY", 0.0)], False)
+    plate(exe, folder, kind, "0-90-0", [(0.05, "PLY", 0.0), (0.1, "PLY", 90.0), (0.05, "PLY", 0.0)], True)
+    sandwich(exe, folder, kind)
+    layup = [(0.15, "PLY", 45.0), (0.2, "HEAVY", 0.0), (0.15, "PLY", -30.0)]
+    for step in ("LINEAR", "NLGEOM"):
+        compare(f"{kind} {step} [45/0/-30] strip against S8R", strip(exe, folder, kind, layup, step),
+                strip(exe, folder, "S8R", layup, step), 0.02)
+    a, b = (strip(exe, folder, shell, layup, "FREQUENCY") for shell in (kind, "S8R"))
+    error = max(abs(p / q - 1) for p, q in zip(a, b))
+    check(error < 0.02, f"{kind} [45/0/-30] strip, four frequencies against S8R: difference {error:.1e}")
+
+    unequal = [(0.6, "HEAVY", 0.0), (0.4, "PLY", 45.0)]
+    for step in ("LINEAR", "NLGEOM"):
+        a, b = (strip(exe, folder, shell, unequal, step, 0.5, 2e6) for shell in (kind, "S8R"))
+        error = max(abs(p / q - 1) for p, q in zip(a, b))
+        if step == "NLGEOM":
+            error = max(abs(p / q - 1) for p, q in zip(a[:2], b[:2]))
+        check(error < 0.01, f"{kind} {step} rotating strip with OFFSET against S8R, deflection {b[0]:.3g}: "
+                            f"difference {error:.1e}")
+    # small deflection: the modes refer to the undeformed shell
+    a, b = (strip(exe, folder, shell, unequal, "NLGEOM", 0.0, 2e6, 0.0, 0.0)[2:] for shell in (kind, "S8R"))
+    error = max(abs(p / q - 1) for p, q in zip(a, b))
+    check(len(a) == 4 and error < 0.015, f"{kind} rotating strip, four frequencies against S8R: difference {error:.1e}")
+
+    layer_stress(exe, folder, kind)
+    turned_layers(exe, folder, kind)
+    interlaminar_shear(exe, folder, kind)
+    element_values(exe, folder, kind)
+
+    points, elements = grid(kind, 4, 2, 4.0, 2.0)
+    load = ["*BOUNDARY", "1,1,6", "6,1,6", "11,1,6", "*STEP", "*STATIC", "*CLOAD", "5,3,1.",
+            "*NODE PRINT,NSET=N", "U", "*END STEP"]
+    tips = []
+    for second in ("R90", ""):
+        lines = deck(kind, points, elements, [(0.1, "PLY", 0.0)])
+        lines[-2] += ",ORIENTATION=R90"
+        dat = solve(exe, folder, "default_axis", lines + [f"0.1,,PLY,{second}"] + load)
+        tips.append(table(dat, "displacements")[5][2])
+    check(tips[0] == tips[1], f"{kind} layer without orientation uses that of the section")
 
 
 def main() -> int:
@@ -474,42 +541,13 @@ def main() -> int:
     exe = parser.parse_args().ccx.resolve()
     with tempfile.TemporaryDirectory(prefix="ccx-laminate-") as temp:
         folder = Path(temp)
-        one = [(0.5, "PLY", 45.0)]
+        for kind in ("S3", "S4"):
+            checks(exe, folder, kind)
         three = [(0.1, "PLY", 45.0), (0.25, "PLY", 45.0), (0.15, "PLY", 45.0)]
-        for step in ("LINEAR", "NLGEOM", "FREQUENCY"):
-            a, b = (strip(exe, folder, "S3", layers, step, 0.5) for layers in (three, one))
-            error = max(abs(p / q - 1) for p, q in zip(a, b) if abs(q) > 1e-6)
-            check(error < 1e-5, f"S3 {step}: one ply split into three layers, difference {error:.1e}")
-        plate(exe, folder, "0-90", [(0.4, "PLY", 0.0), (0.4, "PLY", 90.0)], False)
-        plate(exe, folder, "90-0-0", [(0.4, "PLY", 90.0), (0.2, "PLY", 0.0), (0.4, "PLY", 0.0)], False)
-        plate(exe, folder, "0-90-0", [(0.05, "PLY", 0.0), (0.1, "PLY", 90.0), (0.05, "PLY", 0.0)], True)
-        sandwich(exe, folder)
-        layup = [(0.15, "PLY", 45.0), (0.2, "HEAVY", 0.0), (0.15, "PLY", -30.0)]
-        for step in ("LINEAR", "NLGEOM"):
-            compare(f"S3 {step} [45/0/-30] strip against S8R", strip(exe, folder, "S3", layup, step),
-                    strip(exe, folder, "S8R", layup, step), 0.02)
-        a, b = (strip(exe, folder, kind, layup, "FREQUENCY") for kind in ("S3", "S8R"))
-        error = max(abs(p / q - 1) for p, q in zip(a, b))
-        check(error < 0.02, f"S3 [45/0/-30] strip, four frequencies against S8R: difference {error:.1e}")
-
-        layer_stress(exe, folder)
-        turned_layers(exe, folder)
-        interlaminar_shear(exe, folder)
-        element_values(exe, folder)
-
-        points, elements = grid("S3", 4, 2, 4.0, 2.0)
-        load = ["*BOUNDARY", "1,1,6", "6,1,6", "11,1,6", "*STEP", "*STATIC", "*CLOAD", "5,3,1.",
-                "*NODE PRINT,NSET=N", "U", "*END STEP"]
-        tips = []
-        for second in ("R90", ""):
-            lines = deck("S3", points, elements, [(0.1, "PLY", 0.0)])
-            lines[-2] += ",ORIENTATION=R90"
-            dat = solve(exe, folder, "default_axis", lines + [f"0.1,,PLY,{second}"] + load)
-            tips.append(table(dat, "displacements")[5][2])
-        check(tips[0] == tips[1], "S3 layer without orientation uses that of the section")
-        ok, _, log = run(exe, folder, "s4", deck("S4", *grid("S4", 2, 2, 1.0, 1.0), three) + ["*STEP", "*STATIC",
-                                                                                                "*END STEP"])
-        check(not ok and "COMPOSITE" in log, "S4 COMPOSITE is rejected")
+        for kind, form in (("S3", "MITC4+"), ("S4", "MITC3+")):
+            lines = [line.replace(FORM[kind], ",FORM=" + form) for line in deck(kind, *grid(kind, 2, 2, 1.0, 1.0), three)]
+            ok, _, log = run(exe, folder, "wrong", lines + ["*STEP", "*STATIC", "*END STEP"])
+            check(not ok and "COMPOSITE" in log or not ok and "requires ordinary" in log, f"{kind} COMPOSITE with FORM={form} is rejected")
     return 0
 
 

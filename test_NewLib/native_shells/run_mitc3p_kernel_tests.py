@@ -29,6 +29,7 @@ def main() -> int:
                 [args.gfortran, "-ffixed-line-length-none", "-fopenmp", "-o", str(exe),
                  str(HERE / probe),
                  str(ROOT / "src" / "mitc3p_sub.f"),
+                 str(ROOT / "src" / "mitc_iso_section.f"),
                  str(ROOT / "src" / "rotationvectorinv.f"),
                  str(ROOT / "src" / "rotationvector.f")],
                 check=True,

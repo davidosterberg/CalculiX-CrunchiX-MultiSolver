@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a single orthotropic lamina with *ORIENTATION on native S3 shells.
+"""Check a single orthotropic lamina with *ORIENTATION on native S3 and S4 shells.
 
 * Off-axis tension: the textbook strains (with shear coupling) of a ply at an
   angle must give a pure axial stress, on an irregular mesh in a tilted plane.
@@ -253,36 +253,40 @@ def compare(name: str, value: Vector, reference: Vector, tolerance: float) -> No
                              f"difference {error:.1e}")
 
 
+def checks(exe: Path, folder: Path, kind: str) -> None:
+    for degrees in (0.0, 30.0, 90.0, -45.0):
+        off_axis(exe, folder, kind, degrees, False)
+    off_axis(exe, folder, kind, 30.0, True)
+    for ply90 in (False, True):
+        plate(exe, folder, kind, ply90, 0.8)
+        plate(exe, folder, kind, ply90, 0.2)
+    g = 70000 / 2.6
+    for nlgeom in (False, True):
+        step = "NLGEOM" if nlgeom else "linear"
+        compare(f"{kind} {step} isotropic as engineering constants",
+                cantilever(exe, folder, kind, (70000.0,) * 3 + (0.3,) * 3 + (g,) * 3, 30.0, nlgeom),
+                cantilever(exe, folder, kind, (70000.0, 0.3), None, nlgeom), 1e-5)
+        compare(f"{kind} {step} strip with ply at 30 deg against S8R",
+                cantilever(exe, folder, kind, PLY, 30.0, nlgeom),
+                cantilever(exe, folder, "S8R", PLY, 30.0, nlgeom), 0.02)
+    points, elements = grid(kind, 2, 1, 2.0, 1.0)
+    tips = []
+    for name, axes in (("normal", ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0])), ("plane", ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]))):
+        lines = deck(kind, points, elements, 0.1, PLY, axes)
+        lines += ["*BOUNDARY", "1,1,6", "4,1,6", "*STEP", "*STATIC", "*CLOAD", "3,3,1.",
+                  "*NODE PRINT,NSET=N", "U", "*END STEP"]
+        tips.append(table(solve(exe, folder, f"axis_{name}", lines), "displacements")[3][2])
+    check(abs(tips[0] / tips[1] - 1) < 1e-6, f"{kind} first axis along the shell normal: third axis is used")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ccx", required=True, type=Path)
     exe = parser.parse_args().ccx.resolve()
     with tempfile.TemporaryDirectory(prefix="ccx-lamina-") as temp:
         folder = Path(temp)
-        kind = "S3"
-        for degrees in (0.0, 30.0, 90.0, -45.0):
-            off_axis(exe, folder, kind, degrees, False)
-        off_axis(exe, folder, kind, 30.0, True)
-        for ply90 in (False, True):
-            plate(exe, folder, kind, ply90, 0.8)
-            plate(exe, folder, kind, ply90, 0.2)
-        g = 70000 / 2.6
-        for nlgeom in (False, True):
-            step = "NLGEOM" if nlgeom else "linear"
-            compare(f"{kind} {step} isotropic as engineering constants",
-                    cantilever(exe, folder, kind, (70000.0,) * 3 + (0.3,) * 3 + (g,) * 3, 30.0, nlgeom),
-                    cantilever(exe, folder, kind, (70000.0, 0.3), None, nlgeom), 1e-5)
-            compare(f"{kind} {step} strip with ply at 30 deg against S8R",
-                    cantilever(exe, folder, kind, PLY, 30.0, nlgeom),
-                    cantilever(exe, folder, "S8R", PLY, 30.0, nlgeom), 0.02)
-        points, elements = grid(kind, 2, 1, 2.0, 1.0)
-        tips = []
-        for name, axes in (("normal", ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0])), ("plane", ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]))):
-            lines = deck(kind, points, elements, 0.1, PLY, axes)
-            lines += ["*BOUNDARY", "1,1,6", "4,1,6", "*STEP", "*STATIC", "*CLOAD", "3,3,1.",
-                      "*NODE PRINT,NSET=N", "U", "*END STEP"]
-            tips.append(table(solve(exe, folder, f"axis_{name}", lines), "displacements")[3][2])
-        check(abs(tips[0] / tips[1] - 1) < 1e-6, f"{kind} first axis along the shell normal: third axis is used")
+        for kind in ("S3", "S4"):
+            checks(exe, folder, kind)
     return 0
 
 

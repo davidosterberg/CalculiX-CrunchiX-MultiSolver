@@ -1869,12 +1869,12 @@ void FORTRAN(mitc_layer_count,(ITG *mi,ITG *ielmat,ITG *nlayer));
 
 void mitc_set_material(double *elcon,ITG *nelcon,ITG *ncmat_,ITG *ntmat_);
 
-void FORTRAN(mitc_layer_recover,(double *stxe,double *co,ITG *konl,ITG *mi,
+void FORTRAN(mitc_layer_recover,(ITG *nope,double *stxe,double *co,ITG *konl,ITG *mi,
 				 ITG *ielmat,ITG *ielorien,ITG *norien,
 				 double *orab,double *thick,ITG *nelem,
 				 double *st,double *ep));
 
-void FORTRAN(mitc_layer_output,(double *stxe,double *co,ITG *konl,ITG *mi,
+void FORTRAN(mitc_layer_output,(ITG *nope,double *stxe,double *co,ITG *konl,ITG *mi,
 				ITG *ielmat,ITG *ielorien,ITG *norien,
 				double *orab,double *elcon,ITG *nelcon,
 				ITG *ncmat_,ITG *ntmat_,double *thick,

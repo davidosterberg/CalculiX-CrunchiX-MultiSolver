@@ -79,12 +79,12 @@ alone.
 | Linear buckling / `*BUCKLE` | Supported | Linear initial-stress stiffness is returned for the buckling eigenproblem. |
 | Coriolis / complex-frequency rotation | Supported | Coriolis operator is assembled for rotating complex-frequency analysis; validated with a two-coordinate whirl-splitting probe. |
 | Perturbation geometric stiffness (`iperturb(1/2)`) | Supported | Initial-stress stiffness is added for both perturbation flags, matching the MITC4+ path; a small-load `NLGEOM=YES` regression exercises the second-order tangent. |
-| Large-displacement / large-rotation response (`NLGEOM`) | Not supported | The kernel remains a small-displacement linear elastic element. The existing NLGEOM smoke case only exercises solver tangent assembly and does not qualify finite kinematics. |
+| Large-displacement / large-rotation response (`NLGEOM`) | Supported | Total-Lagrangian formulation with finite rotations and small strains. |
 | Materially nonlinear response | Not supported | No nonlinear material update or persistent shell integration-point state is implemented. |
-| `*DLOAD` / element distributed loads | Not supported | Structural pressure and edge distributed loads on S3 are rejected. Rotating `CENTRIF` loading for the Coriolis complex-frequency path is handled separately. |
-| Body loads | Not supported | General body-force acceleration is rejected; rotating centrifugal terms are supported only in the Coriolis complex-frequency workflow. |
+| `*DLOAD` / element distributed loads | Pressure | `P`, `P1` and `P2`, following the surface in `NLGEOM`. Edge loads are rejected. |
+| Body loads | Supported | `GRAV` and `CENTRIF` at the centre of mass of the section. |
 | Thermal coupling | Not supported | Thermal coupling is explicitly rejected. |
-| Material orientation / laminates | Supported | `*ELASTIC` isotropic, `TYPE=ORTHO` or `TYPE=ENGINEERING CONSTANTS` with an optional `*ORIENTATION`, one layer or `COMPOSITE`, linear and `NLGEOM`. Stress and strain per layer in material axes in the `.dat` file and with `*EL VTU`. `TYPE=ANISO` is not supported. S4 is isotropic only. |
+| Material orientation / laminates | Supported | `*ELASTIC` isotropic, `TYPE=ORTHO` or `TYPE=ENGINEERING CONSTANTS` with an optional `*ORIENTATION`, one layer or `COMPOSITE`, linear and `NLGEOM`. Stress and strain per layer in material axes in the `.dat` file and with `*EL VTU`. `TYPE=ANISO` is not supported. The same holds for S4. |
 
 The element capability boundaries are enforced in `src/e_c3d_mitc3p.f`;
 complex-frequency Coriolis assembly also dispatches through `src/mafillcorio.f`.
@@ -474,7 +474,7 @@ Remaining `OFFSET` limits, for S3 and S4:
 - Contact surfaces on native shells do not work; such jobs stop in the solver.
   Cyclic symmetry modes (nodal diameters) are rejected.
 
-### Orthotropic laminae and laminates (S3)
+### Orthotropic laminae and laminates (S3 and S4)
 
 `*SHELL SECTION, COMPOSITE` has the same input as for S8R: per layer the
 thickness, an unused field, the material and the orientation, bottom layer
@@ -508,6 +508,21 @@ Conventions and assumptions:
   deflection. Thick skins on a soft core that bend on their own near clamps are
   outside shell theory: 3.5% too soft in that case, 0.8% at twice the length.
 - Mass, body forces and Coriolis terms act at the centre of mass of the layers.
+  In `NLGEOM` centrifugal forces follow its current position. The centrifugal
+  softening of the stiffness is used in `NLGEOM` and frequency steps, not in a
+  linear static step; this is the rule for all CalculiX elements. Before this was
+  corrected S3 and S4 used the undeformed position in `NLGEOM`, the softening in
+  linear static steps, and the reference surface instead of the centre of mass
+  as position with `OFFSET`.
+- Limit: frequency steps after an `NLGEOM` step (`PERTURBATION`) use the stresses
+  but not the deformed shape of the preloaded S3 and S4 shells. Against S8R the
+  frequencies of a rotating strip agree within 1% for small deflections; at a tip
+  deflection of 10% of the length the first is 2% and the fourth 13% off.
+- S4 uses the same section data as S3. Its strain is a quadratic polynomial of
+  the thickness coordinate at every Gauss point, so the five moments of the
+  plane-stress stiffness integrate the preintegrated S4 response exactly
+  (`mitc4p_tl_metric_prepare_mat`), for one isotropic layer as for a laminate.
+  The linear stiffness is the tangent of that response at zero displacement.
 - The initial-stress stiffness of a laminate uses the linear stress distribution
   with the same section force and moment (section points 13 to 18), not the face
   stresses.
@@ -539,7 +554,9 @@ Conventions and assumptions:
 - Section points in `stx`/`eme`: S3 1-6 faces, 7-9 midsurface, 10-12 surface axes,
   and for a laminate 13-18 linear section stress and 19-36 the strains and the
   deformation gradient, from which `mitc_layer_output` recovers the layers when
-  they are written. S4 uses 1-8, 9-12 and 13-16. The memory therefore does not
+  they are written. S4 uses 1-8, 9-12 and 13-16,
+  for a laminate also 17-24 linear section stress and 25-29 the displacements of
+  the midsurface, from which the layers are recovered. The memory therefore does not
   depend on the number of layers: 100000 S3 elements with 60 layers need 3.5 GB
   at the peak of a linear analysis, as with one layer.
 
@@ -616,7 +633,7 @@ Puck (`mitc_puck.f`):
   the ply. Plies without `*FAIL STRESS` have no value: a core is not checked.
 - Not included: residual stresses from curing, in-situ strengths, delamination,
   skin wrinkling and any loss of stiffness after the first failure. The strengths
-  do not depend on temperature. S3 only until S4 has layups.
+  do not depend on temperature.
 - The evaluation takes 12 s for 100000 S3 elements with 60 plies (8 threads).
 
 `run_native_puck_test.py` compares with a published example, the plane-stress
@@ -1137,7 +1154,7 @@ not register new US4/US6/US8 element labels.
   layer fields. The initial capability contract must say which combinations
   are supported: S6/MITC6 can potentially consume the existing layered data,
   whereas S8/MITC8 is not currently accepted by the composite parser and
-  S4/MITC4+ has no existing composite-section path. Do not silently flatten or
+  S4/MITC4+ uses the section data of S3 (`mitc_shell_section`). Do not silently flatten or
   fall back for unsupported combinations.
 - `src/elements.f` initially accepts S4, S6, S8 and their reduced variants as
   shell labels and assigns their input node counts. Before element assembly,

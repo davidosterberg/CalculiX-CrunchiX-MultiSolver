@@ -457,6 +457,10 @@
 !     integration-point values (four Gauss points on each face). Average
 !     these to the four shell nodes for standard nodal FRD output.
           nope=4
+          if(nfield.eq.6) then
+            call mitc_layer_count(mi,ielmat(1,i),nlayer)
+            if(nlayer.gt.1) cycle
+          endif
           do j=1,nope
             do k=1,nfield
               field(k,j)=0.d0
@@ -1140,10 +1144,13 @@ c     Bernhardi end
 !     
       if(nfield.eq.6) then
         do i=1,ne
-          if((ipkon(i).lt.0).or.(lakon(i)(1:2).ne.'S3')) cycle
+          if(ipkon(i).lt.0) cycle
+          if((lakon(i)(1:2).ne.'S3').and.(lakon(i)(1:2).ne.'S4')) cycle
           call mitc_layer_count(mi,ielmat(1,i),nlayer)
           if(nlayer.eq.1) cycle
-          do j=1,3
+          nope=3
+          if(lakon(i)(2:2).eq.'4') nope=4
+          do j=1,nope
             if(inum(kon(ipkon(i)+j)).eq.0) inum(kon(ipkon(i)+j))=1
           enddo
         enddo

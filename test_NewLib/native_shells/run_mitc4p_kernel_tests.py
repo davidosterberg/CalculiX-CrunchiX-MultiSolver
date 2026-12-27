@@ -32,6 +32,7 @@ def main() -> int:
             str(exe),
             str(HERE / "mitc4p_kernel_probe.f"),
             str(ROOT / "src" / "mitc4p_sub.f"),
+            str(ROOT / "src" / "mitc_iso_section.f"),
         ]
         subprocess.run(command, check=True)
         subprocess.run([str(exe)], check=True)

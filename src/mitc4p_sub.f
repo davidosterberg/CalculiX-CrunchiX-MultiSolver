@@ -387,78 +387,232 @@ C     faces. Stress/strain tensors are returned in global axes.
       END
 
       SUBROUTINE mitc4p_recover_field(XG,DU,ROT,HN,E,NU,NONLIN,ST,EP)
-C     Section stress and strain from the element's own assumed strain
-C     field at the four Gauss points, bottom then top face, in global
-C     axes (xx,yy,zz,xy,xz,yz). NONLIN=0 uses its linear part; NONLIN=1
-C     returns Cauchy stress and Green-Lagrange strain, like S3.
+C     Isotropic form of mitc4p_recover_field_mat.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),HN(4),E,NU
       INTEGER, INTENT(IN) :: NONLIN
       REAL*8, INTENT(OUT) :: ST(6,8),EP(6,8)
-      REAL*8 :: Q(2),P(5,5),RLOC(3,3),EST(6),BM(6,24),ULOC(24)
-      REAL*8 :: ZU(3,4),TM(3,3),TMG(24,24),ECOV(5),EV(5),SV(5),H,G
-      REAL*8 :: SL(3,3),EL(3,3),SG(3,3),EG(3,3),ZETA
-      INTEGER :: I,J,K,ISIDE
+      REAL*8 :: SEC(49),GD,DF(5,5,3),RZF(3,3),STMID(6,4),SLIN(6,8)
+      REAL*8 :: E3(5,3,4),F3(3,3,3,4)
+      CALL mitc_iso_section(E,NU,SEC,GD,DF,RZF)
+      CALL mitc4p_recover_field_mat(XG,DU,ROT,HN,SEC,DF,RZF,NONLIN,
+     &     ST,EP,STMID,SLIN,E3,F3)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_recover_field_mat(XG,DU,ROT,HN,SEC,DF,RZF,
+     &     NONLIN,ST,EP,STMID,SLIN,E3,F3)
+C     Section stress and strain from the element's own assumed strain
+C     field at the four Gauss points, bottom then top face, in global
+C     axes (xx,yy,zz,xy,xz,yz). NONLIN=0 uses its linear part; NONLIN=1
+C     returns Cauchy stress and Green-Lagrange strain, like S3.
+C     STMID: stress at the midsurface. SLIN: linear stress distribution
+C     with the same section force and moment (bottom, top per point).
+C     E3, F3: strain in element axes and deformation gradient at the
+C     bottom, the top and the midsurface. SEC, DF, RZF: see
+C     mitc_shell_section.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),HN(4)
+      REAL*8, INTENT(IN) :: SEC(49),DF(5,5,3),RZF(3,3)
+      INTEGER, INTENT(IN) :: NONLIN
+      REAL*8, INTENT(OUT) :: ST(6,8),EP(6,8),STMID(6,4),SLIN(6,8)
+      REAL*8, INTENT(OUT) :: E3(5,3,4),F3(3,3,3,4)
+      REAL*8 :: Q(2),TM(3,3),TMG(24,24),SV(5),RZ(3),T(6),SN(3),SM(3)
+      REAL*8 :: QM(3,3,0:4),E1(3),E2(3),DET(3),ZT(3)
+      INTEGER :: I,J,IP,ISIDE
       Q=(/-1.D0/SQRT(3.D0),1.D0/SQRT(3.D0)/)
-      G=E/(2.D0*(1.D0+NU))
-      ZU=0.D0
+      QM=RESHAPE(SEC(1:45),(/3,3,5/))
       CALL mitc4p_csys(XG,TM,TMG)
-      DO I=1,4
-        ULOC(6*I-5:6*I-3)=MATMUL(TM,DU(:,I))
-        ULOC(6*I-2:6*I)=MATMUL(TM,ROT(:,I))
+      CALL mitc4p_section_strain(XG,DU,ROT,HN,NONLIN,E3)
+      ZT=(/-1.D0,1.D0,0.D0/)
+      DET=1.D0
+      F3=0.D0
+      DO I=1,3
+        F3(I,I,:,:)=1.D0
       ENDDO
-      DO J=1,2
-        DO I=1,2
-          CALL mitc4p_thickness(Q(I),Q(J),HN,H)
-          CALL mitc4p_tl_strain_map(XG,Q(I),Q(J),H,P,RLOC)
-          DO ISIDE=1,2
-            ZETA=DBLE(2*ISIDE-3)
-            IF(NONLIN.EQ.1) THEN
-              CALL mitc4p_tl_assumed_current_nodal(XG,DU,ROT,HN,
-     &             Q(I),Q(J),ZETA,EST,BM)
-            ELSE
-              CALL mitc4p_tl_assumed_current_nodal(XG,ZU,ZU,HN,
-     &             Q(I),Q(J),ZETA,EST,BM)
-              EST=MATMUL(BM,ULOC)
-            ENDIF
-            ECOV=(/EST(1),EST(2),2.D0*EST(4),2.D0*EST(5),
-     &           2.D0*EST(6)/)
-            EV=MATMUL(P,ECOV)
-            SV(1)=E/(1.D0-NU*NU)*(EV(1)+NU*EV(2))
-            SV(2)=E/(1.D0-NU*NU)*(EV(2)+NU*EV(1))
-            SV(3)=G*EV(3)
-            SV(4:5)=5.D0*G*EV(4:5)/6.D0
+      DO IP=1,4
+        I=1+MOD(IP-1,2)
+        J=1+(IP-1)/2
+        DO ISIDE=1,3
+          IF(NONLIN.EQ.1) CALL mitc4p_defgrad(XG,DU,ROT,HN,Q(I),Q(J),
+     &         ZT(ISIDE),F3(1,1,ISIDE,IP),DET(ISIDE))
+          SV=MATMUL(DF(:,:,ISIDE),E3(:,ISIDE,IP))
+          CALL mitc4p_section_tensor(TM,SV,0.D0,F3(1,1,ISIDE,IP),
+     &         DET(ISIDE),T)
+          IF(ISIDE.EQ.3) THEN
+            STMID(:,IP)=T
+          ELSE
+            ST(:,2*IP-2+ISIDE)=T
 C           Zero normal stress, Poisson contraction in the thickness.
-            EL(1,:)=(/EV(1),0.5D0*EV(3),0.5D0*EV(4)/)
-            EL(2,:)=(/0.5D0*EV(3),EV(2),0.5D0*EV(5)/)
-            EL(3,:)=(/0.5D0*EV(4),0.5D0*EV(5),
-     &           -NU*(EV(1)+EV(2))/(1.D0-NU)/)
-            SL(1,:)=(/SV(1),SV(3),SV(4)/)
-            SL(2,:)=(/SV(3),SV(2),SV(5)/)
-            SL(3,:)=(/SV(4),SV(5),0.D0/)
-            SG=MATMUL(TRANSPOSE(RLOC),MATMUL(SL,RLOC))
-            EG=MATMUL(TRANSPOSE(RLOC),MATMUL(EL,RLOC))
-            IF(NONLIN.EQ.1) CALL mitc4p_push_stress(XG,DU,ROT,HN,
-     &           Q(I),Q(J),ZETA,SG)
-            K=2*(I+2*(J-1)-1)+ISIDE
-            ST(:,K)=(/SG(1,1),SG(2,2),SG(3,3),SG(1,2),
-     &           SG(1,3),SG(2,3)/)
-            EP(:,K)=(/EG(1,1),EG(2,2),EG(3,3),EG(1,2),
-     &           EG(1,3),EG(2,3)/)
-          ENDDO
+            RZ=RZF(:,ISIDE)
+            SV=E3(:,ISIDE,IP)
+            SV(3:5)=0.5D0*SV(3:5)
+            CALL mitc4p_section_tensor(TM,SV,
+     &           DOT_PRODUCT(RZ,E3(1:3,ISIDE,IP)),F3(1,1,ISIDE,IP),0.D0,
+     &           T)
+            EP(:,2*IP-2+ISIDE)=T
+          ENDIF
+        ENDDO
+C       Strain polynomial in z/h; section force/h and moment/h**2.
+        E1=E3(1:3,2,IP)-E3(1:3,1,IP)
+        E2=2.D0*(E3(1:3,1,IP)+E3(1:3,2,IP))-4.D0*E3(1:3,3,IP)
+        SN=MATMUL(QM(:,:,0),E3(1:3,3,IP))+MATMUL(QM(:,:,1),E1)+
+     &       MATMUL(QM(:,:,2),E2)
+        SM=MATMUL(QM(:,:,1),E3(1:3,3,IP))+MATMUL(QM(:,:,2),E1)+
+     &       MATMUL(QM(:,:,3),E2)
+        SV=MATMUL(DF(:,:,3),E3(:,3,IP))
+        DO ISIDE=1,2
+          SV(1:3)=SN+DBLE(12*ISIDE-18)*SM
+          CALL mitc4p_section_tensor(TM,SV,0.D0,F3(1,1,3,IP),DET(3),T)
+          SLIN(:,2*IP-2+ISIDE)=T
         ENDDO
       ENDDO
       RETURN
       END
 
-      SUBROUTINE mitc4p_push_stress(XG,DU,ROT,HN,R,S,ZETA,SG)
-C     Cauchy stress F*SG*F^T/J from second Piola-Kirchhoff stress SG in
-C     global axes, with F from the current and reference base vectors.
+      SUBROUTINE mitc4p_section_tensor(TM,V,V33,F,DET,T)
+C     Tensor V (11,22,12,13,23) and V33 in the element axes TM as
+C     (xx,yy,zz,xy,xz,yz) in global axes; for DET>0 also pushed forward
+C     to the Cauchy stress F*V*F^T/DET.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: TM(3,3),V(5),V33,F(3,3),DET
+      REAL*8, INTENT(OUT) :: T(6)
+      REAL*8 :: A(3,3)
+      A(1,:)=(/V(1),V(3),V(4)/)
+      A(2,:)=(/V(3),V(2),V(5)/)
+      A(3,:)=(/V(4),V(5),V33/)
+      A=MATMUL(TRANSPOSE(TM),MATMUL(A,TM))
+      IF(DET.GT.1.D-12) A=MATMUL(F,MATMUL(A,TRANSPOSE(F)))/DET
+      T=(/A(1,1),A(2,2),A(3,3),A(1,2),A(1,3),A(2,3)/)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_layer_state(XG,DU,ROT,HN,NONLIN,E3,F2)
+C     Strains E3 as in mitc4p_section_strain, and the deformation gradient
+C     at the midsurface F2(:,:,1,IP) and its difference between the top
+C     and the bottom F2(:,:,2,IP), for mitc_layer_stress.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),HN(4)
+      INTEGER, INTENT(IN) :: NONLIN
+      REAL*8, INTENT(OUT) :: E3(5,3,4),F2(3,3,2,4)
+      REAL*8 :: Q(2),F(3,3),DET
+      INTEGER :: I,J,IP
+      CALL mitc4p_section_strain(XG,DU,ROT,HN,NONLIN,E3)
+      F2=0.D0
+      DO I=1,3
+        F2(I,I,1,:)=1.D0
+      ENDDO
+      IF(NONLIN.NE.1) RETURN
+      Q=(/-1.D0/SQRT(3.D0),1.D0/SQRT(3.D0)/)
+      DO IP=1,4
+        I=1+MOD(IP-1,2)
+        J=1+(IP-1)/2
+        CALL mitc4p_defgrad(XG,DU,ROT,HN,Q(I),Q(J),0.D0,F2(1,1,1,IP),
+     &       DET)
+        CALL mitc4p_defgrad(XG,DU,ROT,HN,Q(I),Q(J),1.D0,F2(1,1,2,IP),
+     &       DET)
+        CALL mitc4p_defgrad(XG,DU,ROT,HN,Q(I),Q(J),-1.D0,F,DET)
+        F2(:,:,2,IP)=F2(:,:,2,IP)-F
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_section_strain(XG,DU,ROT,HN,NONLIN,E3)
+C     Strains (e11,e22,g12,g13,g23) in element axes at the bottom, the
+C     top and the midsurface of the four Gauss points: the strain maps of
+C     mitc4p_tl_metric_prepare applied to the products of the nodal state
+C     (NONLIN=1) or to their linear part.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),HN(4)
+      INTEGER, INTENT(IN) :: NONLIN
+      REAL*8, INTENT(OUT) :: E3(5,3,4)
+      REAL*8 :: Q(2),H,PE(5,5),A(5,28,0:2),DM(28),E0(5),E1(5),E2(5)
+      REAL*8 :: C(4,3),Y0(3,7),Y(3,7),VN0(3),DV(3,3)
+      INTEGER :: I,J,K,IP
+      Q=(/-1.D0/SQRT(3.D0),1.D0/SQRT(3.D0)/)
+      C(:,1)=0.25D0*(/-1.D0,1.D0,1.D0,-1.D0/)
+      C(:,2)=0.25D0*(/-1.D0,-1.D0,1.D0,1.D0/)
+      C(:,3)=0.25D0*(/1.D0,-1.D0,1.D0,-1.D0/)
+      CALL mitc4p_normal(XG,VN0)
+      Y0(:,1:3)=MATMUL(TRANSPOSE(XG),C)
+      Y(:,1:3)=MATMUL(DU,C)
+      DO I=1,4
+        Y0(:,3+I)=VN0
+        IF(NONLIN.EQ.1) THEN
+          CALL mitc4p_director_state(VN0,ROT(:,I),Y(:,3+I),DV)
+          Y(:,3+I)=Y(:,3+I)-VN0
+        ELSE
+          CALL mitc4p_cross(ROT(1,I),VN0,Y(1,3+I))
+        ENDIF
+      ENDDO
+C     Y is the change of the vectors: products without cancellation.
+      K=0
+      DO J=1,7
+        DO I=1,J
+          K=K+1
+          DM(K)=DOT_PRODUCT(Y(:,I),Y0(:,J))+DOT_PRODUCT(Y0(:,I),Y(:,J))
+          IF(NONLIN.EQ.1) DM(K)=DM(K)+DOT_PRODUCT(Y(:,I),Y(:,J))
+        ENDDO
+      ENDDO
+      DO IP=1,4
+        I=1+MOD(IP-1,2)
+        J=1+(IP-1)/2
+        CALL mitc4p_thickness(Q(I),Q(J),HN,H)
+        CALL mitc4p_element_map(XG,Q(I),Q(J),H,PE)
+        CALL mitc4p_tl_metric_poly(XG,HN,Q(I),Q(J),A)
+        E0=MATMUL(PE,MATMUL(A(:,:,0),DM))
+        E1=MATMUL(PE,MATMUL(A(:,:,1),DM))
+        E2=MATMUL(PE,MATMUL(A(:,:,2),DM))
+        E3(:,1,IP)=E0-0.5D0*E1+0.25D0*E2
+        E3(:,2,IP)=E0+0.5D0*E1+0.25D0*E2
+        E3(:,3,IP)=E0
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_element_map(XG,R,S,H,PE)
+C     Covariant engineering strains -> element axes of mitc4p_csys. The
+C     point frame of mitc4p_tl_strain_map has the same normal.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),R,S,H
+      REAL*8, INTENT(OUT) :: PE(5,5)
+      REAL*8 :: P(5,5),RLOC(3,3),TM(3,3),TMG(24,24),C,D,T(5,5)
+      CALL mitc4p_tl_strain_map(XG,R,S,H,P,RLOC)
+      CALL mitc4p_csys(XG,TM,TMG)
+      C=DOT_PRODUCT(RLOC(1,:),TM(1,:))
+      D=DOT_PRODUCT(RLOC(1,:),TM(2,:))
+      T=0.D0
+      T(1,1:3)=(/C*C,D*D,-C*D/)
+      T(2,1:3)=(/D*D,C*C,C*D/)
+      T(3,1:3)=(/2.D0*C*D,-2.D0*C*D,C*C-D*D/)
+      T(4,4:5)=(/C,-D/)
+      T(5,4:5)=(/D,C/)
+      PE=MATMUL(T,P)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_metric_poly(XG,HN,R,S,A)
+C     mitc4p_tl_metric_map as polynomial A(0)+x*A(1)+x*x*A(2) in x=z/h.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),HN(4),R,S
+      REAL*8, INTENT(OUT) :: A(5,28,0:2)
+      REAL*8 :: AB(5,28),AT(5,28)
+      CALL mitc4p_tl_metric_map(XG,HN,R,S,-1.D0,AB)
+      CALL mitc4p_tl_metric_map(XG,HN,R,S,1.D0,AT)
+      CALL mitc4p_tl_metric_map(XG,HN,R,S,0.D0,A(1,1,0))
+      A(:,:,1)=AT-AB
+      A(:,:,2)=2.D0*(AT+AB)-4.D0*A(:,:,0)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_defgrad(XG,DU,ROT,HN,R,S,ZETA,F,DET)
+C     Deformation gradient F in global axes from the current and the
+C     reference base vectors, and its determinant.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),HN(4),R,S,ZETA
-      REAL*8, INTENT(INOUT) :: SG(3,3)
+      REAL*8, INTENT(OUT) :: F(3,3),DET
       REAL*8 :: N(4),DR(4),DS(4),H,VN0(3),V(3),DV(3,3),G0(3,3),G(3,3)
-      REAL*8 :: GI(3,3),C(3),F(3,3),DET0,DET
+      REAL*8 :: GI(3,3),C(3),DET0
       INTEGER :: I,K,L,M
       CALL mitc4p_thickness(R,S,HN,H)
       CALL mitc4p_shape(R,S,N,DR,DS)
@@ -485,9 +639,7 @@ C     global axes, with F from the current and reference base vectors.
       GI=GI/DET0
       CALL mitc4p_cross(G(1,2),G(1,3),C)
       DET=DOT_PRODUCT(G(:,1),C)/DET0
-      IF(DET.LE.1.D-12) RETURN
       F=MATMUL(G,GI)
-      SG=MATMUL(F,MATMUL(SG,TRANSPOSE(F)))/DET
       RETURN
       END
 
@@ -540,53 +692,65 @@ C     using the same StVK/plane-stress principle as MITC3+.
       END
 
       SUBROUTINE mitc4p_tl_metric_prepare(XG,HN,E,NU,CM)
+C     Isotropic form of mitc4p_tl_metric_prepare_mat.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),HN(4),E,NU
+      REAL*8, INTENT(OUT) :: CM(28,28)
+      REAL*8 :: SEC(49),GD,DF(5,5,3),RZF(3,3)
+      CALL mitc_iso_section(E,NU,SEC,GD,DF,RZF)
+      CALL mitc4p_tl_metric_prepare_mat(XG,HN,SEC,CM)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_metric_prepare_mat(XG,HN,SEC,CM)
 C     Preintegrated S4 response: every assumed covariant strain is a fixed
 C     linear map of the change of the 28 products Yi.Yj of the vectors
 C     Y=(x_r,x_s,x_d,V1..V4), i.e. the three shape vectors of the mean
 C     surface and the four nodal directors. Integrating over the element
 C     gives ENERGY=dm^T*CM*dm/2 with CM depending on reference geometry,
-C     thickness and material only. Same quadrature and strain field as
-C     mitc4p_tl_integral_nodal, which is kept as reference operator.
+C     thickness and section only. The strain is quadratic in x=z/h, so the
+C     moments SEC of the section (mitc_shell_section) integrate it exactly
+C     through the thickness, for any number of layers. For an isotropic
+C     shell this equals mitc4p_tl_integral_nodal, which is kept as
+C     reference operator.
       IMPLICIT NONE
-      REAL*8, INTENT(IN) :: XG(4,3),HN(4),E,NU
+      REAL*8, INTENT(IN) :: XG(4,3),HN(4),SEC(49)
       REAL*8, INTENT(OUT) :: CM(28,28)
-      REAL*8 :: Q(2),ZQ(3),WZ(3),P(5,5),RLOC(3,3),D(5,5),A(5,28)
-      REAL*8 :: B(5,28),DB(5,28),G,H,FAC,GR(3),GS(3),GN(3),DJ
+      REAL*8 :: Q(2),PE(5,5),QM(3,3,0:4),SH(2,2),XM(0:4),A(5,28,0:2)
+      REAL*8 :: B(5,28,0:2),DB(5,28),H,FAC,GR(3),GS(3),GN(3)
       REAL*8 :: N(4),DR(4),DS(4)
-      INTEGER :: I,J,K
-      IF(E.LE.0.D0.OR.NU.LE.-1.D0.OR.NU.GE.0.5D0.OR.
-     &   MINVAL(HN).LE.0.D0) THEN
+      INTEGER :: I,J,K,L
+      IF(MINVAL(HN).LE.0.D0) THEN
         WRITE(*,*) '*ERROR in mitc4p_tl_metric_prepare: invalid data'
         CALL EXIT(201)
       ENDIF
       Q=(/-1.D0/SQRT(3.D0),1.D0/SQRT(3.D0)/)
-      ZQ=(/-SQRT(3.D0/5.D0),0.D0,SQRT(3.D0/5.D0)/)
-      WZ=(/5.D0/9.D0,8.D0/9.D0,5.D0/9.D0/)
-      G=E/(2.D0*(1.D0+NU))
-      D=0.D0
-      D(1,1)=E/(1.D0-NU*NU)
-      D(2,2)=D(1,1)
-      D(1,2)=NU*D(1,1)
-      D(2,1)=D(1,2)
-      D(3,3)=G
-      D(4,4)=5.D0*G/6.D0
-      D(5,5)=D(4,4)
+      QM=RESHAPE(SEC(1:45),(/3,3,5/))
+      SH=RESHAPE(SEC(46:49),(/2,2/))
+      XM=(/1.D0,0.D0,1.D0/12.D0,0.D0,1.D0/80.D0/)
       CM=0.D0
       DO J=1,2
         DO I=1,2
           CALL mitc4p_thickness(Q(I),Q(J),HN,H)
-          CALL mitc4p_tl_strain_map(XG,Q(I),Q(J),H,P,RLOC)
+          CALL mitc4p_element_map(XG,Q(I),Q(J),H,PE)
           CALL mitc4p_shape(Q(I),Q(J),N,DR,DS)
           GR=MATMUL(DR,XG)
           GS=MATMUL(DS,XG)
           CALL mitc4p_cross(GR,GS,GN)
-          DJ=DOT_PRODUCT(GN,RLOC(3,:))
-          DO K=1,3
-            CALL mitc4p_tl_metric_map(XG,HN,Q(I),Q(J),ZQ(K),A)
-            B=MATMUL(P,A)
-            DB=MATMUL(D,B)
-            FAC=DJ*H*WZ(K)/2.D0
-            CM=CM+FAC*MATMUL(TRANSPOSE(B),DB)
+          CALL mitc4p_normal(XG,GR)
+          FAC=DOT_PRODUCT(GN,GR)*H
+          CALL mitc4p_tl_metric_poly(XG,HN,Q(I),Q(J),A)
+          DO K=0,2
+            B(:,:,K)=MATMUL(PE,A(:,:,K))
+          ENDDO
+          DO K=0,2
+            DB=0.D0
+            DO L=0,2
+              DB(1:3,:)=DB(1:3,:)+MATMUL(QM(:,:,K+L),B(1:3,:,L))
+              IF(MOD(K+L,2).EQ.0) DB(4:5,:)=DB(4:5,:)+
+     &             XM(K+L)*MATMUL(SH,B(4:5,:,L))
+            ENDDO
+            CM=CM+FAC*MATMUL(TRANSPOSE(B(:,:,K)),DB)
           ENDDO
         ENDDO
       ENDDO
@@ -2151,63 +2315,28 @@ C     Consistent translational Coriolis matrix for a rotating shell.
       RETURN
       END
       SUBROUTINE mitc4p_kglobal_nodal(Xg,HN,E,NU,Kg)
-C     Linear stiffness: material tangent of the total-Lagrangian MITC4+
-C     field at zero displacement, plus the drilling stabilization. The
-C     zero-state strain is linear in zeta, so two thickness points suffice.
+C     Isotropic form of mitc4p_kglobal_nodal_mat.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: Xg(4,3),HN(4),E,NU
       REAL*8, INTENT(OUT) :: Kg(24,24)
-      REAL*8 :: Xl(4,3),xc(3),tm(3,3),tmg(24,24),Kl(24,24)
-      REAL*8 :: Q(3,3),Kd(24,24),gamma,G,gp(2),H
-      REAL*8 :: zu(3,4),est(6),bm(6,24),bc(5,24),bt(5,24),dq(5,5)
-      REAL*8 :: P(5,5),rloc(3,3),N(4),dNr(4),dNs(4),Jm(2,2)
-      REAL*8 :: invJm(2,2),detJm,detinvJm,dx(4),dy(4)
-      INTEGER :: i,j,k
-      IF(E.LE.0.D0.OR.NU.LE.-1.D0.OR.NU.GE.0.5D0) CALL EXIT(201)
-      Q=0.D0
-      Q(1,1)=E/(1.D0-NU*NU)
-      Q(1,2)=NU*Q(1,1)
-      Q(2,1)=Q(1,2)
-      Q(2,2)=Q(1,1)
-      Q(3,3)=E/(2.D0*(1.D0+NU))
-      G=Q(3,3)
-      CALL mitc4p_drill_gamma(Xg,HN,G,gamma)
-      xc=0.d0
-      DO i=1,4
-        xc=xc+0.25d0*Xg(i,:)
-      ENDDO
-      CALL mitc4p_csys(Xg,tm,tmg)
-      DO i=1,4
-        Xl(i,:)=MATMUL(tm,Xg(i,:)-xc)
-      ENDDO
-      dq=0.d0
-      dq(1:3,1:3)=Q
-      dq(4,4)=5.d0*G/6.d0
-      dq(5,5)=dq(4,4)
-      zu=0.d0
-      gp=(/-1.d0/SQRT(3.d0),1.d0/SQRT(3.d0)/)
-      Kl=0.d0
-      DO j=1,2
-        DO i=1,2
-          CALL mitc4p_parent(gp(i),gp(j),Xl,N,dNr,dNs,Jm,invJm,
-     &         detJm,detinvJm,dx,dy)
-          CALL mitc4p_thickness(gp(i),gp(j),HN,H)
-          IF(H.LE.0.d0) CALL EXIT(201)
-          CALL mitc4p_tl_strain_map(Xg,gp(i),gp(j),H,P,rloc)
-          DO k=1,2
-            CALL mitc4p_tl_assumed_current_nodal(Xg,zu,zu,HN,
-     &           gp(i),gp(j),gp(k),est,bm)
-            bc(1:2,:)=bm(1:2,:)
-            bc(3:5,:)=2.d0*bm(4:6,:)
-            bt=MATMUL(P,bc)
-            Kl=Kl+0.5d0*detJm*H*MATMUL(TRANSPOSE(bt),
-     &           MATMUL(dq,bt))
-          ENDDO
-        ENDDO
-      ENDDO
-      CALL mitc4p_kdrill(Xl,gamma,Kd)
-      Kl=Kl+Kd
-      Kg=MATMUL(TRANSPOSE(tmg),MATMUL(Kl,tmg))
+      REAL*8 :: SEC(49),GD,DF(5,5,3),RZF(3,3)
+      CALL mitc_iso_section(E,NU,SEC,GD,DF,RZF)
+      CALL mitc4p_kglobal_nodal_mat(Xg,HN,SEC,GD,Kg)
+      RETURN
+      END
+      SUBROUTINE mitc4p_kglobal_nodal_mat(Xg,HN,SEC,GD,Kg)
+C     Linear stiffness: tangent of the total-Lagrangian MITC4+ response at
+C     zero displacement, plus the drilling stabilization.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3),HN(4),SEC(49),GD
+      REAL*8, INTENT(OUT) :: Kg(24,24)
+      REAL*8 :: CM(28,28),ZU(3,4),F(24),Kd(24,24),energy,gamma
+      ZU=0.D0
+      CALL mitc4p_tl_metric_prepare_mat(Xg,HN,SEC,CM)
+      CALL mitc4p_tl_metric_eval(CM,Xg,ZU,ZU,1,energy,F,Kg)
+      CALL mitc4p_drill_gamma(Xg,HN,GD,gamma)
+      CALL mitc4p_kdrill(Xg,gamma,Kd)
+      Kg=Kg+Kd
       RETURN
       END
       SUBROUTINE mitc4p_recover(Xg,D,UL,H,ST,EP)
@@ -2439,9 +2568,18 @@ C     Consistent follower pressure and tangent on the current S4 surface.
       RETURN
       END
       SUBROUTINE mitc4p_mglobal_nodal(Xg,Rho,HN,Mg)
-C     MITC4+ consistent mass with the paper's bilinear local thickness.
+C     One-layer form of mitc4p_mglobal_section.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: Xg(4,3),Rho,HN(4)
+      REAL*8, INTENT(OUT) :: Mg(24,24)
+      CALL mitc4p_mglobal_section(Xg,Rho,1.d0,HN,Mg)
+      RETURN
+      END
+      SUBROUTINE mitc4p_mglobal_section(Xg,Rho,Rrot,HN,Mg)
+C     MITC4+ consistent mass with the paper's bilinear local thickness,
+C     about the centre of mass of the section; see mitc_section_mass.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Xg(4,3),Rho,Rrot,HN(4)
       REAL*8, INTENT(OUT) :: Mg(24,24)
       REAL*8 :: X(4,3),xc(3),tm(3,3),tmg(24,24),Ml(24,24)
       REAL*8 :: N(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
@@ -2473,7 +2611,7 @@ C     MITC4+ consistent mass with the paper's bilinear local thickness.
           ENDIF
           weight=detJm
           mtrans=Rho*h
-          mrot=Rho*h**3/12.d0
+          mrot=Rrot*Rho*h**3/12.d0
           DO k=1,4
             DO l=1,4
               DO ii=1,3

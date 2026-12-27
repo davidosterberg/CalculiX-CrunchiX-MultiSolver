@@ -95,7 +95,8 @@ def tip(folder: Path, name: str) -> list[float]:
 def changed_load(executable: Path, folder: Path) -> None:
     """The shell formulation is recovered from the .elstate file. Without it the
     shells had no equations and the displacements were zero without an error."""
-    for kind, form, composite in (("S3", "MITC3+", False), ("S3", "MITC3+", True), ("S4", "MITC4+", False)):
+    for kind, form, composite in (("S3", "MITC3+", False), ("S3", "MITC3+", True), ("S4", "MITC4+", False),
+                                  ("S4", "MITC4+", True)):
         model = shell_model(kind, form, composite)
         for nlgeom in ("", ",NLGEOM"):
             name = f"{form}{' composite' if composite else ''}{nlgeom}"

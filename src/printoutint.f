@@ -674,7 +674,7 @@ c     &              (stx(k,j,nelel),k=1,6)
      &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
      &  tmg3(18,18),h,coords(3),orab(7,*),t(6),tl(6),fr(6),a(3,3),z,
      &  tcoord(4),ccoord(3,4),tsum,
-     &  st(6,6*mi(3)),ep(6,6*mi(3)),ur(4,mi(3))
+     &  st(6,8*mi(3)),ep(6,8*mi(3)),ur(4,mi(3))
 !
       save warned
       data warned /.false./
@@ -685,8 +685,8 @@ c     &              (stx(k,j,nelel),k=1,6)
 !
       if((prlab(1:4).eq.'S   ').or.(prlab(1:4).eq.'E   ').or.
      &   (prlab(1:4).eq.'ME  ')) then
-         if(nlayer.gt.1) call mitc_layer_recover(stx(1,1,nelel),co,
-     &        konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
+         if(nlayer.gt.1) call mitc_layer_recover(nope,stx(1,1,nelel),
+     &        co,konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
          do l=1,nlayer
             iorien=0
             if(norien.gt.0) iorien=max(0,ielorien(l))
@@ -729,8 +729,8 @@ c     &              (stx(k,j,nelel),k=1,6)
 !
 !        utilization ratio of Puck per ply with *FAIL STRESS
 !
-         if(nlayer.gt.1) call mitc_layer_recover(stx(1,1,nelel),co,
-     &        konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
+         if(nlayer.gt.1) call mitc_layer_recover(nope,stx(1,1,nelel),
+     &        co,konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
          call mitc_ur_recover(stx(1,1,nelel),st,co,konl,nope,nlayer,mi,
      &        ielmat,ielorien,norien,orab,ur)
          do l=1,nlayer

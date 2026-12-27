@@ -8,6 +8,8 @@
      &     element_state_values,element_state_offset,
      &     element_state_length,element_state_schema)
       implicit none
+      logical nonlin
+      real*8 ucg(18)
       integer mi(*)
       integer*8 element_state_offset,element_state_length,
      &     element_state_schema
@@ -232,59 +234,28 @@ C       internal-force reconstruction correction into fext.
           write(*,*) '       required for body-force loading'
           call exit(201)
         endif
-         call mitc3p_mglobal_section(xg,rho,rrot,hn,mg)
-C       Centrifugal-load stiffness, matching the US3 convention:
-C       rho*N_i*N_j*omega^2*(axis*axis^T-I).
-        if(omx.gt.0.d0) then
-          do i=1,3
-            do j=1,3
-              do k=1,3
-                do l=1,3
-                  const=p2(k)*p2(l)
-                  if(k.eq.l) const=const-1.d0
-                  s(6*(i-1)+k,6*(j-1)+l)=
-     &                s(6*(i-1)+k,6*(j-1)+l)+
-     &                omx*mg(6*(i-1)+k,6*(j-1)+l)*const
-                enddo
-              enddo
-            enddo
-          enddo
+        call mitc3p_mglobal_section(xg,rho,rrot,hn,mg)
+C       The forces act on the centre of mass. In NLGEOM they follow its
+C       current position; the offset arm turns with the shell. As for the
+C       other elements the centrifugal stiffness is not used in a linear
+C       static analysis.
+        nonlin=(element_state_length.eq.3).and.(nmethod.eq.1)
+        ucg=0.d0
+        if(nonlin) then
+          call mitc3p_offset_state(xg,hn,offcg,ul,ucg,acg)
+        else
+          call mitc3p_offset_matrix_nodal(xg,hn,offcg,acg)
         endif
-C       Consistent body and centrifugal force vector. The centrifugal
-C       acceleration varies linearly over a triangle, so nodal values
-C       integrate it exactly with the consistent shell mass matrix.
-        if(rhsi.eq.1) then
-          accnod=0.d0
-          do i=1,3
-            do k=1,3
-              accnod(6*(i-1)+k)=bodyfx(k)
-            enddo
-            if(omx.gt.0.d0) then
-              node=kon(indexe+i)
-              axisproj=0.d0
-              do k=1,3
-                axisproj=axisproj+(co(k,node)-p1(k))*p2(k)
-              enddo
-              do k=1,3
-                accnod(6*(i-1)+k)=accnod(6*(i-1)+k)+
-     &              omx*((co(k,node)-p1(k))-axisproj*p2(k))
-              enddo
-            endif
-          enddo
-C         Inertia forces act on the centre of mass. With a finite rotation the
-C         offset arm turns with the shell, which also gives a load stiffness.
-          fbody=matmul(mg,accnod)
-          if((element_state_length.eq.3).and.(nmethod.eq.1)) then
-            call mitc3p_offset_state(xg,hn,offcg,ul,uoff,acg)
-          else
-            call mitc3p_offset_matrix_nodal(xg,hn,offcg,acg)
-          endif
-          ff(1:18)=ff(1:18)+matmul(transpose(acg),fbody)
-          if((element_state_length.eq.3).and.(nmethod.eq.1)) then
-            ktl=0.d0
-            call mitc3p_offset_tangent(xg,hn,offcg,ul,fbody,acg,ktl)
-            s(1:18,1:18)=s(1:18,1:18)-ktl
-          endif
+        call mitc_inertia_load(3,xg,hn,offcg,tm(3,:),ucg,bodyfx,omx,
+     &       p1,p2,mg,fbody,ktl)
+        if(rhsi.eq.1) ff(1:18)=ff(1:18)+
+     &       matmul(transpose(acg),fbody)
+        if(nonlin) then
+          call mitc3p_offset_tangent(xg,hn,offcg,ul,fbody,acg,ktl)
+          s(1:18,1:18)=s(1:18,1:18)-ktl
+        elseif(mass.eq.1) then
+          s(1:18,1:18)=s(1:18,1:18)-
+     &         matmul(transpose(acg),matmul(ktl,acg))
         endif
       endif
       return

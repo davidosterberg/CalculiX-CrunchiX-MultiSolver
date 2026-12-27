@@ -178,12 +178,6 @@ c      enddo
       if((formulation.eq.'MITC4+').or.
      &   (formulation.eq.'MITC').or.
      &   (formulation.eq.'MITC3+')) then
-        if(composite.and.(formulation.eq.'MITC4+')) then
-          write(*,*) '*ERROR reading *SHELL SECTION: MITC4+ does'
-          write(*,*) '       not support COMPOSITE sections yet.'
-          ier=1
-          return
-        endif
       endif
       if(formulation.eq.'MITC4+') then
         do j=istartset(iset),iendset(iset)
@@ -401,11 +395,12 @@ c              offset(1,k)=offset1
           return
         endif
 !     
-!       native S3 shells keep one element; the layers only enter its
+!       native S3 and S4 shells keep one element; the layers only enter its
 !       section data
 !
         nativecomposite=((formulation.eq.'MITC').or.
-     &       (formulation.eq.'MITC3+'))
+     &       (formulation.eq.'MITC3+').or.
+     &       (formulation.eq.'MITC4+'))
         iorientation0=iorientation
         nlayer=0
         do
@@ -496,20 +491,27 @@ c              offset(1,k)=offset1
                 k3=-ialset(j)
               endif
               do k=k1,k2,k3
-                if(lakon(k)(1:2).ne.'S3') then
+                numnod=0
+                if((lakon(k)(1:2).eq.'S3').and.
+     &             (formulation.ne.'MITC4+')) numnod=3
+                if((lakon(k)(1:3).eq.'S4 ').and.
+     &             (formulation.ne.'MITC3+')) numnod=4
+                if(numnod.eq.0) then
                   write(*,*) '*ERROR reading *SHELL SECTION: COMPOSITE'
-                  write(*,*) '       with FORM=MITC3+ or MITC requires'
-                  write(*,*) '       S3 elements; element ',k
+                  write(*,*) '       requires S3 elements with'
+                  write(*,*) '       FORM=MITC3+, S4 elements with'
+                  write(*,*) '       FORM=MITC4+, or one of both with'
+                  write(*,*) '       FORM=MITC; element ',k
                   ier=1
                   return
                 endif
-                do l=1,3
+                do l=1,numnod
                   thicke(nlayer,ipkon(k)+l)=thickness
                 enddo
                 ielmat(nlayer,k)=imaterial
                 ielorien(nlayer,k)=iorientation
                 offset(1,k)=offset1
-                ielform(k)=2
+                ielform(k)=5-numnod
                 ielprop(k)=npropstart
               enddo
             enddo

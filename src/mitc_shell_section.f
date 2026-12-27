@@ -244,6 +244,50 @@
       return
       end
 !
+      subroutine mitc_inertia_load(nope,xg,hn,offcg,tn,ucg,bodyfx,omx,
+     &     p1,p2,mg,fb,kc)
+!
+!     nodal forces fb of body and centrifugal forces on the centre of mass
+!     of the section and, for the centrifugal part, their derivative kc
+!     with respect to the displacements of the centre of mass
+!
+!     xg(nope,3) nodes, hn thickness, offcg offset of the centre of mass
+!     (it is at xg-offcg*hn*tn), tn normal, ucg(6*nope) displacements of
+!     the centre of mass (zero in a linear analysis), mg(6*nope,6*nope)
+!     mass matrix about the centre of mass
+!
+      implicit none
+!
+      integer nope,i,j,k,l,m
+!
+      real*8 xg(nope,3),hn(*),offcg,tn(3),ucg(*),bodyfx(3),omx,p1(3),
+     &     p2(3),mg(6*nope,6*nope),fb(6*nope),kc(6*nope,6*nope),
+     &     acc(6*nope),q(3),pr(3,3)
+!
+      do k=1,3
+        do l=1,3
+          pr(k,l)=-omx*p2(k)*p2(l)
+        enddo
+        pr(k,k)=pr(k,k)+omx
+      enddo
+      acc=0.d0
+      kc=0.d0
+      do i=1,nope
+        m=6*(i-1)
+        do k=1,3
+          q(k)=xg(i,k)-offcg*hn(i)*tn(k)+ucg(m+k)-p1(k)
+        enddo
+        acc(m+1:m+3)=bodyfx+matmul(pr,q)
+        do j=1,nope
+          l=6*(j-1)
+          kc(m+1:m+3,l+1:l+3)=mg(m+1,l+1)*pr
+        enddo
+      enddo
+      fb=matmul(mg,acc)
+!
+      return
+      end
+!
       subroutine mitc_lamina(elcon,nelcon,ncmat_,ntmat_,imat,nelem,
      &     q,gt,rz)
 !
@@ -390,12 +434,12 @@
       return
       end
 !
-      subroutine mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,f2,
-     &     st,ep)
+      subroutine mitc_layer_stress(nope,tm,nlayer,sec,xl,ql,rzl,gl,e3,
+     &     f2,st,ep)
 !
 !     stress and strain at the bottom and the top of every layer of an S3
-!     element, in global axes: (xx,yy,zz,xy,xz,yz), index
-!     6*(layer-1)+2*(point-1)+1 (bottom) or +2 (top)
+!     (nope=3) or S4 (nope=4) element, in global axes: (xx,yy,zz,xy,xz,
+!     yz), index 2*nope*(layer-1)+2*(point-1)+1 (bottom) or +2 (top)
 !
 !     e3(5,i,ip): strains (e11,e22,g12,g13,g23) at the bottom, the top and
 !                 the midsurface of the section in element axes tm
@@ -409,14 +453,14 @@
 !
       implicit none
 !
-      integer nlayer,ip,l,i,m
+      integer nope,nlayer,ip,l,i,m
 !
       real*8 tm(3,3),sec(49),xl(0:*),ql(3,3,*),rzl(3,*),gl(2,2,0:*),
-     &     e3(5,3,3),f2(3,3,2,3),st(6,*),ep(6,*),e1(5),e2(5),ev(5),
+     &     e3(5,3,*),f2(3,3,2,*),st(6,*),ep(6,*),e1(5),e2(5),ev(5),
      &     sm(2),s(5),x,sl(3,3),el(3,3),f(3,3),det,sh(2,2)
 !
       sh=reshape(sec(46:49),(/2,2/))
-      do ip=1,3
+      do ip=1,nope
         e1=e3(:,2,ip)-e3(:,1,ip)
         e2=2.d0*(e3(:,1,ip)+e3(:,2,ip))-4.d0*e3(:,3,ip)
         sm=matmul(sh,e3(4:5,3,ip)+e2(4:5)/12.d0)
@@ -441,7 +485,7 @@
      &           -f(1,2)*(f(2,1)*f(3,3)-f(2,3)*f(3,1))
      &           +f(1,3)*(f(2,1)*f(3,2)-f(2,2)*f(3,1))
             sl=matmul(f,matmul(sl,transpose(f)))/det
-            m=6*(l-1)+2*(ip-1)+i
+            m=2*nope*(l-1)+2*(ip-1)+i
             st(:,m)=(/sl(1,1),sl(2,2),sl(3,3),sl(1,2),sl(1,3),
      &           sl(2,3)/)
             ep(:,m)=(/el(1,1),el(2,2),el(3,3),el(1,2),el(1,3),
@@ -493,23 +537,49 @@
       return
       end
 !
-      subroutine mitc_layer_output(stxe,co,konl,mi,ielmat,ielorien,
-     &     norien,orab,elcon,nelcon,ncmat_,ntmat_,thick,nelem,st,ep)
+      subroutine mitc_layer_output(nope,stxe,co,konl,mi,ielmat,
+     &     ielorien,norien,orab,elcon,nelcon,ncmat_,ntmat_,thick,nelem,
+     &     st,ep)
 !
-!     stress and strain of all layers of one composite S3 element, see
-!     mitc_layer_stress; stxe, ielmat, ielorien, thick: columns of the
+!     stress and strain of all layers of one composite S3 or S4 element,
+!     see mitc_layer_stress; stxe, ielmat, ielorien, thick: columns of the
 !     element
 !
       implicit none
 !
-      integer konl(*),mi(*),ielmat(*),ielorien(*),norien,nelcon(2,*),
-     &     ncmat_,ntmat_,nelem,nlayer,i,j,k,ip,m
+      integer nope,konl(*),mi(*),ielmat(*),ielorien(*),norien,
+     &     nelcon(2,*),ncmat_,ntmat_,nelem,nlayer,i,j,k,ip,m
 !
       real*8 stxe(6,*),co(3,*),orab(7,*),elcon(0:ncmat_,ntmat_,*),
      &     thick(mi(3),*),st(6,*),ep(6,*),rec(108),e3(5,3,3),
-     &     f2(3,3,2,3),xg(3,3),coords(3),tm(3,3),tmg(18,18),sec(49),gd,
+     &     f2(3,3,2,4),xg(3,3),coords(3),tm(3,3),tmg(18,18),sec(49),gd,
+     &     e4(5,3,4),xg4(4,3),tmg4(24,24),hn(4),du(3,4),rot(3,4),
      &     df(5,5,3),rzf(3,3),xl(0:mi(3)),ql(3,3,mi(3)),rzl(3,mi(3)),
      &     gl(2,2,0:mi(3))
+!
+      call mitc_layer_count(mi,ielmat,nlayer)
+!
+!     S4: strains and deformation gradient follow from the stored
+!     displacements of the midsurface
+!
+      if(nope.eq.4) then
+        coords=0.d0
+        do j=1,4
+          xg4(j,:)=co(:,konl(j))
+          coords=coords+0.25d0*xg4(j,:)
+          hn(j)=sum(thick(1:nlayer,j))
+          du(:,j)=stxe(1:3,24+j)
+          rot(:,j)=stxe(4:6,24+j)
+        enddo
+        call mitc4p_csys(xg4,tm,tmg4)
+        call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,ielmat,
+     &       ielorien,norien,orab,thick,coords,tm,nelem,sec,gd,df,rzf,
+     &       xl,ql,rzl,gl)
+        call mitc4p_layer_state(xg4,du,rot,hn,nint(stxe(1,29)),e4,f2)
+        call mitc_layer_stress(4,tm,nlayer,sec,xl,ql,rzl,gl,e4,f2,st,
+     &       ep)
+        return
+      endif
 !
       rec=reshape(stxe(1:6,19:36),(/108/))
       m=0
@@ -530,11 +600,10 @@
       enddo
       coords=(xg(1,:)+xg(2,:)+xg(3,:))/3.d0
       call mitc3p_csys(xg,tm,tmg)
-      call mitc_layer_count(mi,ielmat,nlayer)
       call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,ielmat,
      &     ielorien,norien,orab,thick,coords,tm,nelem,sec,gd,df,rzf,xl,
      &     ql,rzl,gl)
-      call mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,f2,st,ep)
+      call mitc_layer_stress(3,tm,nlayer,sec,xl,ql,rzl,gl,e3,f2,st,ep)
 !
       return
       end
@@ -704,7 +773,7 @@
           do iside=1,2
             m=2*(ip-1)+iside
             if(nlayer.gt.1) then
-              m=m+6*(l-1)
+              m=m+2*nope*(l-1)
               t=st(:,m)
               if(istrain.eq.1) t=ep(:,m)
             else
@@ -776,11 +845,14 @@
       enddo
 !
       do i=1,ne
-        if((ipkon(i).lt.0).or.(lakon(i)(1:2).ne.'S3')) cycle
+        if(ipkon(i).lt.0) cycle
+        if((lakon(i)(1:2).ne.'S3').and.(lakon(i)(1:2).ne.'S4')) cycle
         call mitc_layer_count(mi,ielmat(1,i),nlayer)
         if(nlayer.eq.1) cycle
         nplies=max(nplies,nlayer)
-        do j=1,3
+        nope=3
+        if(lakon(i)(2:2).eq.'4') nope=4
+        do j=1,nope
           inumc(kon(ipkon(i)+j))=-1
         enddo
       enddo
@@ -793,7 +865,8 @@
             call mitc_layer_count(mi,ielmat(1,i),nlayer)
             if(nlayer.eq.1) nope=3
           elseif(lakon(i)(1:2).eq.'S4') then
-            nope=4
+            call mitc_layer_count(mi,ielmat(1,i),nlayer)
+            if(nlayer.eq.1) nope=4
           elseif(lakon(i)(1:3).eq.'US3') then
             nope=3
           elseif(lakon(i)(1:4).eq.'US45') then

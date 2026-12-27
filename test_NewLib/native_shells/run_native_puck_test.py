@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the utilization ratio UR of Puck (*FAIL STRESS) on native S3 shells.
+"""Check the utilization ratio UR of Puck (*FAIL STRESS) on native S3 and S4 shells.
 
 The ratios of the solver are compared with an independent evaluation of the
 ply stresses it prints:
@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 from run_native_lamina_test import PLY, Vector, check, grid, run, solve
-from run_native_laminate_test import deck, layer_rows, read_vtu
+from run_native_laminate_test import CORNERS, deck, layer_rows, read_vtu
 
 CARBON = (1500.0, 1200.0, 50.0, 200.0, 80.0, 0.35, 0.30)
 MODES = ("PUCK_FT", "PUCK_FC", "PUCK_A", "PUCK_B", "PUCK_C")
@@ -101,11 +101,11 @@ def ur_rows(dat: str) -> dict[tuple[int, int], tuple[Vector, str]]:
     return rows
 
 
-def ply_points(dat: str) -> dict[tuple[int, int], list[Vector]]:
+def ply_points(dat: str, kind: str) -> dict[tuple[int, int], list[Vector]]:
     """Section points (s11,s22,s12,s13,s23) by element and ply."""
     points: dict[tuple[int, int], list[Vector]] = {}
     for (element, point), s in layer_rows(dat, " stresses").items():
-        points.setdefault((element, (point - 1) // 6 + 1), []).append([s[0], s[1], s[3], s[4], s[5]])
+        points.setdefault((element, (point - 1) // (2 * CORNERS[kind]) + 1), []).append([s[0], s[1], s[3], s[4], s[5]])
     return points
 
 
@@ -117,29 +117,29 @@ def uniform(exx: float, eyy: float, gxy: float, kx: float, points: list[Vector])
     return lines
 
 
-def worked_example(exe: Path, folder: Path) -> None:
+def worked_example(exe: Path, folder: Path, kind: str) -> None:
     e1, e2, _, nu12, _, _, g12, _, _ = PLY
     s1, s2, t = -93.3099, -6.69008, -40.0105
-    points, elements = grid("S3", 1, 1, 1.0, 1.0)
+    points, elements = grid(kind, 1, 1, 1.0, 1.0)
     x = (1500.0, 1500.0, 40.0, 246.0, 68.0)
-    lines = strengths(deck("S3", points, elements, [(1.0, "PLY", 0.0)]), x, ["*FAIL STRESS,CRITERION=PUCK", "0.25,0.25"])
+    lines = strengths(deck(kind, points, elements, [(1.0, "PLY", 0.0)]), x, ["*FAIL STRESS,CRITERION=PUCK", "0.25,0.25"])
     lines += ["*STEP", "*STATIC"] + uniform(s1 / e1 - nu12 * s2 / e1, s2 / e2 - nu12 * s1 / e1, t / g12, 0.0, points)
     dat = solve(exe, folder, "example", lines + ["*EL PRINT,ELSET=E", "UR", "*END STEP"])
     ratios, mode = ur_rows(dat)[1, 1]
     check(abs(ratios[0] - 0.5643) < 1e-4 and abs(ratios[1] - 0.06221) < 1e-5 and mode == "PUCK_B",
-          f"UR published example: {ratios[0]:.4f} in mode {mode}, expected 0.5643 in mode B")
+          f"{kind} UR published example: {ratios[0]:.4f} in mode {mode}, expected 0.5643 in mode B")
 
 
-def envelope(exe: Path, folder: Path) -> None:
-    points, elements = grid("S3", 1, 1, 1.0, 1.0)
+def envelope(exe: Path, folder: Path, kind: str) -> None:
+    points, elements = grid(kind, 1, 1, 1.0, 1.0)
     layup = [(0.02, "PLY", 0.0)] * 6 + [(0.02, "PLY", 45.0)] * 6 + [(0.02, "PLY", 90.0)] * 6 + [(0.02, "PLY", -30.0)] * 6
     seen, error, count, wrong = set(), 0.0, 0, 0
     for case, strain in enumerate(((4e-3, -2e-3, 3e-3, 2e-2), (-6e-3, 1e-3, 5e-3, -2e-2), (1e-3, -1.2e-2, 1e-2, 0.0),
                                    (9e-3, -2.8e-3, 2e-3, 0.0), (-2e-3, -8e-3, 1.8e-2, 0.0), (-8.5e-3, 2e-3, 1e-3, 0.0))):
-        lines = strengths(deck("S3", points, elements, layup), CARBON, ["*FAIL STRESS,CRITERION=PUCK,FIBER=CARBON"])
+        lines = strengths(deck(kind, points, elements, layup), CARBON, ["*FAIL STRESS,CRITERION=PUCK,FIBER=CARBON"])
         lines += ["*STEP", "*STATIC"] + uniform(*strain, points)
         dat = solve(exe, folder, f"envelope_{case}", lines + ["*EL PRINT,ELSET=E", "S,UR", "*END STEP"])
-        stress, ratios = ply_points(dat), ur_rows(dat)
+        stress, ratios = ply_points(dat, kind), ur_rows(dat)
         for key, (values, mode) in ratios.items():
             exact = [plane_stress(s, CARBON) for s in stress[key]]
             fibre, matrix = max(e[0] for e in exact), max(e[1] for e in exact)
@@ -151,15 +151,15 @@ def envelope(exe: Path, folder: Path) -> None:
             wrong += mode != top[2]
             seen.add(top[2])
             count += 1
-    check(seen == set(MODES) and count == 288 and error < 2e-6 and wrong <= 2,
-          f"UR of {count} plies against the plane-stress formulas, modes {'/'.join(MODES)}: error {error:.1e}, "
+    check(seen == set(MODES) and count == 144 * len(elements) and error < 2e-6 and wrong <= 2,
+          f"{kind} UR of {count} plies against the plane-stress formulas, modes {'/'.join(MODES)}: error {error:.1e}, "
           f"other mode name {wrong}")
 
 
-def interlaminar(exe: Path, folder: Path) -> None:
-    points, elements = grid("S3", 6, 2, 3.0, 1.0)
+def interlaminar(exe: Path, folder: Path, kind: str) -> None:
+    points, elements = grid(kind, 6, 2, 3.0, 1.0)
     layup = [(0.1, "PLY", 0.0), (0.1, "PLY", 45.0), (0.1, "HEAVY", 90.0), (0.1, "PLY", 90.0), (0.1, "PLY", 0.0)]
-    base = strengths(deck("S3", points, elements, layup), CARBON, ["*FAIL STRESS,CRITERION=PUCK,FIBER=CARBON"])
+    base = strengths(deck(kind, points, elements, layup), CARBON, ["*FAIL STRESS,CRITERION=PUCK,FIBER=CARBON"])
     base += ["*BOUNDARY", "1,1,6", "8,1,6", "15,1,6", "*STEP", "*STATIC", "*CLOAD"]
     output = ["*EL PRINT,ELSET=E", "S,UR", "*EL VTU", "UR,URMAX", "*END STEP"]
 
@@ -167,7 +167,7 @@ def interlaminar(exe: Path, folder: Path) -> None:
         return [f"7,3,{f / 4:.12g}", f"14,3,{f / 2:.12g}", f"21,3,{f / 4:.12g}"]
 
     dat = solve(exe, folder, "beam", base + load(20.0) + output)
-    stress, ratios = ply_points(dat), ur_rows(dat)
+    stress, ratios = ply_points(dat, kind), ur_rows(dat)
     error, shear = 0.0, 0.0
     for key, (values, _) in ratios.items():
         exact = [all_planes(s, CARBON) for s in stress[key]]
@@ -176,13 +176,13 @@ def interlaminar(exe: Path, folder: Path) -> None:
         flat = max(plane_stress(s, CARBON)[1] for s in stress[key])
         shear = max(shear, matrix / flat - 1 if flat > 0.2 else 0.0)
     check(len(ratios) == 4 * len(elements) and error < 1e-4 and shear > 0.05,
-          f"UR with interlaminar shear against a search over all planes: error {error:.1e}, "
+          f"{kind} UR with interlaminar shear against a search over all planes: error {error:.1e}, "
           f"up to {shear:.0%} above plane stress")
 
     worst = max(v[0][0] for v in ratios.values())
     dat = solve(exe, folder, "scaled", base + load(20.0 / worst) + output)
     again = max(v[0][0] for v in ur_rows(dat).values())
-    check(abs(again - 1) < 1e-5, f"UR is proportional to the load: {worst:.4f}, load divided by it gives {again:.6f}")
+    check(abs(again - 1) < 1e-5, f"{kind} UR is proportional to the load: {worst:.4f}, load divided by it gives {again:.6f}")
 
     data, names = read_vtu(folder / "beam_shells.1.vtu")
     good = names["UR_PLY001"] == "UR FIBRE INTERFIBRE MODE" and all(math.isnan(v) for v in data["UR_PLY003"][1])
@@ -198,14 +198,14 @@ def interlaminar(exe: Path, folder: Path) -> None:
     legend = "".join(chr(int(v)) for v in legend[:-1]).split()
     good &= raw.count(b"<FieldData>") == 1  # VTK reads only the first one
     good &= legend == [f"{k + 11}={name}" for k, name in enumerate(MODES)]
-    check(good, "*EL VTU: UR per ply, URMAX with its ply and mode, mode names, no value without *FAIL STRESS")
+    check(good, f"{kind} *EL VTU: UR per ply, URMAX with its ply and mode, mode names, no value without *FAIL STRESS")
 
     solve(exe, folder, "first", base[:-1] + ["*RESTART,WRITE"] + ["*CLOAD"] + load(10.0) + ["*END STEP"])
     (folder / "second.rin").write_bytes((folder / "first.rout").read_bytes())
     (folder / "second.elstate").write_bytes((folder / "first.elstate").read_bytes())
     dat = solve(exe, folder, "second", ["*RESTART,READ", "*STEP", "*STATIC", "*CLOAD"] + load(20.0) + output)
     again = max(v[0][0] for v in ur_rows(dat).values())
-    check(abs(again / worst - 1) < 1e-5, "UR after a restart: the strengths are part of the restart file")
+    check(abs(again / worst - 1) < 1e-5, f"{kind} UR after a restart: the strengths are part of the restart file")
 
 
 def input_errors(exe: Path, folder: Path) -> None:
@@ -227,9 +227,10 @@ def main() -> int:
     exe = parser.parse_args().ccx.resolve()
     with tempfile.TemporaryDirectory(prefix="ccx-puck-") as temp:
         folder = Path(temp)
-        worked_example(exe, folder)
-        envelope(exe, folder)
-        interlaminar(exe, folder)
+        for kind in ("S3", "S4"):
+            worked_example(exe, folder, kind)
+            envelope(exe, folder, kind)
+            interlaminar(exe, folder, kind)
         input_errors(exe, folder)
     return 0
 

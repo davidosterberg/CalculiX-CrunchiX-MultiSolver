@@ -100,7 +100,7 @@
           do iside=1,2
             m=2*(ip-1)+iside
             if(nlayer.gt.1) then
-              t=st(:,6*(l-1)+m)
+              t=st(:,2*nope*(l-1)+m)
             else
               t=stxe(:,m)
             endif

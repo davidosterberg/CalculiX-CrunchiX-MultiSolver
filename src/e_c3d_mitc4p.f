@@ -8,6 +8,8 @@
      &     element_state_offset,element_state_length,
      &     element_state_schema)
       implicit none
+      logical nonlin
+      real*8 ucg(24)
       integer mi(*)
       integer*8 element_state_offset,element_state_length,
      &     element_state_schema
@@ -17,8 +19,7 @@
      &     ncmat_,mass,nmethod,buckling,rhsi,coriolis,nload,
      &     nelemload(2,*),
      &     nbody,
-     &     imat,iorien,ihyper,istiff,mattyp,kode,iint,i,j,k,l,node,
-     &     id,iload
+     &     imat,nlayer,islin,i,j,k,l,node,id,iload
       real*8 co(3,*),vcur(0:mi(2),*),element_state_values(*),
      &     xload(2,*),p1(3),
      &     s(60,60),sm(60,60),ff(60),p2(3),
@@ -28,18 +29,18 @@
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),stx(6,mi(1),*),
      &     sti(6,mi(1),*),offset1,
      &     omx,bodyfx(3),
-     &     xg(4,3),dm(3,3),db(3,3),ds(2,2),kg(24,24),mg(24,24),
-     &     q(3,3),
-     &     stiff(21),rho,coords(3),t0l,t1l,elconloc(ncmat_),eth(6),
-     &     plconloc(802),h,e,un,g,ul(24),uoff(24),aoff(24,24),
+     &     xg(4,3),kg(24,24),mg(24,24),cg(24,24),rho,coords(3),h,g,
+     &     ul(24),uoff(24),aoff(24,24),acg(24,24),
      &     kdrill(24,24),fint(24),ktl(24,24),energy,cm(28,28),
+     &     tm(3,3),tmg(24,24),sec(49),df(5,5,3),rzf(3,3),zcg,rrot,offcg,
+     &     xl(0:mi(3)),ql(3,3,mi(3)),rzl(3,mi(3)),gl(2,2,0:mi(3)),
      &     du(3,4),rot(3,4),
      &     gdrill,fdrill(24),fbody(24),accnod(24),mgload(24,24),
      &     axisproj,const
       real*8 hn(4)
       real*8 xcur(4,3),pres,fpres(24),kpres(24,24)
       character*20 sideload(*)
-      character*80 matname(*),amat
+      character*80 matname(*)
 
       if((nmethod.ne.1).and.(nmethod.ne.2).and.(nmethod.ne.3)) then
         write(*,*) '*ERROR in e_c3d_mitc4p: only linear static and'
@@ -58,27 +59,14 @@
         write(*,*) '*ERROR in e_c3d_mitc4p: missing material'
         call exit(201)
       endif
-      iorien=0
-      if(norien.gt.0) iorien=max(0,ielorien(1,nelem))
-      if(iorien.ne.0) then
-        write(*,*) '*ERROR in e_c3d_mitc4p: material orientations'
-        write(*,*) '       are not implemented for the native S4 path'
-        call exit(201)
-      endif
-      if(nelcon(1,imat).ne.2) then
-        write(*,*) '*ERROR in e_c3d_mitc4p: only isotropic elastic'
-        write(*,*) '       materials are supported at this stage'
-        call exit(201)
-      endif
+      call mitc_layer_count(mi,ielmat(1,nelem),nlayer)
+      call mitc_section_mass(rhcon,ntmat_,mi,ielmat(1,nelem),
+     &     thicke(1,indexe+1),4,hn,rho,zcg,rrot)
 
       h=0.d0
-      hn=0.d0
       coords=0.d0
-      t0l=0.d0
-      t1l=0.d0
       do j=1,4
         node=kon(indexe+j)
-        hn(j)=thicke(1,indexe+j)
         h=h+0.25d0*hn(j)
         do i=1,3
           xg(j,i)=co(i,node)
@@ -94,40 +82,21 @@
         call exit(201)
       endif
 
-      amat=matname(imat)
-      kode=nelcon(1,imat)
-      ihyper=0
-      istiff=0
-      iint=1
-      call materialdata_me(elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
-     &     imat,amat,iorien,coords,orab,ntmat_,stiff,rho,nelem,
-     &     ithermal,alzero,mattyp,t0l,t1l,ihyper,istiff,elconloc,
-     &     eth,kode,plicon,nplicon,plkcon,nplkcon,npmat_,plconloc,
-     &     mi(1),dtime,iint,xstiff,ncmat_,iperturb)
-      e=elconloc(1)
-      un=elconloc(2)
-      if(ithermal(1).eq.0) rho=rhcon(1,1,imat)
-      if((e.le.0.d0).or.(un.le.-1.d0).or.(un.ge.0.5d0)) then
-        write(*,*) '*ERROR in e_c3d_mitc4p: invalid elastic constants'
-        call exit(201)
-      endif
-      g=e/(2.d0*(1.d0+un))
-      q=0.d0
-      q(1,1)=e/(1.d0-un*un)
-      q(1,2)=un*q(1,1)
-      q(2,1)=q(1,2)
-      q(2,2)=q(1,1)
-      q(3,3)=g
-      dm=h*q
-      db=(h**3/12.d0)*q
-      ds=0.d0
-      ds(1,1)=5.d0*g*h/6.d0
-      ds(2,2)=ds(1,1)
+      call mitc4p_csys(xg,tm,tmg)
+      call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
+     &     ielmat(1,nelem),ielorien(1,nelem),norien,orab,
+     &     thicke(1,indexe+1),coords,tm,nelem,sec,g,df,rzf,xl,ql,rzl,
+     &     gl)
+C     Offset of the centre of mass, for mass, body forces and Coriolis.
+      offcg=offset1-zcg
+C     Section points with the linear stress distribution of a laminate.
+      islin=1
+      if(nlayer.gt.1) islin=17
       s=0.d0
       sm=0.d0
       ff=0.d0
       if(buckling.eq.1) then
-        call mitc4p_kg_nodal(xg,stx(1,1,nelem),hn,kg)
+        call mitc4p_kg_nodal(xg,stx(1,islin,nelem),hn,kg)
         call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
         sm(1:24,1:24)=kg
         return
@@ -158,7 +127,7 @@ C     The results-output flag is not set during Newton assembly.
 C       Total additive rotation-vector derivatives, matching resultsini's
 C       active DOF update. The internal force is recovered separately in
 C       resultsmech_mitc4p, so ff holds external loads only.
-        call mitc4p_tl_metric_prepare(xg,hn,e,un,cm)
+        call mitc4p_tl_metric_prepare_mat(xg,hn,sec,cm)
         call mitc4p_tl_metric_eval(cm,xg,du,rot,1,energy,fint,ktl)
         call mitc4p_drill_gamma(xg,hn,g,gdrill)
         call mitc4p_tl_drilling_response(xg,du,rot,gdrill,1,fdrill,
@@ -168,12 +137,11 @@ C       resultsmech_mitc4p, so ff holds external loads only.
         call mitc4p_offset_tangent(xg,hn,offset1,ul,fint,aoff,ktl)
         s(1:24,1:24)=ktl
       else
-        call mitc4p_offset_matrix_nodal(xg,hn,offset1,aoff)
-        call mitc4p_kglobal_nodal(xg,hn,e,un,kg)
+        call mitc4p_kglobal_nodal_mat(xg,hn,sec,g,kg)
         call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
         s(1:24,1:24)=kg
         if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-          call mitc4p_kg_nodal(xg,sti(1,1,nelem),hn,kg)
+          call mitc4p_kg_nodal(xg,sti(1,islin,nelem),hn,kg)
           call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
           s(1:24,1:24)=s(1:24,1:24)-kg
         endif
@@ -217,50 +185,28 @@ C       resultsmech_mitc4p, so ff holds external loads only.
           write(*,*) '       required for body-force loading'
           call exit(201)
         endif
-        call mitc4p_mglobal_nodal(xg,rho,hn,mgload)
-C       Centrifugal stiffness matches the native S3 / US3 convention.
-        if(omx.gt.0.d0) then
-          do i=1,4
-            do j=1,4
-              do k=1,3
-                do l=1,3
-                  const=p2(k)*p2(l)
-                  if(k.eq.l) const=const-1.d0
-                  s(6*(i-1)+k,6*(j-1)+l)=
-     &                 s(6*(i-1)+k,6*(j-1)+l)+
-     &                 omx*mgload(6*(i-1)+k,6*(j-1)+l)*const
-                enddo
-              enddo
-            enddo
-          enddo
+        call mitc4p_mglobal_section(xg,rho,rrot,hn,mgload)
+C       The forces act on the centre of mass. In NLGEOM they follow its
+C       current position; the offset arm turns with the shell. As for the
+C       other elements the centrifugal stiffness is not used in a linear
+C       static analysis.
+        nonlin=(element_state_length.eq.1).and.(nmethod.eq.1)
+        ucg=0.d0
+        if(nonlin) then
+          call mitc4p_offset_state(xg,hn,offcg,ul,ucg,acg)
+        else
+          call mitc4p_offset_matrix_nodal(xg,hn,offcg,acg)
         endif
-        if(rhsi.eq.1) then
-          accnod=0.d0
-          do i=1,4
-            node=kon(indexe+i)
-            do k=1,3
-              accnod(6*(i-1)+k)=bodyfx(k)
-            enddo
-            if(omx.gt.0.d0) then
-              axisproj=0.d0
-              do k=1,3
-                axisproj=axisproj+(co(k,node)-p1(k))*p2(k)
-              enddo
-              do k=1,3
-                accnod(6*(i-1)+k)=accnod(6*(i-1)+k)+
-     &               omx*((co(k,node)-p1(k))-axisproj*p2(k))
-              enddo
-            endif
-          enddo
-C         Inertia forces act on the midsurface. With a finite rotation the
-C         offset arm turns with the shell, which also gives a load stiffness.
-          fbody=matmul(mgload,accnod)
-          ff(1:24)=ff(1:24)+matmul(transpose(aoff),fbody)
-          if((element_state_length.eq.1).and.(nmethod.eq.1)) then
-            ktl=0.d0
-            call mitc4p_offset_tangent(xg,hn,offset1,ul,fbody,aoff,ktl)
-            s(1:24,1:24)=s(1:24,1:24)-ktl
-          endif
+        call mitc_inertia_load(4,xg,hn,offcg,tm(3,:),ucg,bodyfx,omx,
+     &       p1,p2,mgload,fbody,ktl)
+        if(rhsi.eq.1) ff(1:24)=ff(1:24)+
+     &       matmul(transpose(acg),fbody)
+        if(nonlin) then
+          call mitc4p_offset_tangent(xg,hn,offcg,ul,fbody,acg,ktl)
+          s(1:24,1:24)=s(1:24,1:24)-ktl
+        elseif(mass.eq.1) then
+          s(1:24,1:24)=s(1:24,1:24)-
+     &         matmul(transpose(acg),matmul(ktl,acg))
         endif
       endif
       if((mass.eq.1).or.(coriolis.eq.1)) then
@@ -269,11 +215,13 @@ C         offset arm turns with the shell, which also gives a load stiffness.
           write(*,*) '       required for modal analysis'
           call exit(201)
         endif
-        call mitc4p_mglobal_nodal(xg,rho,hn,mg)
-        call mitc4p_offset_transform_nodal(xg,hn,offset1,mg)
+        call mitc4p_mglobal_section(xg,rho,rrot,hn,mg)
+        call mitc4p_offset_transform_nodal(xg,hn,offcg,mg)
         sm(1:24,1:24)=mg
         if(coriolis.eq.1) then
-          call mitc4p_coriolis_nodal(xg,rho,hn,omx,p2,offset1,sm)
+          cg=0.d0
+          call mitc4p_coriolis_nodal(xg,rho,hn,omx,p2,offcg,cg)
+          sm(1:24,1:24)=sm(1:24,1:24)+cg
         endif
       endif
       return

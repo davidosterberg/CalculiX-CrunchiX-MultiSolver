@@ -63,11 +63,11 @@ void mitc_set_material(double *elcon,ITG *nelcon,ITG *ncmat_,ITG *ntmat_){
   mat_elcon=elcon;mat_nelcon=nelcon;mat_ncmat_=ncmat_;mat_ntmat_=ntmat_;
 }
 
-void FORTRAN(mitc_layer_recover,(double *stxe,double *co,ITG *konl,ITG *mi,
+void FORTRAN(mitc_layer_recover,(ITG *nope,double *stxe,double *co,ITG *konl,ITG *mi,
 				 ITG *ielmat,ITG *ielorien,ITG *norien,
 				 double *orab,double *thick,ITG *nelem,
 				 double *st,double *ep)){
-  FORTRAN(mitc_layer_output,(stxe,co,konl,mi,ielmat,ielorien,norien,orab,
+  FORTRAN(mitc_layer_output,(nope,stxe,co,konl,mi,ielmat,ielorien,norien,orab,
 			     mat_elcon,mat_nelcon,mat_ncmat_,mat_ntmat_,thick,
 			     nelem,st,ep));
 }
@@ -229,8 +229,8 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
       ITG i,j,l,e,label,nope,nlayer,istrain,layered,*orien,*konl;
       double *st=NULL,*ep=NULL,*q=NULL,*ur=NULL;
 
-      st=(double *)malloc(36*mi2*sizeof(double));
-      ep=(double *)malloc(36*mi2*sizeof(double));
+      st=(double *)malloc(48*mi2*sizeof(double));
+      ep=(double *)malloc(48*mi2*sizeof(double));
       q=(double *)malloc(40*mi2*sizeof(double));
       ur=(double *)malloc(4*mi2*sizeof(double));
       if((st==NULL)||(ep==NULL)||(q==NULL)||(ur==NULL)){
@@ -246,7 +246,7 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
 	orien=(*m->norien>0)?&m->ielorien[e*mi2]:NULL;
 	layered=is_layered(m,e,&nlayer);
 	if(layered&&(nlayer>1))
-	  FORTRAN(mitc_layer_recover,(&m->stx[6*mi0*e],m->co,konl,m->mi,
+	  FORTRAN(mitc_layer_recover,(&nope,&m->stx[6*mi0*e],m->co,konl,m->mi,
 				      &m->ielmat[e*mi2],orien,m->norien,m->orab,
 				      &m->thicke[mi2*m->ipkon[e]],&label,st,ep));
 	if(!layered) nlayer=0;
