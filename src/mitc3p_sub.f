@@ -3920,9 +3920,10 @@ C     approximation.
       IF(GAMMA.LE.0.D0) RETURN
       UWORK=DU
       RWORK=ROT
+C     Step relative to element size: an absolute floor is unit dependent.
       LSCALE=MAX(SQRT(DOT_PRODUCT(XG(2,:)-XG(1,:),
      &     XG(2,:)-XG(1,:))),SQRT(DOT_PRODUCT(XG(3,:)-XG(1,:),
-     &     XG(3,:)-XG(1,:))),1.D0)
+     &     XG(3,:)-XG(1,:))))
       DO IDOF=1,18
         N=(IDOF-1)/6+1
         C=MOD(IDOF-1,6)+1
@@ -3961,9 +3962,10 @@ C     the already finite-differenced drilling force.
       IF(GAMMA.LE.0.D0) RETURN
       UWORK=DU
       RWORK=ROT
+C     Step relative to element size: an absolute floor is unit dependent.
       LSCALE=MAX(SQRT(DOT_PRODUCT(XG(2,:)-XG(1,:),
      &     XG(2,:)-XG(1,:))),SQRT(DOT_PRODUCT(XG(3,:)-XG(1,:),
-     &     XG(3,:)-XG(1,:))),1.D0)
+     &     XG(3,:)-XG(1,:))))
       DO I=1,18
         C1=MOD(I-1,6)+1
         IF(C1.LE.3) THEN

@@ -428,7 +428,8 @@ C     Energy Hessian in the additive coordinates used by resultsini.
       U0(1:3,:)=DU
       U0(4:6,:)=ROT
       U=U0
-      LSCALE=1.D0
+C     Step relative to element size: an absolute floor is unit dependent.
+      LSCALE=0.D0
       DO I=1,4
         LSCALE=MAX(LSCALE,SQRT(SUM((XG(I,:)-XG(1,:))**2)))
       ENDDO
@@ -507,7 +508,8 @@ C     Energy Hessian in the additive coordinates used by resultsini.
       IF(GAMMA.LE.0.D0) RETURN
       UWORK=DU
       RWORK=ROT
-      LSCALE=1.D0
+C     Step relative to element size: an absolute floor is unit dependent.
+      LSCALE=0.D0
       DO I=1,4
         LSCALE=MAX(LSCALE,SQRT(DOT_PRODUCT(XG(I,:)-XG(1,:),
      &       XG(I,:)-XG(1,:))))

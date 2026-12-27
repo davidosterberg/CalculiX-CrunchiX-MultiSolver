@@ -387,6 +387,13 @@ recovery, iteration-limit failure/retry, concurrent evaluation, and timer
 neutrality. Preparation is local to an element invocation and changes neither
 the integration rule nor the existing state ownership.
 
+To check that small-load `NLGEOM` results reproduce the linear S3/S4 results for
+slender, short and thin cantilevers in both millimetres and metres, run:
+
+```bash
+python test_NewLib/native_shells/run_native_linear_limit_test.py   --ccx build/mitc3p/CalculiX.exe
+```
+
 For the committed-state restart regression, run:
 
 ```bash
