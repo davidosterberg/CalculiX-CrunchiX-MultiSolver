@@ -2673,6 +2673,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	if(*nmethod==-999){
 	  printf(" MITC3+ bubble equilibrium failed; rejecting increment attempt\n\n");
 	  *nmethod=1;
+	  SFREE(ad);SFREE(au);
 	  iperturb[0]=iperturb_sav[0];
 	  iperturb[1]=iperturb_sav[1];
 	  qa[0]=qa[1]=0.;
