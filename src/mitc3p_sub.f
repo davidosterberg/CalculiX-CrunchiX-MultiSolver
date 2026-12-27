@@ -4262,6 +4262,53 @@ C       u_mid = u_ref + theta cross d.
       RETURN
       END
 
+      SUBROUTINE mitc3p_offset_state(XG,HN,OFFSET,UL,UMID,T)
+C     Finite-rotation offset map for NLGEOM. The offset vector D of a node
+C     rotates with the shell normal: u_mid=u_ref+R(theta)*D-D. T is the
+C     derivative of UMID with respect to the additive DOFs UL; at zero
+C     rotation it equals mitc3p_offset_matrix_nodal.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),HN(3),OFFSET,UL(18)
+      REAL*8, INTENT(OUT) :: UMID(18),T(18,18)
+      REAL*8 :: TM(3,3),TMG(18,18),D(3),V(3)
+      INTEGER :: I,B
+      CALL mitc3p_offset_matrix_nodal(XG,HN,OFFSET,T)
+      UMID=UL
+      IF(OFFSET.EQ.0.D0) RETURN
+      CALL mitc3p_csys(XG,TM,TMG)
+      DO I=1,3
+        B=6*(I-1)
+        D=-OFFSET*HN(I)*TM(3,:)
+        CALL mitc3p_director_state(D,UL(B+4),V,T(B+1:B+3,B+4:B+6))
+        UMID(B+1:B+3)=UL(B+1:B+3)+(V-D)
+      ENDDO
+      RETURN
+      END
+      SUBROUTINE mitc3p_offset_tangent(XG,HN,OFFSET,UL,FMID,T,K)
+C     Map a midsurface tangent to reference DOFs: T^T*K*T plus the second
+C     derivative of the offset map weighted by the midsurface forces.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),HN(3),OFFSET,UL(18),FMID(18)
+      REAL*8, INTENT(IN) :: T(18,18)
+      REAL*8, INTENT(INOUT) :: K(18,18)
+      REAL*8 :: TM(3,3),TMG(18,18),D(3),HV(3,3,3)
+      INTEGER :: I,L,M,B
+      IF(OFFSET.EQ.0.D0) RETURN
+      K=MATMUL(TRANSPOSE(T),MATMUL(K,T))
+      CALL mitc3p_csys(XG,TM,TMG)
+      DO I=1,3
+        B=6*(I-1)
+        D=-OFFSET*HN(I)*TM(3,:)
+        CALL mitc3p_director_hessian(D,UL(B+4),HV)
+        DO M=1,3
+          DO L=1,3
+            K(B+3+L,B+3+M)=K(B+3+L,B+3+M)+
+     &           DOT_PRODUCT(FMID(B+1:B+3),HV(:,L,M))
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
       SUBROUTINE mitc3p_offset_transform(XG,H,OFFSET,K)
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(3,3),H,OFFSET

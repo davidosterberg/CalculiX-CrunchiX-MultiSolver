@@ -7,13 +7,15 @@
   elements, a uniform strain must be reproduced exactly.
 * COORD prints the section points on the bottom and top surface, with OFFSET.
 * The mean transverse shear stress of a cantilever balances the tip load.
-* NLGEOM with OFFSET matches the linear result at small load.
+* NLGEOM with OFFSET matches the linear result at small load, and at large
+  rotation the midsurface shape does not depend on where the nodes are.
 * S4 with NLGEOM converges for a large deflection in millimetres.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import subprocess
 import tempfile
@@ -163,6 +165,36 @@ def offset(exe: Path, folder: Path, kind: str) -> None:
           f"{kind} OFFSET=0.5 NLGEOM/linear tip deflection {tips[1] / tips[0]:.5f}")
 
 
+def rotate(theta: list[float], d: float) -> list[float]:
+    """Rotate the vector (0, 0, d) with a rotation vector."""
+    x, y, z = theta
+    t = math.sqrt(x * x + y * y + z * z)
+    a, b = math.sin(t) / t, (1 - math.cos(t)) / t**2
+    return [d * (a * y + b * x * z), d * (-a * x + b * y * z), d * (1 - b * (x * x + y * y))]
+
+
+def offset_rotation(exe: Path, folder: Path, kind: str, load: str) -> None:
+    """Self-weight acts at the midsurface and a moment has no arm, so the
+    midsurface must bend the same way for nodes on any surface."""
+    thick, mid, iterations = 0.5, [], []
+    for off in (0.0, 0.5, -0.5):
+        _, lines = strip(kind, 20, 1, 10.0, 1.0, thick, offset=off)
+        lines[lines.index("*ELASTIC"):lines.index("*ELASTIC")] = ["*DENSITY", "1."]
+        lines += ["*BOUNDARY", "1,1,6", "22,1,6", "*STEP,NLGEOM,INC=200", "*STATIC", "0.1,1.,1e-5,0.1"]
+        lines += (["*DLOAD", "E,GRAV,40.,0.,0.,-1."] if load == "weight" else
+                  ["*CLOAD", "21,5,300.", "42,5,300."])
+        lines += ["*NODE PRINT,NSET=N,FREQUENCY=1000", "U", "*END STEP"]
+        dat = solve(exe, folder, f"offrot_{kind}_{load}_{off}".replace(".", "p"), lines)
+        u = table(dat, "displacements", 1)[(21,)]
+        d = -off * thick
+        r = rotate(u[3:], d)
+        mid.append([u[0] + r[0], u[1] + r[1], u[2] + r[2] - d])
+    err = max(abs(a - b) for m in mid[1:] for a, b in zip(m, mid[0]))
+    turn = math.sqrt(sum(x * x for x in u[3:]))
+    check(turn > 0.8 and err < 1e-3 * thick,
+          f"{kind} OFFSET, {load}: tip rotation {turn:.2f} rad, midsurface difference {err / thick:.1e} h")
+
+
 def elastica(exe: Path, folder: Path) -> None:
     length, width, thick = 1000.0, 1000 / 6, 10.0
     ei = E * width * thick**3 / 12
@@ -190,6 +222,8 @@ def main() -> int:
             coordinates(exe, folder, kind)
             shear(exe, folder, kind)
             offset(exe, folder, kind)
+            offset_rotation(exe, folder, kind, "weight")
+            offset_rotation(exe, folder, kind, "moment")
         elastica(exe, folder)
     return 0
 

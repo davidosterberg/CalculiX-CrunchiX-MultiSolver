@@ -432,12 +432,21 @@ assembles the element. The strain field and quadrature are unchanged:
 `mitc4p_tl_integral_nodal` and `mitc4p_tl_drilling_energy/force/tangent` remain
 as independent reference operators for the kernel probe.
 
-`OFFSET` in `NLGEOM` uses the linear map `u_mid = u_ref + offset*(theta x n)`
-for both S3 and S4, so it is only valid for small to moderate total rotations.
-For bending rotation `theta` the displacement error is
-`offset*(theta - sin(theta))` in the plane and `offset*(1 - cos(theta))` along
-the normal: 0.5% and 4.5% of the offset distance at 0.3 rad, 16% and 46% at
-1 rad. A strip rolled up two turns shows the in-plane part directly.
+`OFFSET` in `NLGEOM` rotates the offset vector `d` of each node with the shell
+normal, `u_mid = u_ref + R(theta)*d - d` (`mitc3p_offset_state`,
+`mitc4p_offset_state`). The tangent contains the second derivative of this map
+(`mitc3p_offset_tangent`, `mitc4p_offset_tangent`), and body forces use the
+rotated arm with its load stiffness. Linear, modal and buckling analyses use
+the derivative at zero rotation. `NLGEOM` previously used that linear map as
+well, which misplaced the midsurface by 46% of the offset distance at 1 rad;
+older results that combine `OFFSET` with large rotations should be rechecked.
+`run_native_shell_output_test.py` checks that the midsurface shape does not
+depend on the offset.
+
+Remaining `OFFSET` limits: a nonzero offset is rejected on S4 elements that are
+not planar to about 1e-8 of their size, and element geometry is taken from the
+reference surface, so on curved shells the area and radius are those of the
+node surface, a relative error of about offset distance over radius.
 
 Linear buckling still builds its initial-stress stiffness on the element
 projected to its mean plane; warped elements are not qualified there.

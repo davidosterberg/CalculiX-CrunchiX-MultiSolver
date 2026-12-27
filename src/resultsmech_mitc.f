@@ -69,8 +69,7 @@
        call ccx_element_state_get_nlgeom(nlgeom_mitc3p)
       call mitc3p_recover_nodal(xg,q,ul,hn3,offset,st,ep)
       if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
-        call mitc3p_offset_matrix_nodal(xg,hn3,offset,aoff)
-        uoff=matmul(aoff,ul)
+        call mitc3p_offset_state(xg,hn3,offset,ul,uoff,aoff)
         do j=1,3
           do k=1,3
             du(k,j)=uoff(6*(j-1)+k)
@@ -274,6 +273,7 @@ C      already contain the offset map.
          if((state_length_out.eq.1).and.(state_schema_out.eq.1)) then
            state_length=1
            state_schema=1
+           call mitc4p_offset_state(xg,hn,offset,ul,uoff,aoff)
            do j=1,4
              do k=1,3
                du(k,j)=uoff(6*(j-1)+k)

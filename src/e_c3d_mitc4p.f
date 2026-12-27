@@ -34,7 +34,7 @@
      &     plconloc(802),h,e,un,g,ul(24),uoff(24),aoff(24,24),
      &     kdrill(24,24),fint(24),ktl(24,24),energy,cm(28,28),
      &     du(3,4),rot(3,4),
-     &     gdrill,fdrill(24),accnod(24),mgload(24,24),
+     &     gdrill,fdrill(24),fbody(24),accnod(24),mgload(24,24),
      &     axisproj,const
       real*8 hn(4)
       real*8 xcur(4,3),pres,fpres(24),kpres(24,24)
@@ -148,8 +148,7 @@ C     The results-output flag is not set during Newton assembly.
             ul(6*(j-1)+i)=vcur(i,node)
           enddo
         enddo
-        call mitc4p_offset_matrix_nodal(xg,hn,offset1,aoff)
-        uoff=matmul(aoff,ul)
+        call mitc4p_offset_state(xg,hn,offset1,ul,uoff,aoff)
         do j=1,4
           do i=1,3
             du(i,j)=uoff(6*(j-1)+i)
@@ -165,10 +164,11 @@ C       resultsmech_mitc4p, so ff holds external loads only.
         call mitc4p_tl_drilling_response(xg,du,rot,gdrill,1,fdrill,
      &       kdrill)
         ktl=ktl+kdrill
-        if(offset1.ne.0.d0)
-     &       ktl=matmul(transpose(aoff),matmul(ktl,aoff))
+        fint=fint+fdrill
+        call mitc4p_offset_tangent(xg,hn,offset1,ul,fint,aoff,ktl)
         s(1:24,1:24)=ktl
       else
+        call mitc4p_offset_matrix_nodal(xg,hn,offset1,aoff)
         call mitc4p_kglobal_nodal(xg,hn,e,un,kg)
         call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
         s(1:24,1:24)=kg
@@ -218,7 +218,6 @@ C       resultsmech_mitc4p, so ff holds external loads only.
           call exit(201)
         endif
         call mitc4p_mglobal_nodal(xg,rho,hn,mgload)
-        call mitc4p_offset_transform_nodal(xg,hn,offset1,mgload)
 C       Centrifugal stiffness matches the native S3 / US3 convention.
         if(omx.gt.0.d0) then
           do i=1,4
@@ -253,7 +252,15 @@ C       Centrifugal stiffness matches the native S3 / US3 convention.
               enddo
             endif
           enddo
-          ff(1:24)=ff(1:24)+matmul(mgload,accnod)
+C         Inertia forces act on the midsurface. With a finite rotation the
+C         offset arm turns with the shell, which also gives a load stiffness.
+          fbody=matmul(mgload,accnod)
+          ff(1:24)=ff(1:24)+matmul(transpose(aoff),fbody)
+          if((element_state_length.eq.1).and.(nmethod.eq.1)) then
+            ktl=0.d0
+            call mitc4p_offset_tangent(xg,hn,offset1,ul,fbody,aoff,ktl)
+            s(1:24,1:24)=s(1:24,1:24)-ktl
+          endif
         endif
       endif
       if((mass.eq.1).or.(coriolis.eq.1)) then

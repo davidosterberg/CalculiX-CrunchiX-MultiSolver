@@ -698,6 +698,7 @@ C       Tilt and translate the element so local/global confusion is visible.
       print *, 'PASS MITC4+ physical transverse shear linear limit'
       print *, 'PASS MITC4+ global tangent including drilling Hessian'
       call mitc4p_probe_metric()
+      call mitc4p_probe_offset()
       end
 
       subroutine mitc4p_probe_metric()
@@ -788,3 +789,53 @@ C       acos-based reference energy: keep relative rotations below pi.
       f=matmul(transpose(aoff),f+fd)
       kt=matmul(transpose(aoff),matmul(kt+kd,aoff))
       end
+
+      subroutine mitc4p_probe_offset()
+C     The offset map is a rigid rotation of the offset vector; check its
+C     first and second derivatives and the linear limit.
+      implicit none
+      real*8 x(4,3),hn(4),ul(24),up(24),um(24),umm(24),t(24,24),tp(24,24)
+      real*8 tm2(24,24),k(24,24),f(24),err(4),eps,off,d
+      integer i,j
+      eps=1.d-6
+      off=.35d0
+      err=0.d0
+      x=0.d0
+      do i=1,4
+        hn(i)=.1d0+.02d0*i
+        x(i,1)=2.d0*cos(1.4d0*i)
+        x(i,2)=2.d0*sin(1.4d0*i)
+      enddo
+      do j=1,24
+        ul(j)=.9d0*sin(2.1d0*j)
+        f(j)=cos(1.7d0*j)
+      enddo
+      call mitc4p_offset_state(x,hn,off,ul,um,t)
+      k=0.d0
+      call mitc4p_offset_tangent(x,hn,off,ul,f,t,k)
+      do j=1,24
+        up=ul
+        up(j)=ul(j)+eps
+        call mitc4p_offset_state(x,hn,off,up,um,tp)
+        up(j)=ul(j)-eps
+        call mitc4p_offset_state(x,hn,off,up,umm,tm2)
+        err(1)=max(err(1),maxval(abs((um-umm)/(2.d0*eps)-t(:,j))))
+        err(2)=max(err(2),maxval(abs(
+     &       matmul(transpose(tp-tm2),f)/(2.d0*eps)-k(:,j))))
+      enddo
+      call mitc4p_offset_state(x,hn,off,0.d0*ul,um,t)
+      call mitc4p_offset_matrix_nodal(x,hn,off,k)
+      err(3)=maxval(abs(t-k))
+C     Half a turn about an in-plane axis reverses the offset vector.
+      ul=0.d0
+      ul(4)=acos(-1.d0)
+      call mitc4p_offset_state(x,hn,off,ul,um,t)
+      d=2.d0*off*hn(1)
+      err(4)=abs(sqrt(sum(um(1:3)**2))-d)
+      if(maxval(err(1:2)).gt.1.d-8.or.maxval(err(3:4)).gt.1.d-14) then
+        print *, 'offset map error ',err
+        stop 36
+      endif
+      print *, 'PASS finite-rotation offset map and derivatives'
+      end
+

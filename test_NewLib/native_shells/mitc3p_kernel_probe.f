@@ -446,6 +446,7 @@ C     The nodal initial-stress operator matches its uniform counterpart.
       IF(MAXVAL(ABS(KOFF-TRANSPOSE(KOFF))).GT.1.D-12*
      &     MAXVAL(ABS(KOFF))) STOP 107
       HN3=2.D0
+      CALL mitc3p_probe_offset()
       CALL mitc3p_offset_matrix(XG,2.D0,0.25D0,KG)
       CALL mitc3p_offset_matrix_nodal(XG,HN3,0.25D0,KOFF)
       IF(MAXVAL(ABS(KG-KOFF)).GT.1.D-14) STOP 108
@@ -1643,3 +1644,53 @@ C     the branch-free pass and sparse overwrites are tested independently.
       FBASE(20)=DOT_PRODUCT(DVB,MOM)
       RETURN
       END
+
+      subroutine mitc3p_probe_offset()
+C     The offset map is a rigid rotation of the offset vector; check its
+C     first and second derivatives and the linear limit.
+      implicit none
+      real*8 x(3,3),hn(3),ul(18),up(18),um(18),umm(18),t(18,18),tp(18,18)
+      real*8 tm2(18,18),k(18,18),f(18),err(4),eps,off,d
+      integer i,j
+      eps=1.d-6
+      off=.35d0
+      err=0.d0
+      x=0.d0
+      do i=1,3
+        hn(i)=.1d0+.02d0*i
+        x(i,1)=2.d0*cos(1.4d0*i)
+        x(i,2)=2.d0*sin(1.4d0*i)
+      enddo
+      do j=1,18
+        ul(j)=.9d0*sin(2.1d0*j)
+        f(j)=cos(1.7d0*j)
+      enddo
+      call mitc3p_offset_state(x,hn,off,ul,um,t)
+      k=0.d0
+      call mitc3p_offset_tangent(x,hn,off,ul,f,t,k)
+      do j=1,18
+        up=ul
+        up(j)=ul(j)+eps
+        call mitc3p_offset_state(x,hn,off,up,um,tp)
+        up(j)=ul(j)-eps
+        call mitc3p_offset_state(x,hn,off,up,umm,tm2)
+        err(1)=max(err(1),maxval(abs((um-umm)/(2.d0*eps)-t(:,j))))
+        err(2)=max(err(2),maxval(abs(
+     &       matmul(transpose(tp-tm2),f)/(2.d0*eps)-k(:,j))))
+      enddo
+      call mitc3p_offset_state(x,hn,off,0.d0*ul,um,t)
+      call mitc3p_offset_matrix_nodal(x,hn,off,k)
+      err(3)=maxval(abs(t-k))
+C     Half a turn about an in-plane axis reverses the offset vector.
+      ul=0.d0
+      ul(4)=acos(-1.d0)
+      call mitc3p_offset_state(x,hn,off,ul,um,t)
+      d=2.d0*off*hn(1)
+      err(4)=abs(sqrt(sum(um(1:3)**2))-d)
+      if(maxval(err(1:2)).gt.1.d-8.or.maxval(err(3:4)).gt.1.d-14) then
+        print *, 'offset map error ',err
+        stop 36
+      endif
+      print *, 'PASS finite-rotation offset map and derivatives'
+      end
+

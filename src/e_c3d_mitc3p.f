@@ -30,8 +30,8 @@
      &     coords(3),ul(18),t0l,t1l,elconloc(ncmat_),eth(6),
      &     plconloc(802),
      &     h,e,un,g,du(3,3),rot(3,3),vbub(3),vbout(3),
-     &     uoff(18),aoff(18,18),f18(18),fdrill(18),ktl(18,18),
-     &     kbase(18,18),kdrill(18,18),energy
+     &     uoff(18),aoff(18,18),f18(18),fdrill(18),fbody(18),
+     &     ktl(18,18),kbase(18,18),kdrill(18,18),energy
       integer niter,ifail
       character*80 matname(*),amat
       character*20 sideload(*)
@@ -153,6 +153,7 @@
         call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
         s(1:18,1:18)=s(1:18,1:18)-kg
       endif
+      call mitc3p_offset_matrix_nodal(xg,hn,offset1,aoff)
 C     During an active nonlinear increment, replace the linear shell
 C     tangent and return the force correction relative to the linear
 C     internal-force recovery used by resultsmech_mitc3p. Keep the
@@ -161,8 +162,7 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
         do i=1,3
           vbub(i)=element_state_values(element_state_offset+i)
         enddo
-        call mitc3p_offset_matrix(xg,h,offset1,aoff)
-        uoff=matmul(aoff,ul)
+        call mitc3p_offset_state(xg,hn,offset1,ul,uoff,aoff)
         do i=1,3
           do j=1,3
             du(j,i)=uoff(6*(i-1)+j)
@@ -189,20 +189,20 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
           nmethod=-999
           return
         endif
-        f18=matmul(transpose(aoff),f18)
 C       Keep the force and tangent in the element kernel's total
 C       rotation-vector coordinates. The active solver update is additive;
 C       the left-composed addshell update is dormant.
         call mitc3p_drill_gamma(xg,hn,g,gdrill)
         call mitc3p_tl_drilling_force(xg,du,rot,gdrill,fdrill)
-        f18=f18+matmul(transpose(aoff),fdrill)
+        f18=f18+fdrill
 C       ff is accumulated into fext during RHS assembly, whereas the
 C       nonlinear internal force is recovered separately by resultsmech.
 C       Keep applied pressure/body terms below in ff but do not leak the
 C       internal-force reconstruction correction into fext.
-        ktl=matmul(transpose(aoff),matmul(ktl,aoff))
         call mitc3p_tl_drilling_tangent(xg,du,rot,gdrill,kdrill)
-        ktl=ktl+matmul(transpose(aoff),matmul(kdrill,aoff))
+        ktl=ktl+kdrill
+        call mitc3p_offset_tangent(xg,hn,offset1,ul,f18,aoff,ktl)
+        f18=matmul(transpose(aoff),f18)
         if(rhsi.eq.1) then
           ff(1:18)=0.d0
         else
@@ -268,7 +268,6 @@ C       internal-force reconstruction correction into fext.
           call exit(201)
         endif
          call mitc3p_mglobal_nodal(xg,rho,hn,mg)
-         call mitc3p_offset_transform_nodal(xg,hn,offset1,mg)
 C       Centrifugal-load stiffness, matching the US3 convention:
 C       rho*N_i*N_j*omega^2*(axis*axis^T-I).
         if(omx.gt.0.d0) then
@@ -307,7 +306,15 @@ C       integrate it exactly with the consistent shell mass matrix.
               enddo
             endif
           enddo
-          ff(1:18)=ff(1:18)+matmul(mg,accnod)
+C         Inertia forces act on the midsurface. With a finite rotation the
+C         offset arm turns with the shell, which also gives a load stiffness.
+          fbody=matmul(mg,accnod)
+          ff(1:18)=ff(1:18)+matmul(transpose(aoff),fbody)
+          if((element_state_length.eq.3).and.(nmethod.eq.1)) then
+            ktl=0.d0
+            call mitc3p_offset_tangent(xg,hn,offset1,ul,fbody,aoff,ktl)
+            s(1:18,1:18)=s(1:18,1:18)-ktl
+          endif
         endif
       endif
       return
