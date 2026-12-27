@@ -467,6 +467,7 @@ void results(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne,
      interpolation of 3d results for 1d/2d elements */
 
   if(*mortartrafoflag==0){
+    mitc_set_material(elcon,nelcon,ncmat_,ntmat_);
     FORTRAN(resultsprint,(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,ielorien,
 			  norien,orab,t1,ithermal,filab,een,iperturb,fn,nactdof,
 			  iout,vold,nodeboun,ndirboun,nboun,nmethod,ttime,

@@ -1859,6 +1859,40 @@ void frdselect(double *field1,double *field2,ITG *iset,ITG *nkcoords,ITG *inum,
      ITG *ifield,ITG *icomp,ITG *nfield,ITG *iselect,char *m2,FILE *f1,
      char *output,char *m3);
 
+void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
+	   char *lakon,ITG *ne,ITG *mi,ITG *ielmat,ITG *ielorien,ITG *norien,
+	   double *orab,double *thicke,ITG *nelcon,char *set,ITG *nset,ITG *istartset,
+	   ITG *iendset,ITG *ialset,char *jobnamec,double *time,ITG *istep,
+	   ITG *iinc,ITG *mode);
+
+void FORTRAN(mitc_layer_count,(ITG *mi,ITG *ielmat,ITG *nlayer));
+
+void mitc_set_material(double *elcon,ITG *nelcon,ITG *ncmat_,ITG *ntmat_);
+
+void FORTRAN(mitc_layer_recover,(double *stxe,double *co,ITG *konl,ITG *mi,
+				 ITG *ielmat,ITG *ielorien,ITG *norien,
+				 double *orab,double *thick,ITG *nelem,
+				 double *st,double *ep));
+
+void FORTRAN(mitc_layer_output,(double *stxe,double *co,ITG *konl,ITG *mi,
+				ITG *ielmat,ITG *ielorien,ITG *norien,
+				double *orab,double *elcon,ITG *nelcon,
+				ITG *ncmat_,ITG *ntmat_,double *thick,
+				ITG *nelem,double *st,double *ep));
+
+void FORTRAN(mitc_vtu_plies,(double *stxe,double *emee,double *st,double *ep,
+			     double *co,ITG *konl,ITG *nope,ITG *nlayer,
+			     ITG *mi,ITG *ielorien,ITG *norien,double *orab,
+			     ITG *istrain,double *q));
+
+void FORTRAN(mitc_vtu_face,(double *yi,ITG *iside,ITG *ie,ITG *nope,ITG *mi,
+			    double *q));
+
+void FORTRAN(mitc_composite_mask,(ITG *inum,ITG *inumc,ITG *ipkon,ITG *kon,
+				  char *lakon,ITG *nk,ITG *ne,ITG *mi,
+				  ITG *ielmat,ITG *nplies,ITG *nout,
+				  ITG *nshell));
+
 void frdset(char *filabl,char *set,ITG *iset,ITG *istartset,ITG *iendset,
             ITG *ialset,ITG *inum,ITG *noutloc,ITG *nout,ITG *nset,
             ITG *noutmin,ITG *noutplus,ITG *iselect,ITG *ngraph);

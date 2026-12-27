@@ -663,6 +663,10 @@ c
      &       set,nset,xmodal,ier,physcon,output,ndmat_,mortar)
         elfile_flag=.true.
 !     
+      elseif(textpart(1)(1:6).eq.'*ELVTU') then
+        call elvtus(inpc,textpart,set,nset,jout,nmethod,istep,istat,n,
+     &       iline,ipol,inl,ipoinp,inp,itpamp,ipoinpc,ier)
+!     
       elseif(textpart(1)(1:8).eq.'*ELPRINT') then
         call elprints(inpc,textpart,set,
      &       nset,nprint,nprint_,jout,

@@ -417,8 +417,13 @@
           cycle
          elseif(lakonl(1:2).eq.'S3') then
 !     Native MITC3+ has three shell nodes and six section values
-!     (three points on each face).
+!     (three points on each face). Composite shells have no nodal
+!     stresses and strains (see elvtu.c).
           nope=3
+          if(nfield.eq.6) then
+            call mitc_layer_count(mi,ielmat(1,i),nlayer)
+            if(nlayer.gt.1) cycle
+          endif
           do j=1,nope
             do k=1,nfield
               field(k,j)=0.d0
@@ -428,11 +433,6 @@
             enddo
           enddo
           if((iorienloc.ne.0).and.(nfield.eq.6)) then
-            call mitc_layer_count(mi,ielmat(1,i),nlayer)
-            if(nlayer.gt.1) then
-              call mitc_laminate_mean_warning()
-              goto 1020
-            endif
             do k=1,nfield
               do j=1,nope
                 field(k,j)=0.d0
@@ -466,11 +466,6 @@
             enddo
           enddo
           if((iorienloc.ne.0).and.(nfield.eq.6)) then
-            call mitc_layer_count(mi,ielmat(1,i),nlayer)
-            if(nlayer.gt.1) then
-              call mitc_laminate_mean_warning()
-              goto 1020
-            endif
             do k=1,nfield
               do j=1,nope
                 field(k,j)=0.d0
@@ -1139,6 +1134,20 @@ c     Bernhardi end
           enddo
         endif
       enddo
+!     
+!     nodes of native composite shells only: no value, but the node is
+!     active for the other output
+!     
+      if(nfield.eq.6) then
+        do i=1,ne
+          if((ipkon(i).lt.0).or.(lakon(i)(1:2).ne.'S3')) cycle
+          call mitc_layer_count(mi,ielmat(1,i),nlayer)
+          if(nlayer.eq.1) cycle
+          do j=1,3
+            if(inum(kon(ipkon(i)+j)).eq.0) inum(kon(ipkon(i)+j))=1
+          enddo
+        enddo
+      endif
 !     
 !     for 1d and 2d elements only:
 !     finding the solution in the original nodes

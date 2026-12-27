@@ -11,6 +11,10 @@
   S8R: same input, linear, NLGEOM and eigenfrequencies.
 * Stresses and strains per layer in material axes: against S8R, unchanged when the
   shell turns by 90 degrees, and the interlaminar shear stress of a beam.
+* *EL VTU: exact values per element in a model with a composite, an orthotropic
+  and an isotropic shell and a solid, not averaged where layups meet; the .frd
+  file has no stresses of the composite shell. File names, time series, element
+  sets, frequency and buckling steps.
 * A layer without orientation uses that of the *SHELL SECTION card.
 """
 
@@ -19,7 +23,9 @@ from __future__ import annotations
 import argparse
 import math
 import re
+import struct
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from run_native_lamina_test import FORM, PLY, Vector, check, compare, grid, material, run, solve, table
@@ -325,6 +331,143 @@ def interlaminar_shear(exe: Path, folder: Path) -> None:
     check(error < 0.01, f"S3 shear stress at the layer interfaces of a beam, parabolic: error {error:.1e}")
 
 
+def frd_blocks(path: Path) -> dict[str, dict[int, Vector]]:
+    """Data sets of an ascii .frd file with one result frame."""
+    blocks: dict[str, dict[int, Vector]] = {}
+    rows: dict[int, Vector] = {}
+    node = 0
+    for line in path.read_text().splitlines():
+        if line.startswith(" -4"):
+            rows = blocks[line.split()[1]] = {}
+        elif line.startswith((" -1", " -2")) and blocks:
+            values = [float(line[k:k + 12]) for k in range(13, len(line.rstrip()), 12)]
+            if line.startswith(" -1"):
+                node = int(line[3:13])
+                rows[node] = values
+            else:
+                rows[node] += values
+    return blocks
+
+
+def read_vtu(path: Path) -> tuple[dict[str, tuple[int, tuple]], dict[str, str]]:
+    """Arrays (components, values) by name and the component names by array."""
+    raw = path.read_bytes()
+    start = raw.index(b"_", raw.index(b"<AppendedData")) + 1
+    head = ET.fromstring(raw[:raw.index(b"<AppendedData")] + b"</VTKFile>")
+    codes = {"Float32": ("f", 4), "Int32": ("i", 4), "Int64": ("q", 8), "UInt8": ("B", 1)}
+    arrays, names = {}, {}
+    for item in head.iter("DataArray"):
+        if item.get("format") != "appended":
+            continue
+        code, size = codes[item.get("type")]
+        at = start + int(item.get("offset"))
+        length = struct.unpack_from("<Q", raw, at)[0]
+        name = item.get("Name", "points")
+        parts = int(item.get("NumberOfComponents", "1"))
+        arrays[name] = parts, struct.unpack_from(f"<{length // size}{code}", raw, at + 8)
+        names[name] = " ".join(item.get(f"ComponentName{k}", "") for k in range(parts))
+    end = max(start + int(i.get("offset")) for i in head.iter("DataArray") if i.get("format") == "appended")
+    if raw[end + 8 + len(arrays["types"][1]):].strip()[:15] != b"</AppendedData>":
+        raise AssertionError(f"{path.name}: size of the appended data is wrong")
+    return arrays, names
+
+
+def element_values(exe: Path, folder: Path) -> None:
+    e1, e2, _, nu12, _, _, g12, _, _ = PLY
+    d = 1 - nu12**2 * e2 / e1
+    points, elements = grid("S3", 6, 1, 6.0, 1.0)
+    cube = [[10.0 + x, y, z] for z in (0.0, 1.0) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
+    lines = deck("S3", points + cube, elements[:4], [(0.1, "PLY", 45.0), (0.2, "PLY", 0.0), (0.1, "PLY", -30.0)])
+    k = next(i for i, line in enumerate(lines) if line.startswith("*MATERIAL"))
+    lines[k:k] = (["*ELEMENT,TYPE=S3,ELSET=SINGLE"] + [f"{n + 1}," + ",".join(map(str, elements[n])) for n in range(4, 8)]
+                  + ["*ELEMENT,TYPE=S4,ELSET=STEEL", "9,5,6,13,12", "10,6,7,14,13",
+                     "*ELEMENT,TYPE=C3D8,ELSET=SOLID", "11,15,16,17,18,19,20,21,22", "*MATERIAL,NAME=IRON",
+                     "*ELASTIC", "210000.,0.3"])
+    lines += ["*SHELL SECTION,ELSET=SINGLE,MATERIAL=PLY,ORIENTATION=R90,FORM=MITC3+", "0.4",
+              "*SHELL SECTION,ELSET=STEEL,MATERIAL=IRON,FORM=MITC4+", "0.4",
+              "*SOLID SECTION,ELSET=SOLID,MATERIAL=PLY"]
+    ex, ey, gxy, kx = 1e-3, -4e-4, 6e-4, 2e-3
+    bend = 3e-3  # in-plane bending of the S4: exx varies with y
+    fixed = ["*BOUNDARY"]
+    for n, (x, y, _) in enumerate(points):
+        u = [ex * x + gxy / 2 * y, gxy / 2 * x + ey * y, -kx * x * x / 2, 0.0, kx * x, 0.0]
+        if x > 4:
+            u[0] += bend * (x - 4) * (y - 0.5)
+        fixed += [f"{n + 1},{q + 1},{q + 1},{v:.14g}" for q, v in enumerate(u)]
+    fixed += [f"{n},{q},{q},{0.001 * (cube[n - 15][0] - 10) if q == 1 else 0}" for n in range(15, 23) for q in (1, 2, 3)]
+    steps = ["*STEP", "*STATIC"] + fixed + ["*EL VTU", "S,E", "*EL VTU,ELSET=STEEL", "S", "*NODE FILE", "U",
+                                             "*EL FILE", "S,E,SNEG", "*END STEP"]
+    solve(exe, folder, "values", lines + steps)
+    data, names = read_vtu(folder / "values_shells.1.vtu")
+    part, _ = read_vtu(folder / "values_STEEL.1.vtu")
+    series = (folder / "values_shells.pvd").read_text()
+    connectivity = [n for e in elements[:8] for n in e] + [5, 6, 13, 12, 6, 7, 14, 13]
+    check(list(data["NODE"][1]) == connectivity and data["ELEMENT"][1] == tuple(range(1, 11))
+          and data["NPLIES"][1] == (3,) * 4 + (1,) * 6 and data["types"][1] == (5,) * 8 + (9, 9)
+          and data["connectivity"][1] == tuple(range(32)) and part["ELEMENT"][1] == (9, 10)
+          and set(part) & {"S_BOT", "E_BOT", "S_PLY001"} == {"S_BOT"} and series.count("<DataSet") == 1
+          and 'file="values_shells.1.vtu"' in series and names["S_BOT"] == "XX YY ZZ XY YZ XZ"
+          and names["S_PLY002"].startswith("S11_BOT S22_BOT S12_BOT S13_BOT S23_BOT S11_TOP"),
+          "*EL VTU: elements with their own nodes, arrays, element set and time series")
+
+    def rows(name: str) -> list[tuple]:
+        parts, values = data[name]
+        return [values[k:k + parts] for k in range(0, len(values), parts)]
+
+    def ply(angle: float, z: float) -> tuple[Vector, Vector]:
+        co, si, x = math.cos(math.radians(angle)), math.sin(math.radians(angle)), ex + z * kx
+        a, b = x * co * co + ey * si * si + gxy * si * co, x * si * si + ey * co * co - gxy * si * co
+        g = 2 * (ey - x) * si * co + gxy * (co * co - si * si)
+        return [a, b, g / 2], [(e1 * a + nu12 * e2 * b) / d, (e2 * b + nu12 * e2 * a) / d, g12 * g]
+
+    error = 0.0
+    composite, single, steel = range(12), range(12, 24), range(24, 32)
+    layup = [(composite, 1, 45.0, -0.2, -0.1), (composite, 2, 0.0, -0.1, 0.1), (composite, 3, -30.0, 0.1, 0.2),
+             (single, 1, 90.0, -0.2, 0.2)]
+    for group, layer, angle, z0, z1 in layup:
+        strain = ply(angle, z0)[0] + ply(angle, z1)[0]
+        stress = ply(angle, z0)[1] + ply(angle, z1)[1]
+        for n in group:
+            values = rows(f"S_PLY{layer:03d}")[n]
+            error = max(error, max(abs(v - w) for v, w in zip(values[:3] + values[5:8], stress)) / 150)
+            error = max(error, max(abs(v - w) for v, w in zip(rows(f"E_PLY{layer:03d}")[n], strain)) / 1e-3)
+    check(error < 1e-5, f"*EL VTU: exact ply values at the corners, not averaged between layups: error {error:.1e}")
+    empty = all(math.isnan(v) for name, group in (("S_PLY001", steel), ("S_PLY002", single), ("S_BOT", composite),
+                                                  ("S_TOP_MISES", single)) for n in group for v in rows(name)[n])
+    check(empty and not any(math.isnan(v) for n in steel for v in rows("S_TOP")[n] + rows("E_BOT")[n]),
+          "*EL VTU: no value (NaN) where an element does not have the result")
+    error = 0.0
+    for n in steel:
+        x, y, _ = points[connectivity[n] - 1]
+        for z, side in ((-0.2, "BOT"), (0.2, "TOP")):
+            a = ex + z * kx + bend * (y - 0.5)
+            sx, sy = 210000 / 0.91 * (a + 0.3 * ey), 210000 / 0.91 * (ey + 0.3 * a)
+            values = rows(f"S_{side}")[n]
+            error = max(error, abs(values[0] - sx) / 200, abs(values[1] - sy) / 200)
+            t = values
+            mises = math.sqrt(t[0]**2 + t[1]**2 - t[0] * t[1] + 3 * (t[3]**2 + t[4]**2 + t[5]**2))
+            error = max(error, abs(rows(f"S_{side}_MISES")[n][0] - mises) / 200)
+    check(error < 1e-5, f"*EL VTU: S4 stresses varying within the element, exact at the corners: error {error:.1e}")
+    frd = (folder / "values.frd").read_text()
+    block = frd[frd.index(" -4  STRESS"):].split("\n -3")[0]
+    nodes = {int(line[3:13]) for line in block.splitlines() if line.startswith(" -1")}
+    check("_PLY" not in frd and not nodes & {1, 2, 8, 9} and nodes >= {4, 5, 6, 7} | set(range(15, 23)),
+          ".frd file: no stresses at the nodes of the composite shell, others kept")
+
+    supported = ["*BOUNDARY", "1,1,6", "8,1,6"] + [f"{n},1,3" for n in range(15, 23)]
+    more = supported + ["*STEP,NLGEOM,INC=50", "*STATIC,DIRECT", "0.25,1.", "*CLOAD", "7,3,.01",
+                        "*EL VTU,FREQUENCY=2", "S", "*END STEP", "*STEP", "*FREQUENCY", "3", "*END STEP"]
+    density = [line for text in lines for line in ([text, "*DENSITY", "7.8E-9"] if text == "210000.,0.3" else [text])]
+    solve(exe, folder, "series", density + more)
+    times = [float(v) for v in re.findall(r'timestep="([^"]+)"', (folder / "series_shells.pvd").read_text())]
+    frames = [read_vtu(folder / f"series_shells.{k + 1}.vtu")[0] for k in range(len(times))]
+    check(times[:2] == [0.5, 1.0] and len(times) == 5 and times[2] < times[3] < times[4]
+          and max(abs(v) for v in frames[1]["U"][1]) > max(abs(v) for v in frames[0]["U"][1]),
+          "*EL VTU: increments of an NLGEOM step and modes of the next step in one time series")
+    ok, _, log = run(exe, folder, "noset", lines + ["*STEP", "*STATIC", "*EL VTU,ELSET=NONE", "S", "*END STEP"])
+    check(not ok and "has not yet been defined" in log, "*EL VTU: unknown element set is an error")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ccx", required=True, type=Path)
@@ -352,6 +495,7 @@ def main() -> int:
         layer_stress(exe, folder)
         turned_layers(exe, folder)
         interlaminar_shear(exe, folder)
+        element_values(exe, folder)
 
         points, elements = grid("S3", 4, 2, 4.0, 2.0)
         load = ["*BOUNDARY", "1,1,6", "6,1,6", "11,1,6", "*STEP", "*STATIC", "*CLOAD", "5,3,1.",

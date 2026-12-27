@@ -89,14 +89,14 @@
 C     Section points of S3: 1-6 faces, 7-9 midsurface, 10-12 surface
 C     axes for local output, for a laminate also 13-18 linear section
 C     stress for the initial-stress stiffness (one layer uses the face
-C     stresses) and from 19 the layers.
+C     stresses) and 19-36 the strains and the deformation gradient from
+C     which mitc_layer_output recovers the layers when they are written.
       duref=0.d0
       call mitc_surface_frame(3,xg,duref,tm,eme(1,10,nelem))
       stx(1:6,10:12,nelem)=eme(1:6,10:12,nelem)
       if(nlayer.gt.1) then
         stx(1:6,13:18,nelem)=slin
-        call mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,f3,0,
-     &       stx(1,19,nelem),eme(1,19,nelem))
+        call mitc_layer_record(e3,f3,0,stx(1,19,nelem))
       endif
        if(calcul_fn.ne.1) then
          if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
@@ -115,8 +115,7 @@ C     stresses) and from 19 the layers.
              call mitc_surface_frame(3,xg,du,tm,stx(1,10,nelem))
              if(nlayer.gt.1) then
                stx(1:6,13:18,nelem)=slin
-               call mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,
-     &              f3,1,stx(1,19,nelem),eme(1,19,nelem))
+               call mitc_layer_record(e3,f3,1,stx(1,19,nelem))
              endif
              eme(1:6,1:6,nelem)=ep
            endif
@@ -194,8 +193,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
              call mitc_surface_frame(3,xg,du,tm,stx(1,10,nelem))
              if(nlayer.gt.1) then
                stx(1:6,13:18,nelem)=slin
-               call mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,
-     &              f3,1,stx(1,19,nelem),eme(1,19,nelem))
+               call mitc_layer_record(e3,f3,1,stx(1,19,nelem))
              endif
          eme(1:6,1:6,nelem)=ep
         else

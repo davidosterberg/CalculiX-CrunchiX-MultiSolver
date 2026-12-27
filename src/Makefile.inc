@@ -295,6 +295,7 @@ elements.f \
 elemperdesi.f \
 elemperorien.f \
 elprints.f \
+elvtus.f \
 envtemp.f \
 eplane.f \
 eqspacednodes.f \
@@ -1050,6 +1051,7 @@ frdgeneralvector.c \
 frdheader.c \
 frdselect.c \
 frd_sen.c \
+elvtu.c \
 frdset.c \
 frdvector.c \
 frecord.c \

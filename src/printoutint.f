@@ -671,7 +671,8 @@ c     &              (stx(k,j,nelel),k=1,6)
       real*8 stx(6,mi(1),*),eme(6,mi(1),*),co(3,*),thickn(mi(3),*),
      &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
      &  tmg3(18,18),h,coords(3),orab(7,*),t(6),tl(6),fr(6),a(3,3),z,
-     &  tcoord(4),ccoord(3,4),tsum
+     &  tcoord(4),ccoord(3,4),tsum,
+     &  st(6,6*mi(3)),ep(6,6*mi(3))
 !
       save warned
       data warned /.false./
@@ -682,6 +683,8 @@ c     &              (stx(k,j,nelel),k=1,6)
 !
       if((prlab(1:4).eq.'S   ').or.(prlab(1:4).eq.'E   ').or.
      &   (prlab(1:4).eq.'ME  ')) then
+         if(nlayer.gt.1) call mitc_layer_recover(stx(1,1,nelel),co,
+     &        konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
          do l=1,nlayer
             iorien=0
             if(norien.gt.0) iorien=max(0,ielorien(l))
@@ -693,13 +696,13 @@ c     &              (stx(k,j,nelel),k=1,6)
             do ip=1,nope
                do iside=1,2
                   j=2*nope*(l-1)+2*(ip-1)+iside
-                  k=j
-                  if(nlayer.gt.1) k=18+j
                   if(prlab(1:4).eq.'S   ') then
-                     t=stx(:,k,nelel)
+                     t=stx(:,j,nelel)
+                     if(nlayer.gt.1) t=st(:,j)
                      fr=stx(:,3*nope+ip,nelel)
                   else
-                     t=eme(:,k,nelel)
+                     t=eme(:,j,nelel)
+                     if(nlayer.gt.1) t=ep(:,j)
                      fr=eme(:,3*nope+ip,nelel)
                   endif
                   if(prlab(6:6).eq.'G') then

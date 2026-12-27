@@ -84,7 +84,7 @@ alone.
 | `*DLOAD` / element distributed loads | Not supported | Structural pressure and edge distributed loads on S3 are rejected. Rotating `CENTRIF` loading for the Coriolis complex-frequency path is handled separately. |
 | Body loads | Not supported | General body-force acceleration is rejected; rotating centrifugal terms are supported only in the Coriolis complex-frequency workflow. |
 | Thermal coupling | Not supported | Thermal coupling is explicitly rejected. |
-| Material orientation / laminates | Supported | `*ELASTIC` isotropic, `TYPE=ORTHO` or `TYPE=ENGINEERING CONSTANTS` with an optional `*ORIENTATION`, one layer or `COMPOSITE`, linear and `NLGEOM`. Stress and strain per layer in material axes in the `.dat` file. `TYPE=ANISO` is not supported. S4 is isotropic only. |
+| Material orientation / laminates | Supported | `*ELASTIC` isotropic, `TYPE=ORTHO` or `TYPE=ENGINEERING CONSTANTS` with an optional `*ORIENTATION`, one layer or `COMPOSITE`, linear and `NLGEOM`. Stress and strain per layer in material axes in the `.dat` file and with `*EL VTU`. `TYPE=ANISO` is not supported. S4 is isotropic only. |
 
 The element capability boundaries are enforced in `src/e_c3d_mitc3p.f`;
 complex-frequency Coriolis assembly also dispatches through `src/mafillcorio.f`.
@@ -526,16 +526,50 @@ Conventions and assumptions:
   axes of the stresses turn with the shell, unlike those of expanded shells;
   the Green-Lagrange strains refer to the undeformed axes. The name of the
   orientation is printed at the end of the line.
-- `*EL FILE, GLOBAL=NO` does the same for `SNEG`, `SMID` and `SPOS` (first, middle
-  and last layer) and, for one layer, for `S` and `E`. `S` and `E` of a laminate
-  are the mean of both faces and stay global, with a warning. As elsewhere in
-  CalculiX, local `.frd` output needs at least one `*ORIENTATION` in the model.
+- `*EL FILE, GLOBAL=NO` does the same for `S`, `E`, `SNEG`, `SMID` and `SPOS` of
+  shells with one layer. As elsewhere in CalculiX this needs at least one
+  `*ORIENTATION` in the model.
+- The `.frd` file has no stresses and strains of composite shells, because it
+  holds one value per node and a mean would mix different plies where layups
+  meet. Other elements keep theirs, also at shared nodes. A request gives a
+  warning that points to `*EL VTU`.
 - The transverse shear stresses of the layers are in equilibrium with the bending
   stresses: continuous at the interfaces and zero at the faces. The transverse
   shear strain, and the shear stress of a single layer, are section means.
 - Section points in `stx`/`eme`: S3 1-6 faces, 7-9 midsurface, 10-12 surface axes,
-  and for a laminate 13-18 linear section stress and from 19 the layers; S4 1-8,
-  9-12 and 13-16. The space is allocated only with a native `*SHELL SECTION`.
+  and for a laminate 13-18 linear section stress and 19-36 the strains and the
+  deformation gradient, from which `mitc_layer_output` recovers the layers when
+  they are written. S4 uses 1-8, 9-12 and 13-16. The memory therefore does not
+  depend on the number of layers: 100000 S3 elements with 60 layers need 3.5 GB
+  at the peak of a linear analysis, as with one layer.
+
+#### `*EL VTU`
+
+```
+*EL VTU, ELSET=BLADE, FREQUENCY=2
+S, E
+```
+
+writes `<job>_<elset>.<n>.vtu` and the time series `<job>_<elset>.pvd` for ParaView
+(`elvtu.c`); without `ELSET` all native S3 and S4 shells, `<job>_shells`. It is a
+step card for static, dynamic, frequency and buckling steps, placed after the
+procedure card. It can be repeated for other sets, holds for the next steps
+until a step contains new `*EL VTU` cards, and has to be repeated after a restart.
+`FREQUENCY` is the one CalculiX shares between all output cards: the last one of
+the step counts.
+
+- Every element has its own nodes. Section-point values are extrapolated to
+  them within the element and never averaged, so jumps between layups and
+  between elements remain visible. `NODE` and `ELEMENT` are the numbers of the
+  input; `U` and `ROTATION` are the nodal displacements for warping.
+- Layered elements (`COMPOSITE`, or one orthotropic layer) have `S_PLY001`.. with
+  `S11 S22 S12 S13 S23` and `E_PLY001`.. with `E11 E22 E12` (tensor shear), at the
+  bottom (`_BOT`) and the top (`_TOP`) of the ply, in its material axes.
+- Isotropic elements have `S_BOT`, `S_TOP`, `E_BOT`, `E_TOP` in global axes and
+  `S_BOT_MISES`, `S_TOP_MISES`.
+- An element without a result has NaN there. `NPLIES` is the number of layers.
+- Values are 32-bit, uncompressed. `S` takes 120 bytes per layer and S3 element,
+  160 per S4 element: 736 MB for 100000 S3 elements with 60 layers.
 
 `run_native_lamina_test.py` and `run_native_laminate_test.py` compare with
 laminate theory, a layered plane-stress mesh and S8R. In buckling analyses

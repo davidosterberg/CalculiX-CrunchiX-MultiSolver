@@ -58,6 +58,7 @@
      &     ielset,nope,nteller,nterm,ialset(16),ncs_,rmeminset(*),
      &     islavset,imastset,namtot_,ncmat_,nconstants,memmpc_,j,ipos,
      &     maxrmeminset,ne1d,ne2d,necper,necpsr,necaxr,nesr,ndmat_,
+     &     nlayerexp,
      &     neb32,nn,nflow,nradiate,irestartread,irestartstep,icntrl,
      &     irstrt(*),ithermal(*),nener,nstate_,ipoinp(2,*),inp(3,*),
      &     ntie_,nbody_,nprop_,ipoinpc(0:*),nevdamp_,npt_,nentries,
@@ -113,6 +114,7 @@
       necpsr=0
       necaxr=0
       nesr=0
+      nlayerexp=1
       neb32=0
       nradiate=0
       nkon_=0
@@ -2197,10 +2199,18 @@ c            nmpc_=nmpc_+3
 !     "label" is not necessary the label of the
 !     composite shell element
 !     
-              mi(1)=max(mi(1),8*nlayer)
-              if(native) mi(1)=max(mi(1),18+6*nlayer)
-              ipdyn=max(ipdyn,8*nlayer)
               mi(3)=max(mi(3),nlayer)
+!     
+!     native shells are not expanded; their section points do not
+!     depend on the number of layers (see resultsmech_mitc3p)
+!     
+              if(native) then
+                mi(1)=max(mi(1),36)
+                exit
+              endif
+              nlayerexp=max(nlayerexp,nlayer)
+              mi(1)=max(mi(1),8*nlayer)
+              ipdyn=max(ipdyn,8*nlayer)
               if(js.le.nset_) then
                 nk_=nk_+20*nlayer*meminset(js)
                 nkon_=nkon_+20*nlayer*meminset(js)
@@ -2783,9 +2793,9 @@ c            nmpc_=nmpc_+3
 !     
       nk_=nk_+nradiate
 !     
-!     each layer in each shell has a local orientation
+!     each layer in each expanded shell has a local orientation
 !     
-      norien_=norien_+nesr*mi(3)
+      norien_=norien_+nesr*max(nlayerexp,min(mi(3),2))
 !     
       write(*,*)
       write(*,*) ' The numbers below are estimated upper bounds'

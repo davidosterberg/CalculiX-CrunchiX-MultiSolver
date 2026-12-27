@@ -421,7 +421,7 @@ python test_NewLib/native_shells/run_native_lamina_test.py   --ccx build/mitc3p/
 ```
 
 To check `*SHELL SECTION, COMPOSITE` on S3 against laminate theory, a sandwich
-solid mesh and S8R, run:
+solid mesh and S8R, and the ParaView files of `*EL VTU`, run:
 
 ```bash
 python test_NewLib/native_shells/run_native_laminate_test.py   --ccx build/mitc3p/CalculiX.exe

@@ -390,8 +390,8 @@
       return
       end
 !
-      subroutine mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,f3,
-     &     nonlin,st,ep)
+      subroutine mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,f2,
+     &     st,ep)
 !
 !     stress and strain at the bottom and the top of every layer of an S3
 !     element, in global axes: (xx,yy,zz,xy,xz,yz), index
@@ -399,7 +399,8 @@
 !
 !     e3(5,i,ip): strains (e11,e22,g12,g13,g23) at the bottom, the top and
 !                 the midsurface of the section in element axes tm
-!     f3(3,3,i,ip): deformation gradient at these places (nonlin=1)
+!     f2(3,3,i,ip): deformation gradient at the midsurface (i=1) and its
+!                 difference between the top and the bottom (i=2)
 !
 !     the in-plane stresses follow from the strains; the transverse shear
 !     stresses are those in equilibrium with them, i.e. continuous across
@@ -408,10 +409,10 @@
 !
       implicit none
 !
-      integer nlayer,nonlin,ip,l,i,k,m
+      integer nlayer,ip,l,i,m
 !
       real*8 tm(3,3),sec(49),xl(0:*),ql(3,3,*),rzl(3,*),gl(2,2,0:*),
-     &     e3(5,3,3),f3(3,3,3,3),st(6,*),ep(6,*),e1(5),e2(5),ev(5),
+     &     e3(5,3,3),f2(3,3,2,3),st(6,*),ep(6,*),e1(5),e2(5),ev(5),
      &     sm(2),s(5),x,sl(3,3),el(3,3),f(3,3),det,sh(2,2)
 !
       sh=reshape(sec(46:49),(/2,2/))
@@ -435,13 +436,11 @@
      &           dot_product(rzl(:,l),ev(1:3))/)
             sl=matmul(transpose(tm),matmul(sl,tm))
             el=matmul(transpose(tm),matmul(el,tm))
-            if(nonlin.eq.1) then
-              f=f3(:,:,3,ip)+x*(f3(:,:,2,ip)-f3(:,:,1,ip))
-              det=f(1,1)*(f(2,2)*f(3,3)-f(2,3)*f(3,2))
-     &             -f(1,2)*(f(2,1)*f(3,3)-f(2,3)*f(3,1))
-     &             +f(1,3)*(f(2,1)*f(3,2)-f(2,2)*f(3,1))
-              sl=matmul(f,matmul(sl,transpose(f)))/det
-            endif
+            f=f2(:,:,1,ip)+x*f2(:,:,2,ip)
+            det=f(1,1)*(f(2,2)*f(3,3)-f(2,3)*f(3,2))
+     &           -f(1,2)*(f(2,1)*f(3,3)-f(2,3)*f(3,1))
+     &           +f(1,3)*(f(2,1)*f(3,2)-f(2,2)*f(3,1))
+            sl=matmul(f,matmul(sl,transpose(f)))/det
             m=6*(l-1)+2*(ip-1)+i
             st(:,m)=(/sl(1,1),sl(2,2),sl(3,3),sl(1,2),sl(1,3),
      &           sl(2,3)/)
@@ -450,6 +449,92 @@
           enddo
         enddo
       enddo
+!
+      return
+      end
+!
+      subroutine mitc_layer_record(e3,f3,nonlin,rec)
+!
+!     packs the data for mitc_layer_stress into 18 section points
+!
+      implicit none
+!
+      integer nonlin,i,j,k,ip,m
+!
+      real*8 e3(5,3,3),f3(3,3,3,3),rec(108)
+!
+      m=0
+      do ip=1,3
+        do i=1,3
+          do j=1,5
+            m=m+1
+            rec(m)=e3(j,i,ip)
+          enddo
+        enddo
+        do k=1,3
+          do j=1,3
+            m=m+1
+            if(nonlin.eq.1) then
+              rec(m)=f3(j,k,3,ip)
+              rec(m+9)=f3(j,k,2,ip)-f3(j,k,1,ip)
+            else
+              rec(m)=0.d0
+              if(j.eq.k) rec(m)=1.d0
+              rec(m+9)=0.d0
+            endif
+          enddo
+        enddo
+        m=m+9
+      enddo
+      do i=m+1,108
+        rec(i)=0.d0
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_layer_output(stxe,co,konl,mi,ielmat,ielorien,
+     &     norien,orab,elcon,nelcon,ncmat_,ntmat_,thick,nelem,st,ep)
+!
+!     stress and strain of all layers of one composite S3 element, see
+!     mitc_layer_stress; stxe, ielmat, ielorien, thick: columns of the
+!     element
+!
+      implicit none
+!
+      integer konl(*),mi(*),ielmat(*),ielorien(*),norien,nelcon(2,*),
+     &     ncmat_,ntmat_,nelem,nlayer,i,j,k,ip,m
+!
+      real*8 stxe(6,*),co(3,*),orab(7,*),elcon(0:ncmat_,ntmat_,*),
+     &     thick(mi(3),*),st(6,*),ep(6,*),rec(108),e3(5,3,3),
+     &     f2(3,3,2,3),xg(3,3),coords(3),tm(3,3),tmg(18,18),sec(49),gd,
+     &     df(5,5,3),rzf(3,3),xl(0:mi(3)),ql(3,3,mi(3)),rzl(3,mi(3)),
+     &     gl(2,2,0:mi(3))
+!
+      rec=reshape(stxe(1:6,19:36),(/108/))
+      m=0
+      do ip=1,3
+        do i=1,3
+          e3(:,i,ip)=rec(m+1:m+5)
+          m=m+5
+        enddo
+        do i=1,2
+          do k=1,3
+            f2(:,k,i,ip)=rec(m+1:m+3)
+            m=m+3
+          enddo
+        enddo
+      enddo
+      do j=1,3
+        xg(j,:)=co(:,konl(j))
+      enddo
+      coords=(xg(1,:)+xg(2,:)+xg(3,:))/3.d0
+      call mitc3p_csys(xg,tm,tmg)
+      call mitc_layer_count(mi,ielmat,nlayer)
+      call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,ielmat,
+     &     ielorien,norien,orab,thick,coords,tm,nelem,sec,gd,df,rzf,xl,
+     &     ql,rzl,gl)
+      call mitc_layer_stress(tm,nlayer,sec,xl,ql,rzl,gl,e3,f2,st,ep)
 !
       return
       end
@@ -555,52 +640,204 @@
       return
       end
 !
-      subroutine mitc_laminate_mean_warning()
+      subroutine mitc_corner_weights(nope,w)
 !
-!     S and E in the .frd file are the mean of both faces
+!     extrapolation from the in-plane section points to the corners:
+!     value(corner)=w(corner,:).value(points)
 !
       implicit none
 !
-      logical warned
+      integer nope
 !
-      save warned
-      data warned /.false./
+      real*8 w(4,4),p,m
 !
-      if(warned) return
-      write(*,*) '*WARNING: S and E of COMPOSITE native shells in the'
-      write(*,*) '         .frd file are the mean of both faces, whose'
-      write(*,*) '         material axes may differ: written in GLOBAL'
-      write(*,*) '         axes despite GLOBAL=NO. Use SNEG, SMID, SPOS'
-      write(*,*) '         or *EL PRINT for the layers.'
-      warned=.true.
+      w=0.d0
+      if(nope.eq.3) then
+        w(1,1:3)=(/-1.d0/3.d0,-1.d0/3.d0,5.d0/3.d0/)
+        w(2,1:3)=(/5.d0/3.d0,-1.d0/3.d0,-1.d0/3.d0/)
+        w(3,1:3)=(/-1.d0/3.d0,5.d0/3.d0,-1.d0/3.d0/)
+      else
+        p=0.5d0*(1.d0+dsqrt(3.d0))
+        m=0.5d0*(1.d0-dsqrt(3.d0))
+        w(1,:)=(/p*p,m*p,p*m,m*m/)
+        w(2,:)=(/m*p,p*p,m*m,p*m/)
+        w(3,:)=(/m*m,p*m,m*p,p*p/)
+        w(4,:)=(/p*m,m*m,p*p,m*p/)
+      endif
 !
       return
       end
 !
-      subroutine mitc_layer_at(mi,ielmat,thick,iflag,ilayer)
+      subroutine mitc_vtu_plies(stxe,emee,st,ep,co,konl,nope,nlayer,mi,
+     &     ielorien,norien,orab,istrain,q)
 !
-!     layer at the bottom (iflag=-1), the midsurface (0) or the top (1)
-!     of the section; same choice as in mitc_shell_section
+!     corner values q(2*n,nope,layer) of all plies of an element in the
+!     material axes of the ply, at the bottom and then at the top:
+!     istrain=0: s11,s22,s12,s13,s23 (n=5)  istrain=1: e11,e22,e12 (n=3)
+!
+!     st,ep: layers of a composite shell (mitc_layer_output); one layer
+!     uses the section points stxe, emee
 !
       implicit none
 !
-      integer mi(*),ielmat(*),iflag,ilayer,nlayer,l
+      integer konl(*),nope,nlayer,mi(*),ielorien(*),norien,istrain,ip,
+     &     iside,j,k,l,m,n,iorien,ic(5)
 !
-      real*8 thick(mi(3),*),h,z
+      real*8 stxe(6,*),emee(6,*),st(6,*),ep(6,*),co(3,*),orab(7,*),
+     &     q(*),a(3,3),fr(6),t(6),tl(6),w(4,4)
 !
-      call mitc_layer_count(mi,ielmat,nlayer)
-      ilayer=1
-      if(iflag.eq.1) ilayer=nlayer
-      if((iflag.ne.0).or.(nlayer.eq.1)) return
-      h=0.d0
-      do l=1,nlayer
-        h=h+thick(l,1)
+      data ic /1,2,4,5,6/
+!
+      n=5
+      if(istrain.eq.1) n=3
+      call mitc_corner_weights(nope,w)
+      do k=1,2*n*nope*nlayer
+        q(k)=0.d0
       enddo
-      z=-0.5d0
       do l=1,nlayer
-        ilayer=l
-        z=z+thick(l,1)/h
-        if(z.gt.1.d-10) return
+        iorien=0
+        if(norien.gt.0) iorien=max(0,ielorien(l))
+        do ip=1,nope
+          fr=stxe(:,3*nope+ip)
+          if(istrain.eq.1) fr=emee(:,3*nope+ip)
+          call mitc_output_axes(nope,co,konl,iorien,orab,fr,a)
+          do iside=1,2
+            m=2*(ip-1)+iside
+            if(nlayer.gt.1) then
+              m=m+6*(l-1)
+              t=st(:,m)
+              if(istrain.eq.1) t=ep(:,m)
+            else
+              t=stxe(:,m)
+              if(istrain.eq.1) t=emee(:,m)
+            endif
+            call mitc_rotate_tensor(t,a,tl)
+            do j=1,nope
+              do k=1,n
+                m=2*n*(nope*(l-1)+j-1)+n*(iside-1)+k
+                q(m)=q(m)+w(j,ip)*tl(ic(k))
+              enddo
+            enddo
+          enddo
+        enddo
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_vtu_face(yi,iside,ie,nope,mi,q)
+!
+!     corner values of element ie+1 at the bottom (iside=1) or the top (2)
+!     of the section in global axes, in the order of VTK: xx,yy,zz,xy,yz,xz
+!
+      implicit none
+!
+      integer iside,ie,nope,mi(*),ip,j,k,ic(6)
+!
+      real*8 yi(6,mi(1),*),q(6,4),w(4,4)
+!
+      data ic /1,2,3,4,6,5/
+!
+      call mitc_corner_weights(nope,w)
+      do j=1,nope
+        do k=1,6
+          q(k,j)=0.d0
+          do ip=1,nope
+            q(k,j)=q(k,j)+w(j,ip)*yi(ic(k),2*(ip-1)+iside,ie+1)
+          enddo
+        enddo
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_composite_mask(inum,inumc,ipkon,kon,lakon,nk,ne,
+     &     mi,ielmat,nplies,nout,nshell)
+!
+!     inumc: copy of inum with -1 in nodes that belong to native composite
+!     shells only; their results are written with *EL VTU, not to the .frd
+!
+!     nplies: largest number of plies, 0 without composite shells
+!     nout:   number of nodes with inumc>0
+!     nshell: number of other shells with values at both faces
+!
+      implicit none
+!
+      character*8 lakon(*)
+!
+      integer inum(*),inumc(*),ipkon(*),kon(*),nk,ne,mi(*),
+     &     ielmat(mi(3),*),nplies,nout,nshell,i,j,nope,nlayer
+!
+      nplies=0
+      nshell=0
+      nout=0
+      do i=1,nk
+        inumc(i)=inum(i)
+      enddo
+!
+      do i=1,ne
+        if((ipkon(i).lt.0).or.(lakon(i)(1:2).ne.'S3')) cycle
+        call mitc_layer_count(mi,ielmat(1,i),nlayer)
+        if(nlayer.eq.1) cycle
+        nplies=max(nplies,nlayer)
+        do j=1,3
+          inumc(kon(ipkon(i)+j))=-1
+        enddo
+      enddo
+!
+      if(nplies.gt.0) then
+        do i=1,ne
+          if(ipkon(i).lt.0) cycle
+          nope=0
+          if(lakon(i)(1:2).eq.'S3') then
+            call mitc_layer_count(mi,ielmat(1,i),nlayer)
+            if(nlayer.eq.1) nope=3
+          elseif(lakon(i)(1:2).eq.'S4') then
+            nope=4
+          elseif(lakon(i)(1:3).eq.'US3') then
+            nope=3
+          elseif(lakon(i)(1:4).eq.'US45') then
+            nope=4
+          endif
+          if(nope.gt.0) then
+            nshell=nshell+1
+          elseif(lakon(i)(1:1).eq.'U') then
+            nope=ichar(lakon(i)(8:8))
+          elseif(lakon(i)(1:3).eq.'C3D') then
+!
+!           expanded 1d/2d elements: the original nodes follow
+!
+            if(lakon(i)(4:5).eq.'8I') then
+              nope=11
+              if(lakon(i)(7:7).ne.' ') nope=15
+            elseif(lakon(i)(4:5).eq.'20') then
+              nope=20
+              if(lakon(i)(7:7).ne.' ') nope=23
+              if(lakon(i)(7:7).eq.'L') nope=28
+            elseif(lakon(i)(4:4).eq.'8') then
+              nope=8
+              if(lakon(i)(7:7).ne.' ') nope=10
+              if(lakon(i)(7:7).eq.'L') nope=12
+            elseif(lakon(i)(4:5).eq.'10') then
+              nope=10
+            elseif(lakon(i)(4:4).eq.'4') then
+              nope=4
+            elseif(lakon(i)(4:5).eq.'15') then
+              nope=15
+              if(lakon(i)(7:7).ne.' ') nope=21
+            elseif(lakon(i)(4:4).eq.'6') then
+              nope=6
+              if(lakon(i)(7:7).ne.' ') nope=9
+            endif
+          endif
+          do j=1,nope
+            inumc(kon(ipkon(i)+j))=inum(kon(ipkon(i)+j))
+          enddo
+        enddo
+      endif
+!
+      do i=1,nk
+        if(inumc(i).gt.0) nout=nout+1
       enddo
 !
       return

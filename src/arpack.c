@@ -1311,6 +1311,10 @@ arpack_restart:
 	  ielprop,prop,sti,damn,&errn,accold);
     }
 
+    elvtu(co,v,stx,eme,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
+	  thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&freq,istep,&iinc,
+	  &j);
+
     if(strcmp1(&filab[1044],"ZZS")==0){SFREE(ipneigh);SFREE(neigh);}
 
     if(*iperturb!=0){
