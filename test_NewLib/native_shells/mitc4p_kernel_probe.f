@@ -697,6 +697,72 @@ C       Tilt and translate the element so local/global confusion is visible.
       enddo
       print *, 'PASS MITC4+ physical transverse shear linear limit'
       print *, 'PASS MITC4+ global tangent including drilling Hessian'
+      call mitc4p_probe_metric()
+      end
+
+      subroutine mitc4p_probe_metric()
+C     Production metric and drilling routines against the independent
+C     quadrature and energy-based reference operators.
+      implicit none
+      real*8 x(4,3),du(3,4),rv(3,4),hn(4),cm(28,28),e1,e2,f1(24)
+      real*8 f2(24),k1(24,24),k2(24,24),tm(3,3),tmg(24,24)
+      real*8 fp(24),fm(24),up(3,4),rp(3,4),kf(24,24),w(6),eps,g
+      integer it,i,j,k,n
+      w=0.d0
+      eps=1.d-6
+      g=8.d4
+      do it=1,8
+        x(:,1)=(/0.d0,2.d0,1.8d0,-.2d0/)
+        x(:,2)=(/0.d0,.2d0,1.4d0,1.2d0/)
+        x(:,3)=(/0.d0,.1d0,.3d0,-.1d0/)
+        do i=1,4
+          hn(i)=.05d0+.01d0*i
+          do k=1,3
+            x(i,k)=x(i,k)+.15d0*sin(1.7d0*i+2.3d0*k+it)
+            du(k,i)=.15d0*sin(2.9d0*i+1.1d0*k+2*it)
+            rv(k,i)=.2d0*it*sin(1.3d0*i+3.1d0*k+3*it)
+          enddo
+        enddo
+C       The last case has no rotation at all.
+        if(it.eq.8) rv=0.d0
+        call mitc4p_tl_metric_prepare(x,hn,2.1d5,.3d0,cm)
+        call mitc4p_tl_metric_eval(cm,x,du,rv,1,e1,f1,k1)
+        call mitc4p_tl_integral_nodal(x,du,rv,hn,2.1d5,.3d0,e2,f2,k2)
+        call mitc4p_csys(x,tm,tmg)
+        f2=matmul(transpose(tmg),f2)
+        k2=matmul(transpose(tmg),matmul(k2,tmg))
+        w(1)=max(w(1),abs(e1-e2)/abs(e2))
+        w(2)=max(w(2),maxval(abs(f1-f2))/maxval(abs(f2)))
+        w(3)=max(w(3),maxval(abs(k1-k2))/maxval(abs(k2)))
+        call mitc4p_tl_metric_eval(cm,x,du,rv,0,e1,f2,k2)
+        w(2)=max(w(2),maxval(abs(f1-f2))/maxval(abs(f2)))
+C       acos-based reference energy: keep relative rotations below pi.
+        if(it.ne.8) rv=rv/it
+        call mitc4p_tl_drilling_response(x,du,rv,g,1,f1,k1)
+        call mitc4p_tl_drilling_force(x,du,rv,g,f2)
+        w(4)=max(w(4),maxval(abs(f1-f2))/maxval(abs(f2)))
+        do j=1,24
+          n=(j-1)/6+1
+          k=j-6*(n-1)
+          do i=1,2
+            up=du
+            rp=rv
+            if(k.le.3) up(k,n)=up(k,n)+(3-2*i)*eps
+            if(k.gt.3) rp(k-3,n)=rp(k-3,n)+(3-2*i)*eps
+            call mitc4p_tl_drilling_response(x,up,rp,g,0,fm,kf)
+            if(i.eq.1) fp=fm
+          enddo
+          w(5)=max(w(5),maxval(abs((fp-fm)/(2.d0*eps)-k1(:,j)))/
+     &         maxval(abs(k1)))
+        enddo
+        w(6)=max(w(6),maxval(abs(k1-transpose(k1)))/maxval(abs(k1)))
+      enddo
+      if(maxval(w(1:3)).gt.1.d-12.or.w(4).gt.1.d-7.or.
+     &   w(5).gt.1.d-7.or.w(6).gt.1.d-13) then
+        print *, 'MITC4+ metric/drilling response error ',w
+        stop 35
+      endif
+      print *, 'PASS MITC4+ preintegrated metric and drilling response'
       end
 
       subroutine mitc4p_probe_response(x,du,rv,h,f,kt)

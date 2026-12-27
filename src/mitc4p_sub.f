@@ -496,6 +496,528 @@ C     using the same StVK/plane-stress principle as MITC3+.
       RETURN
       END
 
+      SUBROUTINE mitc4p_tl_metric_prepare(XG,HN,E,NU,CM)
+C     Preintegrated S4 response: every assumed covariant strain is a fixed
+C     linear map of the change of the 28 products Yi.Yj of the vectors
+C     Y=(x_r,x_s,x_d,V1..V4), i.e. the three shape vectors of the mean
+C     surface and the four nodal directors. Integrating over the element
+C     gives ENERGY=dm^T*CM*dm/2 with CM depending on reference geometry,
+C     thickness and material only. Same quadrature and strain field as
+C     mitc4p_tl_integral_nodal, which is kept as reference operator.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),HN(4),E,NU
+      REAL*8, INTENT(OUT) :: CM(28,28)
+      REAL*8 :: Q(2),ZQ(3),WZ(3),P(5,5),RLOC(3,3),D(5,5),A(5,28)
+      REAL*8 :: B(5,28),DB(5,28),G,H,FAC,GR(3),GS(3),GN(3),DJ
+      REAL*8 :: N(4),DR(4),DS(4)
+      INTEGER :: I,J,K
+      IF(E.LE.0.D0.OR.NU.LE.-1.D0.OR.NU.GE.0.5D0.OR.
+     &   MINVAL(HN).LE.0.D0) THEN
+        WRITE(*,*) '*ERROR in mitc4p_tl_metric_prepare: invalid data'
+        CALL EXIT(201)
+      ENDIF
+      Q=(/-1.D0/SQRT(3.D0),1.D0/SQRT(3.D0)/)
+      ZQ=(/-SQRT(3.D0/5.D0),0.D0,SQRT(3.D0/5.D0)/)
+      WZ=(/5.D0/9.D0,8.D0/9.D0,5.D0/9.D0/)
+      G=E/(2.D0*(1.D0+NU))
+      D=0.D0
+      D(1,1)=E/(1.D0-NU*NU)
+      D(2,2)=D(1,1)
+      D(1,2)=NU*D(1,1)
+      D(2,1)=D(1,2)
+      D(3,3)=G
+      D(4,4)=5.D0*G/6.D0
+      D(5,5)=D(4,4)
+      CM=0.D0
+      DO J=1,2
+        DO I=1,2
+          CALL mitc4p_thickness(Q(I),Q(J),HN,H)
+          CALL mitc4p_tl_strain_map(XG,Q(I),Q(J),H,P,RLOC)
+          CALL mitc4p_shape(Q(I),Q(J),N,DR,DS)
+          GR=MATMUL(DR,XG)
+          GS=MATMUL(DS,XG)
+          CALL mitc4p_cross(GR,GS,GN)
+          DJ=DOT_PRODUCT(GN,RLOC(3,:))
+          DO K=1,3
+            CALL mitc4p_tl_metric_map(XG,HN,Q(I),Q(J),ZQ(K),A)
+            B=MATMUL(P,A)
+            DB=MATMUL(D,B)
+            FAC=DJ*H*WZ(K)/2.D0
+            CM=CM+FAC*MATMUL(TRANSPOSE(B),DB)
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_shape(R,S,N,DR,DS)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: R,S
+      REAL*8, INTENT(OUT) :: N(4),DR(4),DS(4)
+      N=0.25D0*(/(1.D0-R)*(1.D0-S),(1.D0+R)*(1.D0-S),
+     &     (1.D0+R)*(1.D0+S),(1.D0-R)*(1.D0+S)/)
+      DR=0.25D0*(/-(1.D0-S),1.D0-S,1.D0+S,-(1.D0+S)/)
+      DS=0.25D0*(/-(1.D0-R),-(1.D0+R),1.D0+R,1.D0-R/)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_metric_map(XG,HN,R,S,ZETA,A)
+C     Covariant engineering strains (rr,ss,rs,rz,sz) as a linear map of
+C     the 28 products, ordered (i<=j) column by column.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),HN(4),R,S,ZETA
+      REAL*8, INTENT(OUT) :: A(5,28)
+      REAL*8 :: H,N(4),DR(4),DS(4),CR(7),CS(7),CA(7),CB(7),ROW(28)
+      REAL*8 :: X0(3,4),AC(5),W(3,5),T(4),SG
+      INTEGER :: I
+      A=0.D0
+C     In-plane part: displacement-based, minus its mid-surface terms, plus
+C     the assumed MITC4+ mid-surface terms.
+      CALL mitc4p_thickness(R,S,HN,H)
+      CALL mitc4p_shape(R,S,N,DR,DS)
+      CR=0.D0
+      CS=0.D0
+      CR(1)=1.D0
+      CR(3)=S
+      CS(2)=1.D0
+      CS(3)=R
+      CALL mitc4p_tl_metric_row(CR,CR,ROW)
+      A(1,:)=-ROW
+      CALL mitc4p_tl_metric_row(CS,CS,ROW)
+      A(2,:)=-ROW
+      CALL mitc4p_tl_metric_row(CR,CS,ROW)
+      A(3,:)=-2.D0*ROW
+      CR(4:7)=0.5D0*ZETA*H*DR
+      CS(4:7)=0.5D0*ZETA*H*DS
+      CALL mitc4p_tl_metric_row(CR,CR,ROW)
+      A(1,:)=A(1,:)+ROW
+      CALL mitc4p_tl_metric_row(CS,CS,ROW)
+      A(2,:)=A(2,:)+ROW
+      CALL mitc4p_tl_metric_row(CR,CS,ROW)
+      A(3,:)=A(3,:)+2.D0*ROW
+      X0=TRANSPOSE(XG)
+      CALL mitc4p_membrane_coef(X0,AC)
+      CALL mitc4p_membrane_weights(AC,R,S,W)
+      W(3,:)=2.D0*W(3,:)
+      DO I=1,5
+        CA=0.D0
+        SG=1.D0
+        IF(I.EQ.2.OR.I.EQ.4) SG=-1.D0
+        IF(I.LE.2.OR.I.EQ.5) CA(1)=1.D0
+        IF(I.EQ.3.OR.I.EQ.4) CA(2)=1.D0
+        IF(I.LE.4) CA(3)=SG
+        CB=CA
+        IF(I.EQ.5) THEN
+          CB=0.D0
+          CB(2)=1.D0
+        ENDIF
+        CALL mitc4p_tl_metric_row(CA,CB,ROW)
+        A(1,:)=A(1,:)+W(1,I)*ROW
+        A(2,:)=A(2,:)+W(2,I)*ROW
+        A(3,:)=A(3,:)+W(3,I)*ROW
+      ENDDO
+C     Transverse shear from the four edge ties.
+      T=(/0.5D0*(1.D0+S),0.5D0*(1.D0-S),0.5D0*(1.D0+R),
+     &     0.5D0*(1.D0-R)/)
+      DO I=1,4
+        SG=1.D0
+        IF(I.EQ.2.OR.I.EQ.4) SG=-1.D0
+        CA=0.D0
+        CB=0.D0
+        IF(I.LE.2) THEN
+          CALL mitc4p_thickness(0.D0,SG,HN,H)
+          CALL mitc4p_shape(0.D0,SG,N,DR,DS)
+          CA(1)=1.D0
+          CA(4:7)=0.5D0*ZETA*H*DR
+        ELSE
+          CALL mitc4p_thickness(SG,0.D0,HN,H)
+          CALL mitc4p_shape(SG,0.D0,N,DR,DS)
+          CA(2)=1.D0
+          CA(4:7)=0.5D0*ZETA*H*DS
+        ENDIF
+        CA(3)=SG
+        CB(4:7)=0.5D0*H*N
+        CALL mitc4p_tl_metric_row(CA,CB,ROW)
+        IF(I.LE.2) THEN
+          A(4,:)=A(4,:)+2.D0*T(I)*ROW
+        ELSE
+          A(5,:)=A(5,:)+2.D0*T(I)*ROW
+        ENDIF
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_metric_row(CA,CB,ROW)
+C     0.5*(sum CA_i*Yi).(sum CB_j*Yj) in terms of the products Yi.Yj.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: CA(7),CB(7)
+      REAL*8, INTENT(OUT) :: ROW(28)
+      INTEGER :: I,J,K
+      K=0
+      DO J=1,7
+        DO I=1,J
+          K=K+1
+          ROW(K)=0.5D0*CA(I)*CB(J)
+          IF(I.NE.J) ROW(K)=ROW(K)+0.5D0*CA(J)*CB(I)
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_metric_eval(CM,XG,DU,ROT,ITANGENT,ENERGY,
+     &     FINT,KT)
+C     Energy, internal force and (ITANGENT=1) consistent tangent in the
+C     global additive nodal DOFs, without drilling.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: CM(28,28),XG(4,3),DU(3,4),ROT(3,4)
+      INTEGER, INTENT(IN) :: ITANGENT
+      REAL*8, INTENT(OUT) :: ENERGY,FINT(24),KT(24,24)
+      REAL*8 :: C(4,3),Y(3,7),Y0(3,7),DY(3,7,24),DV(3,3),HV(3,3,3)
+      REAL*8 :: DM(28),W(28),BM(28,24),CB(28,24),SW(7,7),PY(3,7)
+      REAL*8 :: JY(21,24),SJ(21,24),SY(3,7,24),VN0(3),X(3,4)
+      INTEGER :: I,J,K,L,A,M
+      C(:,1)=0.25D0*(/-1.D0,1.D0,1.D0,-1.D0/)
+      C(:,2)=0.25D0*(/-1.D0,-1.D0,1.D0,1.D0/)
+      C(:,3)=0.25D0*(/1.D0,-1.D0,1.D0,-1.D0/)
+      Y0(:,1:3)=MATMUL(TRANSPOSE(XG),C)
+      CALL mitc4p_normal(XG,VN0)
+      X=DU
+      Y(:,1:3)=Y0(:,1:3)+MATMUL(X,C)
+      DY=0.D0
+      DO I=1,4
+        Y0(:,3+I)=VN0
+        CALL mitc4p_director_state(VN0,ROT(:,I),Y(:,3+I),DV)
+        DO A=1,3
+          DO L=1,3
+            DY(A,L,6*I-6+A)=C(I,L)
+          ENDDO
+          DY(:,3+I,6*I-3+A)=DV(:,A)
+        ENDDO
+      ENDDO
+      K=0
+      DO J=1,7
+        DO I=1,J
+          K=K+1
+          DM(K)=DOT_PRODUCT(Y(:,I),Y(:,J))-DOT_PRODUCT(Y0(:,I),Y0(:,J))
+          DO M=1,24
+            BM(K,M)=DY(1,I,M)*Y(1,J)+DY(2,I,M)*Y(2,J)+
+     &           DY(3,I,M)*Y(3,J)+Y(1,I)*DY(1,J,M)+
+     &           Y(2,I)*DY(2,J,M)+Y(3,I)*DY(3,J,M)
+          ENDDO
+        ENDDO
+      ENDDO
+      W=MATMUL(CM,DM)
+      ENERGY=0.5D0*DOT_PRODUCT(DM,W)
+      FINT=MATMUL(W,BM)
+      IF(ITANGENT.EQ.0) RETURN
+      CB=MATMUL(CM,BM)
+      KT=MATMUL(TRANSPOSE(BM),CB)
+      K=0
+      DO J=1,7
+        DO I=1,J
+          K=K+1
+          SW(I,J)=W(K)
+          SW(J,I)=W(K)
+          IF(I.EQ.J) SW(I,I)=2.D0*W(K)
+        ENDDO
+      ENDDO
+      PY=MATMUL(Y,SW)
+      DO M=1,24
+        SY(:,:,M)=MATMUL(DY(:,:,M),SW)
+      ENDDO
+      JY=RESHAPE(DY,(/21,24/))
+      SJ=RESHAPE(SY,(/21,24/))
+      KT=KT+MATMUL(TRANSPOSE(JY),SJ)
+      DO I=1,4
+        CALL mitc4p_director_hessian(VN0,ROT(:,I),HV)
+        DO L=1,3
+          DO A=1,3
+            KT(6*I-3+A,6*I-3+L)=KT(6*I-3+A,6*I-3+L)+
+     &           DOT_PRODUCT(PY(:,3+I),HV(:,A,L))
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_normal(XG,VN)
+C     Element normal, the third axis of mitc4p_csys.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3)
+      REAL*8, INTENT(OUT) :: VN(3)
+      REAL*8 :: TM(3,3),TMG(24,24)
+      CALL mitc4p_csys(XG,TM,TMG)
+      VN=TM(3,:)
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_tl_drilling_response(XG,DU,ROT,GAMMA,ITANGENT,
+     &     F,K)
+C     Exact first and second derivatives of mitc4p_tl_drilling_energy.
+C     The energy is GAMMA/2*AR*sum(phi_i**2). AR and the polar axes RC
+C     depend on the six components of (GR,GS) only, the rotated reference
+C     axes w=R(theta_i)*TREF on the nodal rotation only, and
+C       phi=f(c)*(RC2.w1-RC1.w2), c=(RC1.w1+RC2.w2+RC3.w3-1)/2,
+C       f(c)=acos(c)/(2*sin(acos(c))).
+C     Derivatives with respect to (GR,GS) are carried in small arrays
+C     J(0)=value, J(1:6)=gradient, J(7:42)=Hessian.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),GAMMA
+      INTEGER, INTENT(IN) :: ITANGENT
+      REAL*8, INTENT(OUT) :: F(24),K(24,24)
+      REAL*8 :: GR0(3),GS0(3),GR(3),GS(3),N0(3),T(3,3),XI(4),ET(4)
+      REAL*8 :: X1,Y1,Y2,VAL,F1(0:42,3),F2(0:42,3),RC(0:42,3,3)
+      REAL*8 :: C11(0:42),C12(0:42),C22(0:42),RD(0:42),RT(0:42)
+      REAL*8 :: DI(0:42),AR(0:42),A(0:42),B(0:42),C(0:42)
+      REAL*8 :: W(3,3),DW(3,3,3),HW(3,3,3,3),SV,TV,SG(9),TG(9)
+      REAL*8 :: SH(9,9),TH(9,9),CV,FC,F1C,F2C,PHI,PG(9),PH(9,9)
+      REAL*8 :: EG(9),EH(9,9),AG(9),AH(9,9),MAP(9,24),GQ(3,6),AREA0
+      INTEGER :: I,J,L,M,N,Q
+      F=0.D0
+      K=0.D0
+      IF(GAMMA.LE.0.D0) RETURN
+      XI=0.25D0*(/-1.D0,1.D0,1.D0,-1.D0/)
+      ET=0.25D0*(/-1.D0,-1.D0,1.D0,1.D0/)
+      GR0=MATMUL(XI,XG)
+      GS0=MATMUL(ET,XG)
+      GR=GR0+MATMUL(DU,XI)
+      GS=GS0+MATMUL(DU,ET)
+      CALL mitc4p_cross(GR0,GS0,N0)
+      N0=N0/SQRT(DOT_PRODUCT(N0,N0))
+      X1=SQRT(DOT_PRODUCT(GR0,GR0))
+      T(:,1)=GR0/X1
+      T(:,3)=N0
+      CALL mitc4p_cross(N0,T(1,1),T(1,2))
+      Y1=DOT_PRODUCT(GS0,T(:,1))
+      Y2=DOT_PRODUCT(GS0,T(:,2))
+C     Normal and area first: a collapsed surface has no drilling energy.
+      CALL mitc4p_cross(GR,GS,EG)
+      AREA0=SQRT(EG(1)**2+EG(2)**2+EG(3)**2)
+      IF(AREA0.LE.1.D-14) RETURN
+      F1=0.D0
+      F2=0.D0
+      DO L=1,3
+        F1(0,L)=GR(L)/X1
+        F1(L,L)=1.D0/X1
+        F2(0,L)=(GS(L)-Y1*F1(0,L))/Y2
+        F2(3+L,L)=1.D0/Y2
+        F2(L,L)=-Y1/(X1*Y2)
+      ENDDO
+      CALL mitc4p_jet_dot(F1,F1,C11)
+      CALL mitc4p_jet_dot(F1,F2,C12)
+      CALL mitc4p_jet_dot(F2,F2,C22)
+      CALL mitc4p_jet_mul(C11,C22,A)
+      CALL mitc4p_jet_mul(C12,C12,B)
+      A=A-B
+      A(0)=MAX(A(0),1.D-28)
+      CALL mitc4p_jet_pow(A,0.5D0,RD)
+C     |GR x GS| = det(F)*X1*Y2, since GR=X1*F1, GS=Y1*F1+Y2*F2.
+      AR=X1*Y2*RD
+      A=C11+C22+2.D0*RD
+      CALL mitc4p_jet_pow(A,0.5D0,RT)
+      A=C11+RD
+      B=C22+RD
+      CALL mitc4p_jet_mul(A,B,C)
+      CALL mitc4p_jet_mul(C12,C12,A)
+      C=C-A
+      CALL mitc4p_jet_pow(C,-1.D0,DI)
+      CALL mitc4p_jet_mul(RT,DI,C)
+      DO L=1,3
+        CALL mitc4p_jet_mul(F1(0,L),B,A)
+        CALL mitc4p_jet_mul(F2(0,L),C12,DI)
+        A=A-DI
+        CALL mitc4p_jet_mul(C,A,RC(0,L,1))
+        A=C11+RD
+        CALL mitc4p_jet_mul(F2(0,L),A,DI)
+        CALL mitc4p_jet_mul(F1(0,L),C12,A)
+        DI=DI-A
+        CALL mitc4p_jet_mul(C,DI,RC(0,L,2))
+      ENDDO
+C     Third axis RC1 x RC2.
+      DO L=1,3
+        M=MOD(L,3)+1
+        N=MOD(M,3)+1
+        CALL mitc4p_jet_mul(RC(0,M,1),RC(0,N,2),A)
+        CALL mitc4p_jet_mul(RC(0,N,1),RC(0,M,2),B)
+        RC(:,L,3)=A-B
+      ENDDO
+      AG=0.D0
+      AH=0.D0
+      AG(1:6)=AR(1:6)
+      AH(1:6,1:6)=RESHAPE(AR(7:42),(/6,6/))
+      DO I=1,4
+        DO L=1,3
+          CALL mitc4p_director_state(T(1,L),ROT(1,I),W(1,L),DW(1,1,L))
+          IF(ITANGENT.NE.0) CALL mitc4p_director_hessian(T(1,L),
+     &         ROT(1,I),HW(1,1,1,L))
+        ENDDO
+C       SV=RC2.w1-RC1.w2 and TV=sum(RC_l.w_l), variables (GR,GS,theta).
+        SV=0.D0
+        TV=0.D0
+        SG=0.D0
+        TG=0.D0
+        SH=0.D0
+        TH=0.D0
+        CALL mitc4p_drill_pair(RC(0,1,2),W(1,1),DW(1,1,1),HW(1,1,1,1),
+     &       1.D0,ITANGENT,SV,SG,SH)
+        CALL mitc4p_drill_pair(RC(0,1,1),W(1,2),DW(1,1,2),HW(1,1,1,2),
+     &       -1.D0,ITANGENT,SV,SG,SH)
+        DO L=1,3
+          CALL mitc4p_drill_pair(RC(0,1,L),W(1,L),DW(1,1,L),
+     &         HW(1,1,1,L),1.D0,ITANGENT,TV,TG,TH)
+        ENDDO
+        CV=0.5D0*(TV-1.D0)
+        TG=0.5D0*TG
+        TH=0.5D0*TH
+        CALL mitc4p_drill_factor(CV,FC,F1C,F2C)
+        PHI=FC*SV
+        PG=FC*SG+F1C*SV*TG
+        VAL=0.5D0*AR(0)*PHI*PHI
+        EG=AR(0)*PHI*PG+0.5D0*PHI*PHI*AG
+        MAP=0.D0
+        DO J=1,4
+          DO L=1,3
+            MAP(L,6*J-6+L)=XI(J)
+            MAP(3+L,6*J-6+L)=ET(J)
+          ENDDO
+        ENDDO
+        DO L=1,3
+          MAP(6+L,6*I-3+L)=1.D0
+        ENDDO
+        F=F+GAMMA*MATMUL(EG,MAP)
+        IF(ITANGENT.NE.0) THEN
+          DO M=1,9
+            DO L=1,9
+              PH(L,M)=FC*SH(L,M)+F1C*(SG(L)*TG(M)+TG(L)*SG(M)+
+     &             SV*TH(L,M))+F2C*SV*TG(L)*TG(M)
+              EH(L,M)=AR(0)*(PG(L)*PG(M)+PHI*PH(L,M))+
+     &             PHI*(PG(L)*AG(M)+AG(L)*PG(M))+
+     &             0.5D0*PHI*PHI*AH(L,M)
+            ENDDO
+          ENDDO
+          K=K+GAMMA*MATMUL(TRANSPOSE(MAP),MATMUL(EH,MAP))
+        ENDIF
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_drill_pair(RC,W,DW,HW,SGN,ITANGENT,V,G,H)
+C     Add SGN*RC(q).W(theta) and derivatives in the nine variables.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: RC(0:42,3),W(3),DW(3,3),HW(3,3,3),SGN
+      INTEGER, INTENT(IN) :: ITANGENT
+      REAL*8, INTENT(INOUT) :: V,G(9),H(9,9)
+      REAL*8 :: T
+      INTEGER :: L,M,Q
+      DO Q=1,3
+        V=V+SGN*RC(0,Q)*W(Q)
+        DO L=1,6
+          G(L)=G(L)+SGN*RC(L,Q)*W(Q)
+        ENDDO
+        DO L=1,3
+          G(6+L)=G(6+L)+SGN*RC(0,Q)*DW(Q,L)
+        ENDDO
+        IF(ITANGENT.EQ.0) CYCLE
+        DO M=1,6
+          DO L=1,6
+            H(L,M)=H(L,M)+SGN*RC(6*M+L,Q)*W(Q)
+          ENDDO
+          DO L=1,3
+            T=SGN*RC(M,Q)*DW(Q,L)
+            H(6+L,M)=H(6+L,M)+T
+            H(M,6+L)=H(M,6+L)+T
+          ENDDO
+        ENDDO
+        DO M=1,3
+          DO L=1,3
+            H(6+L,6+M)=H(6+L,6+M)+SGN*RC(0,Q)*HW(Q,L,M)
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_drill_factor(C,F,F1,F2)
+C     F=acos(C)/(2*sin(acos(C))) and its derivatives with respect to C.
+C     With x=1-C, g=2F satisfies (2x-x*x)*g'=1-(1-x)*g; the series has
+C     g_n=n*g_(n-1)/(2n+1).
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: C
+      REAL*8, INTENT(OUT) :: F,F1,F2
+      REAL*8 :: X,G,G1,G2,CN,S2
+      INTEGER :: N
+      X=1.D0-MIN(1.D0,MAX(-0.9999999999D0,C))
+      IF(X.LT.0.5D0) THEN
+        G=1.D0
+        G1=0.D0
+        G2=0.D0
+        CN=1.D0
+        DO N=1,28
+          CN=CN*DBLE(N)/DBLE(2*N+1)
+          G=G+CN*X**N
+          G1=G1+DBLE(N)*CN*X**(N-1)
+          IF(N.GE.2) G2=G2+DBLE(N*(N-1))*CN*X**(N-2)
+        ENDDO
+      ELSE
+        S2=2.D0*X-X*X
+        G=ACOS(1.D0-X)/SQRT(S2)
+        G1=(1.D0-(1.D0-X)*G)/S2
+        G2=(G-3.D0*(1.D0-X)*G1)/S2
+      ENDIF
+      F=0.5D0*G
+      F1=-0.5D0*G1
+      F2=0.5D0*G2
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_jet_mul(A,B,C)
+C     Product with first and second derivatives in six variables.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: A(0:42),B(0:42)
+      REAL*8, INTENT(OUT) :: C(0:42)
+      INTEGER :: L,M
+      C=A(0)*B+B(0)*A
+      C(0)=A(0)*B(0)
+      DO M=1,6
+        DO L=1,6
+          C(6*M+L)=C(6*M+L)+A(L)*B(M)+A(M)*B(L)
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_jet_dot(A,B,C)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: A(0:42,3),B(0:42,3)
+      REAL*8, INTENT(OUT) :: C(0:42)
+      REAL*8 :: T(0:42)
+      INTEGER :: I
+      C=0.D0
+      DO I=1,3
+        CALL mitc4p_jet_mul(A(0,I),B(0,I),T)
+        C=C+T
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_jet_pow(A,P,C)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: A(0:42),P
+      REAL*8, INTENT(OUT) :: C(0:42)
+      REAL*8 :: F1,F2
+      INTEGER :: L,M
+      F1=P*A(0)**(P-1.D0)
+      F2=P*(P-1.D0)*A(0)**(P-2.D0)
+      C=F1*A
+      C(0)=A(0)**P
+      DO M=1,6
+        DO L=1,6
+          C(6*M+L)=C(6*M+L)+F2*A(L)*A(M)
+        ENDDO
+      ENDDO
+      RETURN
+      END
+
       SUBROUTINE mitc4p_tl_integral_nodal(XG,DU,ROT,HN,E,NU,ENERGY,
      &     FINT,KT)
 C     Four-point in-plane and three-point thickness integration with the

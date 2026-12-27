@@ -419,6 +419,26 @@ Differences from the paper:
   0.4% of the reference in linear analysis. Results are insensitive to a
   hundredfold change of the factor around the chosen value.
 
+`NLGEOM` S4 evaluates the membrane, bending and shear response from a
+preintegrated matrix, like S3. Every assumed strain is a fixed linear map of
+the changes of the 28 products of seven vectors: three shape vectors of the
+mean surface and four nodal directors. `mitc4p_tl_metric_prepare` integrates
+that map into a 28x28 matrix that depends only on reference geometry,
+thickness and material; `mitc4p_tl_metric_eval` returns energy, force and
+tangent. The matrix is rebuilt on each call and is not stored.
+`mitc4p_tl_drilling_response` gives exact drilling derivatives instead of
+finite differences. Force recovery evaluates the force only and no longer
+assembles the element. The strain field and quadrature are unchanged:
+`mitc4p_tl_integral_nodal` and `mitc4p_tl_drilling_energy/force/tangent` remain
+as independent reference operators for the kernel probe.
+
+`OFFSET` in `NLGEOM` uses the linear map `u_mid = u_ref + offset*(theta x n)`
+for both S3 and S4, so it is only valid for small to moderate total rotations.
+For bending rotation `theta` the displacement error is
+`offset*(theta - sin(theta))` in the plane and `offset*(1 - cos(theta))` along
+the normal: 0.5% and 4.5% of the offset distance at 0.3 rad, 16% and 46% at
+1 rad. A strip rolled up two turns shows the in-plane part directly.
+
 Linear buckling still builds its initial-stress stiffness on the element
 projected to its mean plane; warped elements are not qualified there.
 

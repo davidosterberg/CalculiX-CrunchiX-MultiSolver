@@ -210,7 +210,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     nplkcon(0:ntmat_,*),npmat_,ncmat_,nmethod,calcul_fn,
      &     ielprop(*),masszero,nloadzero,nbodyzero,neldummy(2,1),
      &     j,k,node,indexe,nlgeom_mitc4p,state_capacity,
-     &     state_length_out,iperturb_base(2)
+     &     state_length_out
        integer*8 state_offset,state_length,state_schema,state_schema_out
        character*80 matname(*)
        character*20 sideloadzero(1)
@@ -220,7 +220,8 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &     xstiff(27,mi(1),*),dtime,thicke(mi(3),*),prop(*),
      &     fn(0:mi(2),*),xg(4,3),q(3,3),st(6,8),ep(6,8),
-     &     ul(24),flocal(24),aoff(24,24),sbase(24,24),
+     &     ul(24),flocal(24),aoff(24,24),cm(28,28),fdrill(24),
+     &     kdummy(24,24),gdrill,energy,
      &     s(60,60),sm(60,60),ff(60),
      &     h,offset,emitc,numitc,gmitc,omzero,p2(3),bodyzero(3),
      &     state_values(1),uoff(24),du(3,4),rot(3,4),stmid(6,4),
@@ -261,12 +262,6 @@ C       The copied record starts at state_values(1); offsets are zero-based.
 C      ul stays in reference-surface DOFs: the element matrices below
 C      already contain the offset map.
        uoff=matmul(aoff,ul)
-        call mitc4p_recover_nodal(xg,q,uoff,hn,st,ep)
-       stx(1:6,1:8,nelem)=st
-       do j=1,4
-         stx(1:6,8+j,nelem)=0.5d0*(st(1:6,2*j-1)+st(1:6,2*j))
-       enddo
-       eme(1:6,1:8,nelem)=ep
        state_offset=0
        state_length=0
        state_schema=0
@@ -287,45 +282,36 @@ C      already contain the offset map.
            enddo
             call mitc4p_recover_nl_nodal(xg,du,rot,hn,emitc,
      &           numitc,st,ep)
-           stx(1:6,1:8,nelem)=st
-           do j=1,4
-             stmid(:,j)=0.5d0*(st(:,2*j-1)+st(:,2*j))
-             stx(1:6,8+j,nelem)=stmid(:,j)
-           enddo
-           eme(1:6,1:8,nelem)=ep
          endif
        endif
+       if(state_length.eq.0) call mitc4p_recover_nodal(xg,q,uoff,hn,
+     &      st,ep)
+       stx(1:6,1:8,nelem)=st
+       do j=1,4
+         stmid(:,j)=0.5d0*(st(:,2*j-1)+st(:,2*j))
+         stx(1:6,8+j,nelem)=stmid(:,j)
+       enddo
+       eme(1:6,1:8,nelem)=ep
        if(calcul_fn.ne.1) return
-       masszero=0
-       nloadzero=0
-       nbodyzero=0
-        neldummy=0
-        sideloadzero=' '
-        xloadzero=0.d0
-       omzero=0.d0
-       p2=0.d0
-       bodyzero=0.d0
-       if((state_length.eq.1).and.(nlgeom_mitc4p.eq.1).and.
-     &     (nmethod.eq.1)) then
-C        Match kbase in assembly: exclude initial-stress stiffness from
-C        this purely linear baseline used to reconstruct internal force.
-         iperturb_base=0
-         state_length=0
-         state_schema=0
+       if(state_length.eq.1) then
+         call mitc4p_tl_metric_prepare(xg,hn,emitc,numitc,cm)
+         call mitc4p_tl_metric_eval(cm,xg,du,rot,0,energy,flocal,
+     &        kdummy)
+         call mitc4p_drill_gamma(xg,hn,gmitc,gdrill)
+         call mitc4p_tl_drilling_response(xg,du,rot,gdrill,0,fdrill,
+     &        kdummy)
+         flocal=matmul(transpose(aoff),flocal+fdrill)
+       else
+         masszero=0
+         nloadzero=0
+         nbodyzero=0
+         neldummy=0
+         sideloadzero=' '
+         xloadzero=0.d0
+         omzero=0.d0
+         p2=0.d0
+         bodyzero=0.d0
          call e_c3d_mitc4p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
-     &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
-     &       orab,ntmat_,t0,t1,ithermal,iperturb_base,plicon,nplicon,
-     &       plkcon,
-     &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
-     &       masszero,nmethod,0,0,stx,stx,offset,nloadzero,neldummy,
-     &       sideloadzero,xloadzero,nbodyzero,p2,omzero,p2,0,bodyzero,
-     &       state_values,
-     &       state_offset,state_length,state_schema)
-         sbase=s(1:24,1:24)
-         state_length=1
-         state_schema=1
-       endif
-       call e_c3d_mitc4p(co,v,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
      &     rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
      &     orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
      &     nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
@@ -333,10 +319,6 @@ C        this purely linear baseline used to reconstruct internal force.
      &     sideloadzero,xloadzero,nbodyzero,p2,omzero,p2,0,bodyzero,
      &     state_values,
      &     state_offset,state_length,state_schema)
-       if((state_length.eq.1).and.(nlgeom_mitc4p.eq.1).and.
-     &     (nmethod.eq.1)) then
-         flocal=matmul(sbase,ul)-ff(1:24)
-       else
          flocal=matmul(s(1:24,1:24),ul)
        endif
       do j=1,4

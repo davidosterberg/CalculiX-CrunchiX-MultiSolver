@@ -32,11 +32,10 @@
      &     q(3,3),
      &     stiff(21),rho,coords(3),t0l,t1l,elconloc(ncmat_),eth(6),
      &     plconloc(802),h,e,un,g,ul(24),uoff(24),aoff(24,24),
-     &     kbase(24,24),kdrill(24,24),fint(24),ktl(24,24),energy,
+     &     kdrill(24,24),fint(24),ktl(24,24),energy,cm(28,28),
      &     du(3,4),rot(3,4),
      &     gdrill,fdrill(24),accnod(24),mgload(24,24),
      &     axisproj,const
-      real*8 tmg(24,24),tm(3,3)
       real*8 hn(4)
       real*8 xcur(4,3),pres,fpres(24),kpres(24,24)
       character*20 sideload(*)
@@ -124,9 +123,6 @@
       ds=0.d0
       ds(1,1)=5.d0*g*h/6.d0
       ds(2,2)=ds(1,1)
-      call mitc4p_kglobal_nodal(xg,hn,e,un,kg)
-      call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
-      kbase=kg
       s=0.d0
       sm=0.d0
       ff=0.d0
@@ -135,12 +131,6 @@
         call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
         sm(1:24,1:24)=kg
         return
-      endif
-      s(1:24,1:24)=kg
-      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-        call mitc4p_kg_nodal(xg,sti(1,1,nelem),hn,kg)
-        call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
-        s(1:24,1:24)=s(1:24,1:24)-kg
       endif
       if(element_state_length.gt.0) then
         if(element_state_schema.ne.1.or.element_state_length.ne.1) then
@@ -166,28 +156,27 @@ C     The results-output flag is not set during Newton assembly.
             rot(i,j)=uoff(6*(j-1)+i+3)
           enddo
         enddo
-C       Use nodal thickness kinematics and total additive rotation-vector
-C       derivatives, matching resultsini's active DOF update.
-        call mitc4p_tl_integral_nodal(xg,du,rot,hn,e,un,energy,
-     &       fint,ktl)
-        call mitc4p_csys(xg,tm,tmg)
-        fint=matmul(transpose(tmg),fint)
-        ktl=matmul(transpose(tmg),matmul(ktl,tmg))
-        fint=matmul(transpose(aoff),fint)
-        ktl=matmul(transpose(aoff),matmul(ktl,aoff))
+C       Total additive rotation-vector derivatives, matching resultsini's
+C       active DOF update. The internal force is recovered separately in
+C       resultsmech_mitc4p, so ff holds external loads only.
+        call mitc4p_tl_metric_prepare(xg,hn,e,un,cm)
+        call mitc4p_tl_metric_eval(cm,xg,du,rot,1,energy,fint,ktl)
         call mitc4p_drill_gamma(xg,hn,g,gdrill)
-        call mitc4p_tl_drilling_force(xg,du,rot,gdrill,fdrill)
-        fint=fint+matmul(transpose(aoff),fdrill)
-        call mitc4p_tl_drilling_tangent(xg,du,rot,gdrill,kdrill)
-        ktl=ktl+matmul(transpose(aoff),matmul(kdrill,aoff))
-C       RHS assembly accumulates ff into fext; resultsmech independently
-C       recovers fint. Only force recovery needs the baseline correction.
-        if(rhsi.eq.1) then
-          ff(1:24)=0.d0
-        else
-          ff(1:24)=matmul(kbase,ul)-fint
-        endif
+        call mitc4p_tl_drilling_response(xg,du,rot,gdrill,1,fdrill,
+     &       kdrill)
+        ktl=ktl+kdrill
+        if(offset1.ne.0.d0)
+     &       ktl=matmul(transpose(aoff),matmul(ktl,aoff))
         s(1:24,1:24)=ktl
+      else
+        call mitc4p_kglobal_nodal(xg,hn,e,un,kg)
+        call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
+        s(1:24,1:24)=kg
+        if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+          call mitc4p_kg_nodal(xg,sti(1,1,nelem),hn,kg)
+          call mitc4p_offset_transform_nodal(xg,hn,offset1,kg)
+          s(1:24,1:24)=s(1:24,1:24)-kg
+        endif
       endif
       if(nload.gt.0) then
         call nident2(nelemload,nelem,nload,id)
