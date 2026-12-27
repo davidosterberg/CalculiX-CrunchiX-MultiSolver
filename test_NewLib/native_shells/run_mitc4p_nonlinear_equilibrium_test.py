@@ -67,6 +67,8 @@ S
 
 
 def circular_deck() -> str:
+    # The linear deflection at 2% load is over 400 plate thicknesses. A first
+    # increment that large overshoots into arbitrary buckled equilibria.
     nodes = [(x, y, 0) for y in (-10, 0, 10) for x in (-10, 0, 10)]
     for r in (30, 50):
         for i in range(8):
@@ -89,7 +91,7 @@ def circular_deck() -> str:
     lines += ["*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT,FORM=MITC", "0.1",
               "*MATERIAL,NAME=MAT", "*ELASTIC", "210000,0.3", "*EXPERIMENTAL",
               "NONLINEAR_DIAGNOSTICS=ON", "*STEP,NLGEOM", "*STATIC",
-              "0.02,1,1.e-8,0.02", "*BOUNDARY", "RIM,1,6,0", "*DLOAD",
+              "0.0002,1,1.e-8,0.02", "*BOUNDARY", "RIM,1,6,0", "*DLOAD",
               "SHELL,P,0.42", "*NODE PRINT,NSET=ALLNODES", "U",
               "*NODE PRINT,NSET=RIM", "RF", "*EL FILE,OUTPUT=2D", "S", "*END STEP"]
     return "\n".join(lines) + "\n"

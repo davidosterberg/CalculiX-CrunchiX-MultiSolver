@@ -387,23 +387,33 @@ the evaluated force (`mitc3p_tl_bubble_noise`); lightly loaded elements could
 otherwise never converge. A bubble failure during force recovery requests an
 increment cutback through `qa(3)`, as material routines do.
 
-The **linear** S4 membrane field uses the four triangular tie domains of the
-2016 MITC4+ paper with two deliberate changes, in `mitc4p_membrane_ties`: the
-tie strains are interpolated in Cartesian element axes instead of covariant
-components, and the constant term is shifted to the area mean of the
-displacement-based strain. The published interpolation passes the membrane
-patch test only approximately; on strongly trapezoidal elements stress errors
-exceeded 100% even with exact nodal displacements. The modified field passes
-exactly on any flat quadrilateral and equals the published one on
-parallelograms. It does not improve in-plane bending: slender single-layer
-membrane beams still lock, as with the displacement-based element.
+S4 uses one strain field for linear and `NLGEOM` analysis, the MITC4+ element
+of Ko, Lee and Bathe, *Comput. Struct.* 185 (2017) 1-14 (`mitc4p_tl_membrane`,
+`mitc4p_tl_assumed_current_nodal`). The linear stiffness and stress recovery
+are its derivatives at zero displacement. On flat elements the membrane part
+equals the displacement-based strain, so the patch test is exact and slender
+single-layer membrane beams still lock in in-plane bending. The gain is on
+warped elements. This replaces the 2016 MITC4+ field in linear analysis and
+the plain MITC4 field that `NLGEOM` used. The twisted beam (t=0.0032, 4x24,
+P=0.04) and the hemisphere (P=400) reproduce the published MITC4+ curves, and
+the published MITC4 curves when the assumed membrane part is switched off.
 
-Known S4 limitation: the **linear** bending and shear operators use the
-element projected on its mean plane. Warped (non-planar) elements are far too
-stiff. On the MacNeal-Harder twisted beam (t=0.32, 12x2) linear S4 gives 0.72
-of the reference deflection, against 0.98 for S4 with `NLGEOM` at small load
-and 0.97 for linear S3; thin warped shells are much worse. Planar elements,
-including regular cylinder and sphere meshes, are not affected.
+Differences from the paper:
+
+- The geometric coefficients are taken from the reference shape, not the
+  current one. Results on the published benchmarks are the same to three or
+  more digits, and energy, force and tangent are exactly consistent.
+- Directors are the element normals, not shared nodal directors.
+- Six degrees of freedom per node need a drilling stabilization, which the
+  paper does not have. `mitc4p_tl_drilling_energy` penalizes the nodal rotation
+  about the normal relative to the polar rotation of the mean surface, with
+  coefficient `G*h*min(1,h**2/A)` (`mitc4p_drill_gamma`). The former value
+  `G*h` over-constrained warped and thin shells: a thin twisted beam deflected
+  0.4% of the reference in linear analysis. Results are insensitive to a
+  hundredfold change of the factor around the chosen value.
+
+Linear buckling still builds its initial-stress stiffness on the element
+projected to its mean plane; warped elements are not qualified there.
 
 S4 contributes its nodal forces to the average force used by the convergence
 check, like S3 and solids. It previously contributed zero, which required an

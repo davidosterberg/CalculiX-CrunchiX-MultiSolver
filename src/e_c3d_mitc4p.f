@@ -34,7 +34,7 @@
      &     plconloc(802),h,e,un,g,ul(24),uoff(24),aoff(24,24),
      &     kbase(24,24),kdrill(24,24),fint(24),ktl(24,24),energy,
      &     du(3,4),rot(3,4),
-     &     fdrill(24),accnod(24),mgload(24,24),
+     &     gdrill,fdrill(24),accnod(24),mgload(24,24),
      &     axisproj,const
       real*8 tmg(24,24),tm(3,3)
       real*8 hn(4)
@@ -175,9 +175,10 @@ C       derivatives, matching resultsini's active DOF update.
         ktl=matmul(transpose(tmg),matmul(ktl,tmg))
         fint=matmul(transpose(aoff),fint)
         ktl=matmul(transpose(aoff),matmul(ktl,aoff))
-        call mitc4p_tl_drilling_force(xg,du,rot,g*h,fdrill)
+        call mitc4p_drill_gamma(xg,hn,g,gdrill)
+        call mitc4p_tl_drilling_force(xg,du,rot,gdrill,fdrill)
         fint=fint+matmul(transpose(aoff),fdrill)
-        call mitc4p_tl_drilling_tangent(xg,du,rot,g*h,kdrill)
+        call mitc4p_tl_drilling_tangent(xg,du,rot,gdrill,kdrill)
         ktl=ktl+matmul(transpose(aoff),matmul(kdrill,aoff))
 C       RHS assembly accumulates ff into fext; resultsmech independently
 C       recovers fint. Only force recovery needs the baseline correction.

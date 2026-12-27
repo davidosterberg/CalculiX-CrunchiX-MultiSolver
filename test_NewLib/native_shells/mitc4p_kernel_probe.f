@@ -1,6 +1,6 @@
       program mitc4p_kernel_probe
       implicit none
-      real*8 x(4,3),dm(3,3),db(3,3),ds(2,2)
+      real*8 x(4,3)
       real*8 km(24,24),kb(24,24),ks(24,24),kt(24,24)
       real*8 k6(24,24),kd(24,24),energy,expected,shgam,area
       real*8 dtest(3,3),gamma
@@ -24,6 +24,7 @@
       real*8 fdrill(24),edrill
       real*8 xpert(4,3),fpres(24),fplus(24),fminus(24)
       real*8 kpres(24,24),epsp
+      real*8 ec3(3),bc3(3,24),hc3(3,24,24)
       integer i,j,k,p,icase
       hn4=(/1.d0,2.d0,4.d0,3.d0/)
       call mitc4p_thickness(-1.d0,-1.d0,hn4,hlocal)
@@ -36,294 +37,138 @@
       if(abs(hlocal-3.d0).gt.1.d-14) stop 23
       call mitc4p_thickness(0.d0,0.d0,hn4,hlocal)
       if(abs(hlocal-2.5d0).gt.1.d-14) stop 24
-      dm=0.d0
-      dm(1,1)=230769.230769d0
-      dm(2,2)=230769.230769d0
-      dm(1,2)=69230.769231d0
-      dm(2,1)=69230.769231d0
-      dm(3,3)=80769.230769d0
-      db=dm*0.01d0
-      ds=0.d0
-      ds(1,1)=500.d0
-      ds(2,2)=500.d0
-      dtest=0.d0
-      dtest(1,1)=4.d0
-      dtest(2,2)=4.d0
-      dtest(3,3)=8.d0
-      dtest(1,2)=2.d0
-      dtest(2,1)=2.d0
-      call mitc4p_drillcoef(dtest,gamma)
-      if(abs(gamma-2.d0).gt.1.d-12) stop 16
-      do icase=1,2
+C     Linear stiffness on a rectangle, a warped and a skew warped quad.
+      do icase=1,3
         x(1,:)=(/0.d0,0.d0,0.d0/)
         x(2,:)=(/2.d0,0.d0,0.d0/)
         x(3,:)=(/2.d0,1.d0,0.d0/)
         x(4,:)=(/0.d0,1.d0,0.d0/)
-        if(icase.eq.2) then
+        if(icase.ge.2) then
           x(3,3)=0.25d0
           x(4,3)=0.10d0
         endif
-        call mitc4p_kmem(x,dm,km)
-        call mitc4p_kbend(x,db,kb)
-        call mitc4p_kshear(x,ds,ks)
-        call mitc4p_k5(x,dm,db,ds,k5)
-        call mitc4p_k6(x,dm,db,ds,k6)
-        kt=km+kb+ks
-        error=0.d0
-        scale=0.d0
-        do i=1,24
-          do j=1,24
-            error=max(error,abs(kt(i,j)-kt(j,i)))
-            scale=max(scale,abs(kt(i,j)))
+        if(icase.eq.3) then
+          x(3,1)=1.6d0
+          x(4,1)=0.5d0
+        endif
+        hn4=(/0.1d0,0.12d0,0.14d0,0.11d0/)
+        call mitc4p_kglobal_nodal(x,hn4,210000.d0,0.3d0,kt)
+        scale=maxval(abs(kt))
+        if(maxval(abs(kt-transpose(kt))).gt.1.d-12*scale) stop 1
+        do j=1,6
+          omega=0.d0
+          disp=0.d0
+          if(j.le.3) disp(j)=1.d0
+          if(j.gt.3) omega(j-3)=1.d0
+          do i=1,4
+            u(6*i-5)=disp(1)+omega(2)*x(i,3)-omega(3)*x(i,2)
+            u(6*i-4)=disp(2)+omega(3)*x(i,1)-omega(1)*x(i,3)
+            u(6*i-3)=disp(3)+omega(1)*x(i,2)-omega(2)*x(i,1)
+            u(6*i-2:6*i)=omega
+          enddo
+          if(maxval(abs(matmul(kt,u))).gt.1.d-10*scale) stop 2
+        enddo
+C       Rigidly rotated geometry gives the rotated stiffness.
+        cx=cos(0.37d0)
+        sx=sin(0.37d0)
+        cy=cos(-0.61d0)
+        sy=sin(-0.61d0)
+        rxm=0.d0
+        rxm(1,1)=1.d0
+        rxm(2,2)=cx
+        rxm(2,3)=-sx
+        rxm(3,2)=sx
+        rxm(3,3)=cx
+        rym=0.d0
+        rym(1,1)=cy
+        rym(1,3)=sy
+        rym(2,2)=1.d0
+        rym(3,1)=-sy
+        rym(3,3)=cy
+        rot=matmul(rxm,rym)
+        do i=1,4
+          xrot(i,:)=matmul(rot,x(i,:))
+        enddo
+        tmap=0.d0
+        do i=0,7
+          tmap(3*i+1:3*i+3,3*i+1:3*i+3)=transpose(rot)
+        enddo
+        call mitc4p_kglobal_nodal(xrot,hn4,210000.d0,0.3d0,kg)
+        ke=matmul(transpose(tmap),matmul(kt,tmap))
+        if(maxval(abs(kg-ke)).gt.1.d-11*scale) stop 17
+C       Cyclic renumbering only permutes the DOFs.
+        perm=0.d0
+        do i=1,4
+          xperm(i,:)=x(mod(i,4)+1,:)
+          u(i)=hn4(mod(i,4)+1)
+          do j=1,6
+            perm(6*(i-1)+j,6*mod(i,4)+j)=1.d0
           enddo
         enddo
-        if(error.gt.1.d-10*max(1.d0,scale)) stop 1
-        do j=1,3
-          u=0.d0
-          do i=1,4
-            u(6*(i-1)+j)=1.d0
-          enddo
-          r=matmul(kt,u)
-          if(maxval(abs(r)).gt.1.d-9*max(1.d0,scale)) stop 2
+        hn4=u(1:4)
+        call mitc4p_kglobal_nodal(xperm,hn4,210000.d0,0.3d0,kp)
+        ke=matmul(perm,matmul(kt,transpose(perm)))
+        if(maxval(abs(kp-ke)).gt.1.d-11*scale) stop 19
+C       Linear drilling is the Hessian of the nonlinear drilling energy.
+        du4=0.d0
+        rot4=0.d0
+        call mitc4p_csys(x,rxm,tmap)
+        do i=1,4
+          xrot(i,:)=matmul(rxm,x(i,:))
         enddo
-        if(icase.eq.1) then
-          ! Arbitrarily rotated global geometry must reproduce T^T*Klocal*T.
-          cx=cos(0.37d0)
-          sx=sin(0.37d0)
-          cy=cos(-0.61d0)
-          sy=sin(-0.61d0)
-          rxm=0.d0
-          rxm(1,1)=1.d0
-          rxm(2,2)=cx
-          rxm(2,3)=-sx
-          rxm(3,2)=sx
-          rxm(3,3)=cx
-          rym=0.d0
-          rym(1,1)=cy
-          rym(1,3)=sy
-          rym(2,2)=1.d0
-          rym(3,1)=-sy
-          rym(3,3)=cy
-          rot=matmul(rxm,rym)
-          do i=1,4
-            xrot(i,:)=matmul(rot,x(i,:))
-          enddo
-          call mitc4p_k6(x,dm,db,ds,kl)
-          call mitc4p_kglobal(xrot,dm,db,ds,kg)
-          tmap=0.d0
-          do i=1,4
-            do j=0,3,3
-              do k=1,3
-                do p=1,3
-                  tmap(6*(i-1)+j+k,6*(i-1)+j+p)=rot(p,k)
-                enddo
-              enddo
-            enddo
-          enddo
-          ke=matmul(transpose(tmap),matmul(kl,tmap))
-          roterr=maxval(abs(kg-ke))
-          if(roterr.gt.1.d-10*max(1.d0,maxval(abs(ke)))) stop 17
-          gscale=max(1.d0,maxval(abs(kg)))
-          do j=1,3
-            omega=0.d0
-            omega(j)=1.d0
-            u=0.d0
-            do i=1,4
-              disp(1)=omega(2)*xrot(i,3)-omega(3)*xrot(i,2)
-              disp(2)=omega(3)*xrot(i,1)-omega(1)*xrot(i,3)
-              disp(3)=omega(1)*xrot(i,2)-omega(2)*xrot(i,1)
-              u(6*(i-1)+1:6*(i-1)+3)=disp
-              u(6*(i-1)+4:6*(i-1)+6)=omega
-            enddo
-            r=matmul(kg,u)
-            if(maxval(abs(r)).gt.1.d-9*gscale) stop 18
-          enddo
-          ! A cyclic node renumbering must only permute global DOFs.
-          do i=1,4
-            xperm(i,:)=xrot(mod(i,4)+1,:)
-          enddo
-          call mitc4p_kglobal(xperm,dm,db,ds,kp)
-          perm=0.d0
-          do i=1,4
-            do j=1,6
-              perm(6*(i-1)+j,6*mod(i,4)+j)=1.d0
-            enddo
-          enddo
-          ke=matmul(perm,matmul(kg,transpose(perm)))
-          roterr=maxval(abs(kp-ke))
-          if(roterr.gt.1.d-9*max(1.d0,maxval(abs(ke)))) stop 19
-          ! Targeted stiffening challenge: affine simple shear with drilling
-          ! rotations fixed at zero must add exactly the HB penalty energy.
-          shgam=1.d-4
-          call mitc4p_kdrill(x,dm(3,3),kd)
-          u=0.d0
-          do i=1,4
-            u(6*(i-1)+2)=shgam*x(i,1)
-          enddo
-          energy=0.5d0*DOT_PRODUCT(u,MATMUL(kd,u))
-          area=2.d0
-          expected=0.5d0*dm(3,3)*(shgam/2.d0)**2*area
-          if(abs(energy-expected).gt.1.d-10*expected) stop 14
-          ! Let the drilling DOFs follow the constant in-plane spin: the
-          ! coupled drilling contribution must then vanish.
-          do i=1,4
-            u(6*(i-1)+6)=shgam/2.d0
-          enddo
-          energy=0.5d0*DOT_PRODUCT(u,MATMUL(kd,u))
-          if(energy.gt.1.d-10*expected) stop 15
-          ! Six-DOF Hughes-Brezzi realization retains six rigid modes.
-          do j=1,3
-            u=0.d0
-            do i=1,4
-              u(6*(i-1)+j)=1.d0
-            enddo
-            r=matmul(k6,u)
-            if(maxval(abs(r)).gt.1.d-9*max(1.d0,scale)) stop 10
-          enddo
-          u=0.d0
-          do i=1,4
-            u(6*(i-1)+3)=x(i,2)
-            u(6*(i-1)+4)=1.d0
-          enddo
-          r=matmul(k6,u)
-          if(maxval(abs(r)).gt.1.d-9*max(1.d0,scale)) stop 11
-          u=0.d0
-          do i=1,4
-            u(6*(i-1)+3)=-x(i,1)
-            u(6*(i-1)+5)=1.d0
-          enddo
-          r=matmul(k6,u)
-          if(maxval(abs(r)).gt.1.d-9*max(1.d0,scale)) stop 12
-          u=0.d0
-          do i=1,4
-            u(6*(i-1)+1)=-x(i,2)
-            u(6*(i-1)+2)= x(i,1)
-            u(6*(i-1)+6)=1.d0
-          enddo
-          r=matmul(k6,u)
-          if(maxval(abs(r)).gt.1.d-9*max(1.d0,scale)) stop 13
-          ! Five natural DOFs must retain exactly six rigid-body modes.
-          do j=1,3
-            u5=0.d0
-            do i=1,4
-              u5(5*(i-1)+j)=1.d0
-            enddo
-            r5=matmul(k5,u5)
-            if(maxval(abs(r5)).gt.1.d-9*max(1.d0,scale)) stop 6
-          enddo
-          u5=0.d0
-          do i=1,4
-            u5(5*(i-1)+3)=x(i,2)
-            u5(5*(i-1)+4)=1.d0
-          enddo
-          r5=matmul(k5,u5)
-          if(maxval(abs(r5)).gt.1.d-9*max(1.d0,scale)) stop 7
-          u5=0.d0
-          do i=1,4
-            u5(5*(i-1)+3)=-x(i,1)
-            u5(5*(i-1)+5)=1.d0
-          enddo
-          r5=matmul(k5,u5)
-          if(maxval(abs(r5)).gt.1.d-9*max(1.d0,scale)) stop 8
-          u5=0.d0
-          do i=1,4
-            u5(5*(i-1)+1)=-x(i,2)
-            u5(5*(i-1)+2)= x(i,1)
-          enddo
-          r5=matmul(k5,u5)
-          if(maxval(abs(r5)).gt.1.d-9*max(1.d0,scale)) stop 9
-          ! Rigid rotation about local x: w=y and rx=1.
-          u=0.d0
-          do i=1,4
-            u(6*(i-1)+3)=x(i,2)
-            u(6*(i-1)+4)=1.d0
-          enddo
-          r=matmul(kt,u)
-          if(maxval(abs(r)).gt.1.d-9*max(1.d0,scale)) stop 3
-          ! Rigid rotation about local y: w=-x and ry=1.
-          u=0.d0
-          do i=1,4
-            u(6*(i-1)+3)=-x(i,1)
-            u(6*(i-1)+5)=1.d0
-          enddo
-          r=matmul(kt,u)
-          if(maxval(abs(r)).gt.1.d-9*max(1.d0,scale)) stop 4
-          ! Rigid rotation about local z, including drilling rotation.
-          u=0.d0
-          do i=1,4
-            u(6*(i-1)+1)=-x(i,2)
-            u(6*(i-1)+2)= x(i,1)
-            u(6*(i-1)+6)=1.d0
-          enddo
-          r=matmul(kt,u)
-          if(maxval(abs(r)).gt.1.d-9*max(1.d0,scale)) stop 5
-        endif
-        if(icase.eq.2) then
-          ! Warped geometry must transform covariantly under rigid rotation.
-          cx=cos(0.37d0)
-          sx=sin(0.37d0)
-          cy=cos(-0.61d0)
-          sy=sin(-0.61d0)
-          rxm=0.d0
-          rxm(1,1)=1.d0
-          rxm(2,2)=cx
-          rxm(2,3)=-sx
-          rxm(3,2)=sx
-          rxm(3,3)=cx
-          rym=0.d0
-          rym(1,1)=cy
-          rym(1,3)=sy
-          rym(2,2)=1.d0
-          rym(3,1)=-sy
-          rym(3,3)=cy
-          rot=matmul(rxm,rym)
-          do i=1,4
-            xrot(i,:)=matmul(rot,x(i,:))
-          enddo
-          call mitc4p_kglobal(x,dm,db,ds,kp)
-          call mitc4p_kglobal(xrot,dm,db,ds,kg)
-          tmap=0.d0
-          do i=1,4
-            do j=0,3,3
-              do k=1,3
-                do p=1,3
-                  tmap(6*(i-1)+j+k,6*(i-1)+j+p)=rot(p,k)
-                enddo
-              enddo
-            enddo
-          enddo
-          ke=matmul(transpose(tmap),matmul(kp,tmap))
-          roterr=maxval(abs(kg-ke))
-          if(roterr.gt.1.d-9*max(1.d0,maxval(abs(ke)))) stop 20
-        endif
+        call mitc4p_kdrill(xrot,3.d0,kd)
+        kd=matmul(transpose(tmap),matmul(kd,tmap))
+        call mitc4p_tl_drilling_tangent(x,du4,rot4,3.d0,ke)
+        if(maxval(abs(kd-ke)).gt.1.d-6*maxval(abs(kd))) stop 16
+C       On flat quads of any shape the linear assumed membrane strain
+C       equals the displacement-based one; on warped quads it does not.
+        du4=0.d0
+        call mitc4p_tl_membrane(x,du4,0.4d0,-0.7d0,ec3,bc3,hc3)
+        if(maxval(abs(ec3)).gt.0.d0) stop 6
+        if(icase.gt.1.and.maxval(abs(bc3)).lt.1.d-3) stop 7
+        x(:,3)=0.d0
+        call mitc4p_tl_membrane(x,du4,0.4d0,-0.7d0,ec3,bc3,hc3)
+        if(maxval(abs(bc3)).gt.1.d-13) stop 8
       enddo
+C     Drilling energy of a simple shear with fixed drilling rotations, and
+C     none when the nodes follow the mean spin.
+      x(1,:)=(/0.d0,0.d0,0.d0/)
+      x(2,:)=(/2.d0,0.d0,0.d0/)
+      x(3,:)=(/2.d0,1.d0,0.d0/)
+      x(4,:)=(/0.d0,1.d0,0.d0/)
+      shgam=1.d-4
+      call mitc4p_kdrill(x,5.d0,kd)
+      u=0.d0
+      do i=1,4
+        u(6*(i-1)+2)=shgam*x(i,1)
+      enddo
+      energy=0.5d0*DOT_PRODUCT(u,MATMUL(kd,u))
+      expected=0.5d0*5.d0*(shgam/2.d0)**2*2.d0
+      if(abs(energy-expected).gt.1.d-10*expected) stop 14
+      do i=1,4
+        u(6*(i-1)+6)=shgam/2.d0
+      enddo
+      energy=0.5d0*DOT_PRODUCT(u,MATMUL(kd,u))
+      if(energy.gt.1.d-10*expected) stop 15
+C     GAMMA=G*h*min(1,h**2/A)
+      hn4=0.1d0
+      call mitc4p_drill_gamma(x,hn4,7.d0,gamma)
+      if(abs(gamma-7.d0*0.1d0**3/2.d0).gt.1.d-14) stop 10
+      hn4=3.d0
+      call mitc4p_drill_gamma(x,hn4,7.d0,gamma)
+      if(abs(gamma-21.d0).gt.1.d-12) stop 11
       ! Total-current-state shell strain must vanish under a finite rigid
       ! rotation; the small-strain limit must recover the membrane extension.
       x(1,:)=(/0.d0,0.d0,0.d0/)
       x(2,:)=(/2.d0,0.d0,0.d0/)
       x(3,:)=(/2.d0,1.d0,0.d0/)
       x(4,:)=(/0.d0,1.d0,0.d0/)
-C     Linear stiffness profile preserves the uniform MITC4+ kernel.
       dtest=0.d0
       dtest(1,1)=210000.d0/(1.d0-0.3d0**2)
       dtest(1,2)=0.3d0*dtest(1,1)
       dtest(2,1)=dtest(1,2)
       dtest(2,2)=dtest(1,1)
       dtest(3,3)=210000.d0/(2.d0*(1.d0+0.3d0))
-      dm=2.d0*dtest
-      db=(2.d0**3/12.d0)*dtest
-      ds=0.d0
-      ds(1,1)=5.d0*dtest(3,3)*2.d0/6.d0
-      ds(2,2)=ds(1,1)
-      hn4=2.d0
-      call mitc4p_kglobal(x,dm,db,ds,kgconst)
-      call mitc4p_kglobal_nodal(x,hn4,210000.d0,0.3d0,kg)
-      if(maxval(abs(kgconst-kg)).gt.
-     &     1.d-11*maxval(abs(kgconst))) stop 33
-      hn4=(/1.d0,2.d0,4.d0,3.d0/)
-      call mitc4p_kglobal_nodal(x,hn4,210000.d0,0.3d0,kg)
-      if(maxval(abs(kgconst-kg)).lt.
-     &     1.d-8*maxval(abs(kgconst))) stop 34
       do i=1,24
         u(i)=sin(dble(i))
       enddo
@@ -776,7 +621,7 @@ C           when the element's normal is reversed.
       real*8 x(4,3),xr(4,3),du(3,4),rv(3,4),up(3,4),rp(3,4)
       real*8 f(24),fp(24),fm(24),kt(24,24),dummy(24,24)
       real*8 energy
-      real*8 eps,err,scale,h,g,dm(3,3),db(3,3),ds(2,2),kl(24,24)
+      real*8 eps,err,scale,h,g,uw(24)
       real*8 stress(6,8),strain(6,8)
       integer i,j,c,n,icase
       h=0.1d0
@@ -789,23 +634,15 @@ C           when the element's normal is reversed.
       rv=0.d0
       call mitc4p_tl_integral(x,du,rv,h,210000.d0,0.3d0,
      &     energy,f,kt)
-      dm=0.d0
-      dm(1,1)=210000.d0/(1.d0-0.3d0**2)*h
-      dm(2,2)=dm(1,1)
-      dm(1,2)=0.3d0*dm(1,1)
-      dm(2,1)=dm(1,2)
-      dm(3,3)=g*h
-      db=dm*h*h/12.d0
-      ds=0.d0
-      ds(1,1)=5.d0*g*h/6.d0
-      ds(2,2)=ds(1,1)
-      call mitc4p_kglobal(x,dm,db,ds,kl)
-C     Transverse translation columns exclude membrane/drilling terms.
-C     Check the physical shear scale, not just force/tangent consistency.
-      do i=3,24,6
-        if(maxval(abs(kt(:,i)-kl(:,i))).gt.1.d-8*
-     &       maxval(abs(kl))) stop 33
+C     Physical shear scale from the exact energy of w=x (gamma_xz=1), not
+C     just force/tangent consistency: 1/2*(5/6)*G*h*area.
+      uw=0.d0
+      do i=1,4
+        uw(6*i-3)=x(i,1)
       enddo
+      scale=0.5d0*(5.d0/6.d0)*g*h*(x(2,1)-x(1,1))*(x(4,2)-x(1,2))
+      if(abs(0.5d0*dot_product(uw,matmul(kt,uw))-scale).gt.
+     &     1.d-8*scale) stop 33
       du(3,:)=1.d-4*x(:,1)
       call mitc4p_recover_nl(x,du,rv,h,210000.d0,0.3d0,
      &     stress,strain)

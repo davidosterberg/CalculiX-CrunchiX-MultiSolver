@@ -406,6 +406,13 @@ point (3 for S3, 4 for S4) is printed for the bottom and then the top surface,
 in global axes. Transverse shear is the constant first-order value including
 the 5/6 factor. Other element variables give a warning and are not printed.
 
+To check S4 on warped elements against published twisted-beam and hemisphere
+solutions, linear and with `NLGEOM` (about one minute), run:
+
+```bash
+python test_NewLib/native_shells/run_mitc4p_warped_test.py   --ccx build/mitc3p/CalculiX.exe
+```
+
 For the committed-state restart regression, run:
 
 ```bash
