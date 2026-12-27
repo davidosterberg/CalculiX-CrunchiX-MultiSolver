@@ -1,5 +1,6 @@
       PROGRAM mitc3p_kernel_probe
       IMPLICIT NONE
+      REAL*8 GDRILL
       REAL*8 F(4),FR(4),FS(4),FP(4),FM(4),R,S,D,ERR,EPS
       REAL*8 ERTR,ESTR,ERTA,ESTA,CHAT
       REAL*8 X(3,3),DM(3,3),DB(3,3),DS(2,2),K20(20,20)
@@ -375,7 +376,8 @@ C     Linear stiffness profile preserves the uniform MITC3+ kernel.
       DS(2,2)=DS(1,1)
       DM=2.D0*DM
       HN3=2.D0
-      CALL mitc3p_kglobal(XG,DM,DB,DS,DM(3,3),KG)
+      CALL mitc3p_drill_gamma(XG,HN3,DM(3,3)/2.D0,GDRILL)
+      CALL mitc3p_kglobal(XG,DM,DB,DS,GDRILL,KG)
       CALL mitc3p_kglobal_nodal(XG,HN3,210000.D0,0.3D0,KOFF)
       IF(MAXVAL(ABS(KG-KOFF)).GT.1.D-11*
      &     MAXVAL(ABS(KG))) THEN

@@ -2678,6 +2678,7 @@ C     the local resultants back through the element offset transform.
         REAL*8, INTENT(OUT) :: TSTRAIN,TMATERIAL,TGEOMETRIC
         REAL*8 :: TFULLSTRAIN,TFULLMATERIAL,TFULLHESS,TFULLGEOMETRIC
         REAL*8 :: FLOCAL(18),KLOCAL(18,18),FDRILL(18)
+        REAL*8 :: HN(3),GDRILL
        CALL mitc3p_tl_bubble_equilibrium_mode(XG,DU,ROT,VBUB,H,E,NU,
      &     1.D-8,30,ENERGY,FLOCAL,KLOCAL,VBOUT,NITER,IFAIL,IELEM,
      &     ITIMER,1,TTOTAL,TLOOP,TFINAL,THESS,TSTRAIN,TMATERIAL,
@@ -2685,8 +2686,9 @@ C     the local resultants back through the element offset transform.
      &     TFULLGEOMETRIC)
        IF(IFAIL.NE.0) RETURN
        F18=MATMUL(TRANSPOSE(AOFF),FLOCAL)
-       CALL mitc3p_tl_drilling_force(XG,DU,ROT,E/(2.D0*(1.D0+NU))*H,
-     &     FDRILL)
+       HN=H
+       CALL mitc3p_drill_gamma(XG,HN,E/(2.D0*(1.D0+NU)),GDRILL)
+       CALL mitc3p_tl_drilling_force(XG,DU,ROT,GDRILL,FDRILL)
        F18=F18+MATMUL(TRANSPOSE(AOFF),FDRILL)
        RETURN
        END
@@ -3615,6 +3617,25 @@ C     Build the six published shear-tie rows in covariant coordinates.
       RETURN
       END
 
+      SUBROUTINE mitc3p_drill_gamma(XG,HN,G,GAMMA)
+C     Drilling coefficient G*h*min(1,h**2/A), as in mitc4p_drill_gamma.
+C     The membrane value G*h over-constrains the nodal rotations of thin
+C     shells whose elements are not coplanar, because bending rotations
+C     then have components about the neighbouring normals.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(3,3),HN(3),G
+      REAL*8, INTENT(OUT) :: GAMMA
+      REAL*8 :: V1(3),V2(3),VN(3),H,AREA
+      H=SUM(HN)/3.D0
+      V1=XG(2,:)-XG(1,:)
+      V2=XG(3,:)-XG(1,:)
+      VN(1)=V1(2)*V2(3)-V1(3)*V2(2)
+      VN(2)=V1(3)*V2(1)-V1(1)*V2(3)
+      VN(3)=V1(1)*V2(2)-V1(2)*V2(1)
+      AREA=0.5D0*SQRT(DOT_PRODUCT(VN,VN))
+      GAMMA=G*H*MIN(1.D0,H*H/MAX(AREA,1.D-300))
+      RETURN
+      END
       SUBROUTINE mitc3p_k20_nodal(X,HN,E,NU,K)
 C     Linear flat-facet MITC3+ stiffness before bubble condensation.
 C     Corner order is (1-r-s,r,s); nodal DOFs are (u,v,w,rx,ry,rz).
@@ -3697,6 +3718,7 @@ C     Build the six published shear-tie rows in covariant coordinates.
      &     BWORK,BSTE)
       CALL mitc3p_bshear(JI,J,1.D0/3.D0+D,1.D0/3.D0+D,
      &     BRTF,BSTF)
+      CALL mitc3p_drill_gamma(X,HN,GMOD,GMA)
       K=0.D0
       DO G=1,7
         R=RQ(G)
@@ -3707,7 +3729,6 @@ C     Build the six published shear-tie rows in covariant coordinates.
         DSL=0.D0
         DSL(1,1)=5.D0*GMOD*THICK/6.D0
         DSL(2,2)=DSL(1,1)
-        GMA=GMOD*THICK
         H(1)=1.D0-R-S
         H(2)=R
         H(3)=S

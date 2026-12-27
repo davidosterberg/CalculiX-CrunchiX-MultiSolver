@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Check native S4 on warped elements against published reference solutions.
+"""Check native S3 and S4 on warped shells against published reference solutions.
 
 Linear: MacNeal-Harder twisted beam (thick and thin) and a pinched hemisphere
 with a distorted mesh. Nonlinear: the hemisphere at P=400, compared with the
-converged and MITC4+ results of Ko, Lee and Bathe, Comput. Struct. 185 (2017)
-1-14, Fig. 18(a). The former membrane field gives -uA=6.1 on that mesh.
+converged result of Ko, Lee and Bathe, Comput. Struct. 185 (2017) 1-14,
+Fig. 18. A membrane-sized drilling stiffness gives -uA of 5.1 for S4 (8x8)
+and 6.1 for S3 (12x12) instead of 8.15.
 """
 
 from __future__ import annotations
@@ -26,15 +27,18 @@ def grid(nx: int, ny: int, shape) -> tuple[list[Point], list[tuple[int, ...]]]:
     return points, quads
 
 
-def solve(exe: Path, folder: Path, job: str, mesh, thick: float, elastic: tuple[float, float],
+def solve(exe: Path, folder: Path, kind: str, job: str, mesh, thick: float, elastic: tuple[float, float],
           fixed: list[tuple[int, int, int]], loads: list[tuple[int, int, float]],
           step: list[str]) -> dict[int, list[float]]:
-    points, quads = mesh
+    points, elements = mesh
+    if kind == "S3":
+        elements = [t for a, b, c, d in elements for t in ((a, b, c), (a, c, d))]
+    job = f"{kind}_{job}"
     lines = ["*NODE,NSET=N"] + [f"{n + 1},{x:.12g},{y:.12g},{z:.12g}"
                                 for n, (x, y, z) in enumerate(points)]
-    lines += ["*ELEMENT,TYPE=S4,ELSET=E"]
-    lines += [f"{k + 1}," + ",".join(map(str, q)) for k, q in enumerate(quads)]
-    lines += ["*SHELL SECTION,ELSET=E,MATERIAL=M,FORM=MITC4+", f"{thick}",
+    lines += [f"*ELEMENT,TYPE={kind},ELSET=E"]
+    lines += [f"{k + 1}," + ",".join(map(str, q)) for k, q in enumerate(elements)]
+    lines += ["*SHELL SECTION,ELSET=E,MATERIAL=M,FORM={}".format("MITC4+" if kind == "S4" else "MITC3+"), f"{thick}",
               "*MATERIAL,NAME=M", "*ELASTIC", f"{elastic[0]},{elastic[1]}", "*BOUNDARY"]
     lines += [f"{n},{a},{b}" for n, a, b in fixed] + step + ["*CLOAD"]
     lines += [f"{n},{d},{f:.12g}" for n, d, f in loads]
@@ -56,7 +60,7 @@ def check(name: str, value: float, reference: float, tolerance: float) -> None:
     print(f"PASS {name}: ratio to reference {ratio:.4f}")
 
 
-def twisted(exe: Path, folder: Path, thick: float, reference: tuple[float, float]) -> None:
+def twisted(exe: Path, folder: Path, kind: str, thick: float, reference: tuple[float, float]) -> None:
     nx, ny = 48, 8
 
     def shape(x: float, y: float) -> Point:
@@ -69,12 +73,12 @@ def twisted(exe: Path, folder: Path, thick: float, reference: tuple[float, float
     total = 1.0 if thick > 0.1 else 1e-6
     for name, dof, ref in (("in-plane", 3, reference[0]), ("out-of-plane", 2, reference[1])):
         loads = [(n, dof, total / ny * (0.5 if n in (tip[0], tip[-1]) else 1)) for n in tip]
-        u = solve(exe, folder, f"twist_{dof}_{int(thick * 1e4)}", mesh, thick, (29e6, 0.22),
+        u = solve(exe, folder, kind, f"twist_{dof}_{int(thick * 1e4)}", mesh, thick, (29e6, 0.22),
                   root, loads, ["*STEP", "*STATIC"])
-        check(f"linear twisted beam t={thick} {name}", u[tip[ny // 2]][dof - 1], ref, 0.03)
+        check(f"{kind} linear twisted beam t={thick} {name}", u[tip[ny // 2]][dof - 1], ref, 0.03)
 
 
-def hemisphere(exe: Path, folder: Path, n: int, distortion: float, force: float,
+def hemisphere(exe: Path, folder: Path, kind: str, n: int, distortion: float, force: float,
                step: list[str], job: str) -> tuple[float, float]:
     def warp(t: float, amount: float) -> float:
         return t + amount * t * (1 - t)
@@ -90,7 +94,7 @@ def hemisphere(exe: Path, folder: Path, n: int, distortion: float, force: float,
     for k in range(n + 1):
         left, right = 1 + (n + 1) * k, (n + 1) * (k + 1)
         fixed += [(left, d, d) for d in (2, 4, 6)] + [(right, d, d) for d in (1, 5, 6)]
-    u = solve(exe, folder, job, grid(n, n, shape), 0.04, (6.825e7, 0.3), fixed,
+    u = solve(exe, folder, kind, job, grid(n, n, shape), 0.04, (6.825e7, 0.3), fixed,
               [(1, 1, -force / 2), (n + 1, 2, force / 2)], step)
     return -u[1][0], u[n + 1][1]
 
@@ -101,14 +105,15 @@ def main() -> int:
     exe = parser.parse_args().ccx.resolve()
     with tempfile.TemporaryDirectory(prefix="ccx-mitc4p-warped-") as temp:
         folder = Path(temp)
-        twisted(exe, folder, 0.32, (5.424e-3, 1.754e-3))
-        twisted(exe, folder, 0.0032, (5.256e-3, 1.294e-3))
-        u, _ = hemisphere(exe, folder, 16, 0.6, 2.0, ["*STEP", "*STATIC"], "hemi_linear")
-        check("linear hemisphere, distorted 16x16 mesh", u, 0.0940, 0.03)
-        u, v = hemisphere(exe, folder, 8, 0.0, 400.0,
-                          ["*STEP,NLGEOM,INC=500", "*STATIC", "0.05,1.,1e-6,0.05"], "hemi_nl")
-        check("NLGEOM hemisphere 8x8, P=400, -uA", u, 8.15, 0.04)
-        check("NLGEOM hemisphere 8x8, P=400, vB", v, 4.07, 0.04)
+        for kind, n in (("S3", 12), ("S4", 8)):
+            twisted(exe, folder, kind, 0.32, (5.424e-3, 1.754e-3))
+            twisted(exe, folder, kind, 0.0032, (5.256e-3, 1.294e-3))
+            u, _ = hemisphere(exe, folder, kind, 16, 0.6, 2.0, ["*STEP", "*STATIC"], "linear")
+            check(f"{kind} linear hemisphere, distorted 16x16 mesh", u, 0.0940, 0.03)
+            u, v = hemisphere(exe, folder, kind, n, 0.0, 400.0,
+                              ["*STEP,NLGEOM,INC=500", "*STATIC", "0.05,1.,1e-6,0.05"], "nl")
+            check(f"{kind} NLGEOM hemisphere {n}x{n}, P=400, -uA", u, 8.15, 0.04)
+            check(f"{kind} NLGEOM hemisphere {n}x{n}, P=400, vB", v, 4.07, 0.04)
     return 0
 
 

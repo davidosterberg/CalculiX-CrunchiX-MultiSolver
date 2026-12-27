@@ -381,6 +381,13 @@ for thinner and too stiff for thicker shells. Nonlinear S3 results from before
 this correction should be rechecked, especially for short or thick members.
 `run_native_linear_limit_test.py` guards it in two unit systems.
 
+S3 and S4 use the same drilling coefficient rule, `G*h*min(1,h**2/A)`
+(`mitc3p_drill_gamma`, `mitc4p_drill_gamma`), in linear and `NLGEOM` analysis.
+With the former `G*h`, S3 locked on thin warped or curved shells: the thin
+twisted beam gave 1.5% (12x2) to 70% (48x8) of the reference deflection, and
+the hemisphere at P=400 55% on an 8x8 mesh. `run_native_warped_test.py` covers
+both elements.
+
 The bubble solve accepts a residual above its relative tolerance only when
 Newton has stopped improving and the residual is below the rounding bound of
 the evaluated force (`mitc3p_tl_bubble_noise`); lightly loaded elements could

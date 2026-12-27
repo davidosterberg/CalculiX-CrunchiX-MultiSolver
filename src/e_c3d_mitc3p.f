@@ -36,7 +36,7 @@
       character*80 matname(*),amat
       character*20 sideload(*)
         real*8 xload(2,*),xcur(3,3),pres,fpres(18),kpres(18,18)
-        real*8 hn(3)
+        real*8 hn(3),gdrill
 
        if(element_state_length.gt.0) then
         if(element_state_schema.ne.1.or.element_state_length.lt.3) then
@@ -193,14 +193,15 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
 C       Keep the force and tangent in the element kernel's total
 C       rotation-vector coordinates. The active solver update is additive;
 C       the left-composed addshell update is dormant.
-        call mitc3p_tl_drilling_force(xg,du,rot,g*h,fdrill)
+        call mitc3p_drill_gamma(xg,hn,g,gdrill)
+        call mitc3p_tl_drilling_force(xg,du,rot,gdrill,fdrill)
         f18=f18+matmul(transpose(aoff),fdrill)
 C       ff is accumulated into fext during RHS assembly, whereas the
 C       nonlinear internal force is recovered separately by resultsmech.
 C       Keep applied pressure/body terms below in ff but do not leak the
 C       internal-force reconstruction correction into fext.
         ktl=matmul(transpose(aoff),matmul(ktl,aoff))
-        call mitc3p_tl_drilling_tangent(xg,du,rot,g*h,kdrill)
+        call mitc3p_tl_drilling_tangent(xg,du,rot,gdrill,kdrill)
         ktl=ktl+matmul(transpose(aoff),matmul(kdrill,aoff))
         if(rhsi.eq.1) then
           ff(1:18)=0.d0
