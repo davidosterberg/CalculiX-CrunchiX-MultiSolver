@@ -31,7 +31,7 @@ void remastructar(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 		  ITG *neq, ITG *nzs,ITG *nmethod, ITG *ithermal,
 		  ITG *iperturb, ITG *mass, ITG *mi, ITG *ics, double *cs,
 		  ITG *mcs,ITG *mortar,char *typeboun,ITG *iit,
-		  ITG *network,ITG *iexpl,ITG *ielmat,char *matname){
+		  ITG *network,ITG *iexpl,ITG *ielmat,char *matname,ITG *ielform){
 
     /* reconstructs the nonzero locations in the stiffness and mass
        matrix after a change in MPC's or the generation of contact
@@ -70,7 +70,7 @@ void remastructar(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
 	NNEW(ipointer,ITG,mt**nk);
     
-	mastruct(nk,kon,ipkon,lakon,NULL,ne,nodeboun,ndirboun,nboun,ipompc,
+	mastruct(nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,nboun,ipompc,
 		 nodempc,nmpc,nactdof,icol,jq,&mast1,&irow,isolver,neq,
 		 ikmpc,ilmpc,ipointer,nzs,nmethod,ithermal,
 		 ikboun,ilboun,iperturb,mi,mortar,typeboun,labmpc,

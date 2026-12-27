@@ -9,6 +9,10 @@
 * The mean transverse shear stress of a cantilever balances the tip load.
 * NLGEOM with OFFSET matches the linear result at small load, and at large
   rotation the midsurface shape does not depend on where the nodes are.
+* NLGEOM stresses follow the turned shell, also in the output at the end of the
+  step (FREQUENCY larger than the number of increments).
+* A strip deflects the same if solid blocks elsewhere in the model are in contact
+  (the matrix structure is rebuilt then).
 * S4 with NLGEOM converges for a large deflection in millimetres.
 """
 
@@ -195,6 +199,49 @@ def offset_rotation(exe: Path, folder: Path, kind: str, load: str) -> None:
           f"{kind} OFFSET, {load}: tip rotation {turn:.2f} rad, midsurface difference {err / thick:.1e} h")
 
 
+def turned_stress(exe: Path, folder: Path, kind: str) -> None:
+    """Stretch a strip by 0.1% while turning it by 90 degrees about y."""
+    xy, lines = strip(kind, 1, 1, 2.0, 1.0, 0.1)
+    lines[lines.index("*ELASTIC") + 1] = "1000.,0."
+    steps = 40
+    for name, f in (("C", lambda t: 1 - math.cos(math.pi / 2 * t)), ("S", lambda t: math.sin(math.pi / 2 * t))):
+        pairs = [f"{k / steps:.6g},{f(k / steps):.10g}" for k in range(steps + 1)]
+        lines += [f"*AMPLITUDE,NAME={name}"] + [",".join(pairs[k:k + 4]) for k in range(0, steps + 1, 4)]
+    lines += ["*STEP,NLGEOM,INC=100", "*STATIC,DIRECT", "0.05,1.", "*BOUNDARY,AMPLITUDE=C"]
+    lines += [f"{n},1,1,{-x}" for n, (x, _) in xy.items()] + ["*BOUNDARY,AMPLITUDE=S"]
+    lines += [f"{n},3,3,{-1.001 * x}" for n, (x, _) in xy.items()] + ["*BOUNDARY"]
+    lines += [f"{n},5,5,{math.pi / 2:.14g}" for n in xy] + ["1,2,2", "2,2,2", "1,4,4", "3,4,4", "1,6,6", "3,6,6"]
+    lines += ["*EL PRINT,ELSET=E,GLOBAL=YES,FREQUENCY=100", "S", "*END STEP"]
+    rows = table(solve(exe, folder, f"turned_{kind}", lines), "stresses", 2)
+    error = max(abs(v - e) for row in rows.values() for v, e in zip(row, (0, 0, 1.0015, 0, 0, 0)))
+    check(error < 1e-4, f"{kind} NLGEOM stress of a strip turned by 90 degrees: error {error:.1e}")
+
+
+def beside_contact(exe: Path, folder: Path, kind: str) -> None:
+    tips = []
+    for contact in (False, True):
+        xy, lines = strip(kind, 20, 1, 10.0, 1.0, 0.1)
+        if contact:
+            blocks = [(20 + x, y, z) for x, y, z in
+                      [(x, y, z) for z in (0, 1) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                      + [(x, y, z) for z in (1, 2) for x, y in ((0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9))]]
+            lines += ["*NODE,NSET=B"] + [f"{101 + k},{x},{y},{z}" for k, (x, y, z) in enumerate(blocks)]
+            lines += ["*ELEMENT,TYPE=C3D8,ELSET=BLOCK", "101," + ",".join(map(str, range(101, 109))),
+                      "102," + ",".join(map(str, range(109, 117))), "*SOLID SECTION,ELSET=BLOCK,MATERIAL=M",
+                      "*SURFACE,NAME=MASTER", "101,S2", "*SURFACE,NAME=SLAVE", "102,S1",
+                      "*SURFACE INTERACTION,NAME=I", "*SURFACE BEHAVIOR,PRESSURE-OVERCLOSURE=LINEAR", "1.E6,1.",
+                      "*FRICTION", "0.3,1.E5", "*CONTACT PAIR,INTERACTION=I,TYPE=SURFACE TO SURFACE", "SLAVE,MASTER",
+                      "*BOUNDARY", "101,1,3", "102,1,3", "103,1,3", "104,1,3"]
+            lines += [f"{n},1,2" for n in range(113, 117)]
+        lines += ["*BOUNDARY", "1,1,6", "22,1,6", "*STEP,NLGEOM,INC=300", "*STATIC", "0.1,1.,1e-6,0.1",
+                  "*CLOAD", "21,3,0.6", "42,3,0.6"]
+        lines += [f"{n},3,-100." for n in range(113, 117)] if contact else []
+        lines += ["*NODE PRINT,NSET=N,FREQUENCY=1000", "U", "*END STEP"]
+        tips.append(table(solve(exe, folder, f"beside_{kind}_{int(contact)}", lines), "displacements", 1)[(21,)][2])
+    check(tips[0] > 5 and abs(tips[1] / tips[0] - 1) < 1e-3,
+          f"{kind} deflection with contact elsewhere in the model: {tips[1]:.4f}, without {tips[0]:.4f}")
+
+
 def elastica(exe: Path, folder: Path) -> None:
     length, width, thick = 1000.0, 1000 / 6, 10.0
     ei = E * width * thick**3 / 12
@@ -222,6 +269,8 @@ def main() -> int:
             coordinates(exe, folder, kind)
             shear(exe, folder, kind)
             offset(exe, folder, kind)
+            turned_stress(exe, folder, kind)
+            beside_contact(exe, folder, kind)
             offset_rotation(exe, folder, kind, "weight")
             offset_rotation(exe, folder, kind, "moment")
         elastica(exe, folder)

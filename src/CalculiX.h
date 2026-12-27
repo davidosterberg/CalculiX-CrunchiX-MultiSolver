@@ -4031,7 +4031,7 @@ void remastruct(ITG *ipompc,double **coefmpcp,ITG **nodempcp,ITG *nmpc,
 		char *typeboun,double **cvp,double **cvinip,ITG *iit,
 		ITG *network,ITG *itiefac,ITG *ne0,ITG *nkon0,ITG *nintpoint,
 		ITG *islavsurf,double *pmastsurf,char*tieset,ITG *ntie,
-		ITG *num_cpus,ITG *ielmat,char *matname);
+		ITG *num_cpus,ITG *ielmat,char *matname,ITG *ielform);
 
 void remastructar(ITG *ipompc,double **coefmpcp,ITG **nodempcp,ITG *nmpc,
 		  ITG *mpcfree,ITG *nodeboun,ITG *ndirboun,ITG *nboun,
@@ -4043,7 +4043,7 @@ void remastructar(ITG *ipompc,double **coefmpcp,ITG **nodempcp,ITG *nmpc,
 		  ITG *neq,ITG *nzs,ITG *nmethod,ITG *ithermal,
 		  ITG *iperturb,ITG *mass,ITG *mi,ITG *ics,double *cs,
 		  ITG *mcs,ITG *mortar,char *typeboun,ITG *iit,ITG *network,
-		  ITG *iexpl,ITG *ielmat,char *matname);
+		  ITG *iexpl,ITG *ielmat,char *matname,ITG *ielform);
 
 void remastructem(ITG *ipompc,double **coefmpcp,ITG **nodempcp,ITG *nmpc,
               ITG *mpcfree,ITG *nodeboun,ITG *ndirboun,ITG *nboun,

@@ -389,7 +389,8 @@ C     faces. Stress/strain tensors are returned in global axes.
       SUBROUTINE mitc4p_recover_field(XG,DU,ROT,HN,E,NU,NONLIN,ST,EP)
 C     Section stress and strain from the element's own assumed strain
 C     field at the four Gauss points, bottom then top face, in global
-C     axes (xx,yy,zz,xy,xz,yz). NONLIN=0 uses its linear part.
+C     axes (xx,yy,zz,xy,xz,yz). NONLIN=0 uses its linear part; NONLIN=1
+C     returns Cauchy stress and Green-Lagrange strain, like S3.
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),HN(4),E,NU
       INTEGER, INTENT(IN) :: NONLIN
@@ -437,6 +438,8 @@ C           Zero normal stress, Poisson contraction in the thickness.
             SL(3,:)=(/SV(4),SV(5),0.D0/)
             SG=MATMUL(TRANSPOSE(RLOC),MATMUL(SL,RLOC))
             EG=MATMUL(TRANSPOSE(RLOC),MATMUL(EL,RLOC))
+            IF(NONLIN.EQ.1) CALL mitc4p_push_stress(XG,DU,ROT,HN,
+     &           Q(I),Q(J),ZETA,SG)
             K=2*(I+2*(J-1)-1)+ISIDE
             ST(:,K)=(/SG(1,1),SG(2,2),SG(3,3),SG(1,2),
      &           SG(1,3),SG(2,3)/)
@@ -445,6 +448,46 @@ C           Zero normal stress, Poisson contraction in the thickness.
           ENDDO
         ENDDO
       ENDDO
+      RETURN
+      END
+
+      SUBROUTINE mitc4p_push_stress(XG,DU,ROT,HN,R,S,ZETA,SG)
+C     Cauchy stress F*SG*F^T/J from second Piola-Kirchhoff stress SG in
+C     global axes, with F from the current and reference base vectors.
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: XG(4,3),DU(3,4),ROT(3,4),HN(4),R,S,ZETA
+      REAL*8, INTENT(INOUT) :: SG(3,3)
+      REAL*8 :: N(4),DR(4),DS(4),H,VN0(3),V(3),DV(3,3),G0(3,3),G(3,3)
+      REAL*8 :: GI(3,3),C(3),F(3,3),DET0,DET
+      INTEGER :: I,K,L,M
+      CALL mitc4p_thickness(R,S,HN,H)
+      CALL mitc4p_shape(R,S,N,DR,DS)
+      CALL mitc4p_normal(XG,VN0)
+      G0(:,1)=MATMUL(DR,XG)
+      G0(:,2)=MATMUL(DS,XG)
+      G0(:,3)=0.5D0*H*VN0
+      G(:,1)=G0(:,1)+MATMUL(DU,DR)
+      G(:,2)=G0(:,2)+MATMUL(DU,DS)
+      G(:,3)=0.D0
+      DO I=1,4
+        CALL mitc4p_director_state(VN0,ROT(:,I),V,DV)
+        G(:,1)=G(:,1)+0.5D0*ZETA*H*DR(I)*V
+        G(:,2)=G(:,2)+0.5D0*ZETA*H*DS(I)*V
+        G(:,3)=G(:,3)+0.5D0*H*N(I)*V
+      ENDDO
+      DO K=1,3
+        L=MOD(K,3)+1
+        M=MOD(L,3)+1
+        CALL mitc4p_cross(G0(1,L),G0(1,M),C)
+        GI(K,:)=C
+      ENDDO
+      DET0=DOT_PRODUCT(G0(:,1),GI(1,:))
+      GI=GI/DET0
+      CALL mitc4p_cross(G(1,2),G(1,3),C)
+      DET=DOT_PRODUCT(G(:,1),C)/DET0
+      IF(DET.LE.1.D-12) RETURN
+      F=MATMUL(G,GI)
+      SG=MATMUL(F,MATMUL(SG,TRANSPOSE(F)))/DET
       RETURN
       END
 

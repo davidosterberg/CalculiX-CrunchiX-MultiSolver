@@ -461,6 +461,19 @@ Remaining `OFFSET` limits, for S3 and S4:
   Linear strips tapered from 0.5 to 0.3 over a length of 10 changed by at most
   0.04% in deflection and peak stress; closed sections and `NLGEOM` are untested.
 
+### Solver paths of native shells in `NLGEOM`
+
+- `S` output is Cauchy stress in global axes for S3 and S4, at every output time.
+  Before this was corrected, S4 wrote second Piola-Kirchhoff stress in undeformed
+  axes, and the output at the end of a step used the linear strain formula if the
+  last increment was not printed by itself (`FREQUENCY` larger than 1, time
+  points). Displacements were not affected.
+- Contact and nonlinear MPCs rebuild the matrix structure (`remastruct`,
+  `remastructar`), which now knows the native formulations. Before, the native
+  shells of such a model had no equations and stayed undeformed without a message.
+- Contact surfaces on native shells do not work; such jobs stop in the solver.
+  Cyclic symmetry modes (nodal diameters) are rejected.
+
 ### Orthotropic laminae and laminates (S3)
 
 `*SHELL SECTION, COMPOSITE` has the same input as for S8R: per layer the

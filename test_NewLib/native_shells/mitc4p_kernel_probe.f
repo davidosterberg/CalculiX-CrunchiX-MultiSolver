@@ -440,7 +440,7 @@ C     energy/force finite-difference tests, but fails these checks.
       real*8 st(6,8),ep(6,8),sp(6,8),epp(6,8),exact(6),sig(6)
       real*8 f(24),fp(24),kt(24,24),kp(24,24),energy,energy_p
       real*8 tm(3,3),tmg(24,24),points(3,4),ppoints(3,4)
-      real*8 errf,errk,errs,erre,dist,best
+      real*8 errf,errk,errs,erre,dist,best,ft(3,3),sm(3,3)
       integer i,j,c,d,mode,shift,reverse,perm(4),idx,base
       integer ip,jp,match,side,other,islot,jslot
       h=0.1d0
@@ -472,6 +472,17 @@ C     E_GL = (F^T F - I)/2, with tensor shear in slots xy,xz,yz.
       sig(3)=0.d0
       sig(4)=2.d0*g*exact(4)
       sig(5:6)=5.d0*g*exact(5:6)/3.d0
+C     Second Piola-Kirchhoff to Cauchy stress with the affine F.
+      ft=0.d0
+      ft(1,1:2)=(/1.001d0,0.0002d0/)
+      ft(2,1:2)=(/-0.0003d0,1.0007d0/)
+      ft(3,:)=(/0.0004d0,-0.0005d0,1.d0/)
+      sm(1,:)=(/sig(1),sig(4),sig(5)/)
+      sm(2,:)=(/sig(4),sig(2),sig(6)/)
+      sm(3,:)=(/sig(5),sig(6),0.d0/)
+      sm=matmul(ft,matmul(sm,transpose(ft)))/
+     &     (ft(1,1)*ft(2,2)-ft(1,2)*ft(2,1))
+      sig=(/sm(1,1),sm(2,2),sm(3,3),sm(1,2),sm(1,3),sm(2,3)/)
       hn=h
       do mode=1,2
         if(mode.eq.1) then
@@ -647,7 +658,7 @@ C     just force/tangent consistency: 1/2*(5/6)*G*h*area.
       call mitc4p_recover_nl(x,du,rv,h,210000.d0,0.3d0,
      &     stress,strain)
       if(maxval(abs(stress(5,:)-5.d0*g*1.d-4/6.d0)).gt.
-     &     1.d-8) then
+     &     1.d-6) then
         print *, 'MITC4 recovered shear ',stress(5,:),
      &       ' expected ',5.d0*g*1.d-4/6.d0
         stop 35

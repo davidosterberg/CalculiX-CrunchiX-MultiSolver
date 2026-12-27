@@ -1391,6 +1391,13 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
       NNEW(ipointer,ITG,8**nk);
       
       if(*nmethod==13){nmethodl=2;}else{nmethodl=*nmethod;}
+      /* the matrix structure for nodal diameters has no native shells */
+      for(i=0;i<*ne;i++){
+	if(ielform[i]>0){
+	  printf(" *ERROR: cyclic symmetry modes are not supported for native S3/S4 shells\n");
+	  FORTRAN(stop,());
+	}
+      }
       mastructcs(nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,nboun,
 		 ipompc,nodempc,&nmpc,nactdof,icol,jq,&mast1,&irow,&isolver,
 		 neq,ikmpc,ilmpc,ipointer,nzs,&nmethodl,

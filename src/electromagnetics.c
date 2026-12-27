@@ -469,7 +469,7 @@ void electromagnetics(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,
 	     &adb,&aub,ithermalact,iperturb,mass,mi,iexpl,&mortar,
              typeboun,&cv,&cvini,&iit,network,itiefac,&ne0,&nkon0,
 	     nintpoint,islavsurf,pmastsurf,tieset,ntie,&num_cpus,
-	     ielmat,matname);
+	     ielmat,matname,NULL);
   
   /* invert nactdof */
   

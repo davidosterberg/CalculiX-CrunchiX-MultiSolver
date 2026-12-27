@@ -126,10 +126,10 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	if(ipkon[i]<0) continue;
 	if(strcmp1(&lakon[8*i],"F")==0)continue;
 	indexe=ipkon[i];
-	if((ielform!=NULL)&&(ielform[i]==1)&&
-	   (strcmp1(&lakon[8*i],"S4")==0)){nope=4;ndof=6;}
-	else if((ielform!=NULL)&&(ielform[i]==2)&&
-		(strcmp1(&lakon[8*i],"S3")==0)){nope=3;ndof=6;}
+	if((ielform!=NULL)&&(strcmp1(&lakon[8*i],"S4")==0)&&
+	   (ielform[i]==1)){nope=4;ndof=6;}
+	else if((ielform!=NULL)&&(strcmp1(&lakon[8*i],"S3")==0)&&
+		(ielform[i]==2)){nope=3;ndof=6;}
 	else if(strcmp1(&lakon[8*i],"U")==0){
 	  if((strcmp1(&lakon[8*i+1],"1")==0)||
 	     (strcmp1(&lakon[8*i+1],"S45")==0)||
@@ -361,10 +361,10 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
       if(ipkon[i]<0) continue;
       if(strcmp1(&lakon[8*i],"F")==0)continue;
       indexe=ipkon[i];
-	if((ielform!=NULL)&&(ielform[i]==1)&&
-	   (strcmp1(&lakon[8*i],"S4")==0)){nope=4;ndof=6;}
-	else if((ielform!=NULL)&&(ielform[i]==2)&&
-		(strcmp1(&lakon[8*i],"S3")==0)){nope=3;ndof=6;}
+	if((ielform!=NULL)&&(strcmp1(&lakon[8*i],"S4")==0)&&
+	   (ielform[i]==1)){nope=4;ndof=6;}
+	else if((ielform!=NULL)&&(strcmp1(&lakon[8*i],"S3")==0)&&
+		(ielform[i]==2)){nope=3;ndof=6;}
       else if(strcmp1(&lakon[8*i],"U")==0){
 	if((strcmp1(&lakon[8*i+1],"1")==0)||
 	   (strcmp1(&lakon[8*i+1],"S45")==0)||
