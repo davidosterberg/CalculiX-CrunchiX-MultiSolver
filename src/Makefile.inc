@@ -1056,6 +1056,7 @@ frdheader.c \
 frdselect.c \
 frd_sen.c \
 elvtu.c \
+mitc_normals.c \
 frdset.c \
 frdvector.c \
 frecord.c \

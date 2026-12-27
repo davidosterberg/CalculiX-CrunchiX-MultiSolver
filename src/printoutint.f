@@ -674,7 +674,8 @@ c     &              (stx(k,j,nelel),k=1,6)
      &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
      &  tmg3(18,18),h,coords(3),orab(7,*),t(6),tl(6),fr(6),a(3,3),z,
      &  tcoord(4),ccoord(3,4),tsum,
-     &  st(6,8*mi(3)),ep(6,8*mi(3)),ur(4,mi(3))
+     &  st(6,8*mi(3)),ep(6,8*mi(3)),ur(4,mi(3)),
+     &  xr4(4,3),xr3(3,3),hc(4),an(3,4)
 !
       save warned
       data warned /.false./
@@ -750,8 +751,18 @@ c     &              (stx(k,j,nelel),k=1,6)
             enddo
          enddo
          if(nope.eq.4) then
+            xr4=xg4
+            do i=1,4
+               hc(i)=sum(thickn(1:nlayer,i))
+            enddo
+            call mitc_midsurface(4,nelem,xr4,hc,offset,xg4,an)
             call mitc4p_csys(xg4,tm,tmg4)
          else
+            xr3=xg3
+            do i=1,3
+               hc(i)=sum(thickn(1:nlayer,i))
+            enddo
+            call mitc_midsurface(3,nelem,xr3,hc,offset,xg3,an)
             call mitc3p_csys(xg3,tm,tmg3)
          endif
          tsum=0.d0
@@ -784,11 +795,15 @@ c     &              (stx(k,j,nelel),k=1,6)
             do k=1,3
                ccoord(k,ip)=0.d0
                do i=1,nope
-                  ccoord(k,ip)=ccoord(k,ip)+shp(i)*co(k,konl(i))
+                  if(nope.eq.4) then
+                     ccoord(k,ip)=ccoord(k,ip)+shp(i)*xg4(i,k)
+                  else
+                     ccoord(k,ip)=ccoord(k,ip)+shp(i)*xg3(i,k)
+                  endif
                enddo
             enddo
          enddo
-         z=-0.5d0-offset
+         z=-0.5d0
          do l=1,nlayer
             do ip=1,nope
                do iside=1,2

@@ -879,6 +879,10 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     SFREE(idefforc);SFREE(idefload);SFREE(idefbody);
 
     if(istat<0) break;
+
+    /* shared normals of native shells with OFFSET */
+
+    mitc_normals_create(co,nk,kon,ipkon,lakon,ielform,ne,ielprop,prop);
   
     /* assigning the body forces to the elements */ 
 

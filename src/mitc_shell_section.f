@@ -244,24 +244,153 @@
       return
       end
 !
-      subroutine mitc_inertia_load(nope,xg,hn,offcg,tn,ucg,bodyfx,omx,
-     &     p1,p2,mg,fb,kc)
+      subroutine mitc_midsurface(nope,nelem,xr,hn,offset,xm,an)
+!
+!     nodes xm of the midsurface of a native shell and the normals an at
+!     its corners: xm(i,:)=xr(i,:)-offset*hn(i)*an(:,i), xr: nodes. The
+!     normals are shared by the elements of a smooth shell, see
+!     mitc_normals.c, so that their midsurfaces fit together
+!
+      implicit none
+!
+      integer nope,nelem,found,i
+!
+      real*8 xr(nope,3),hn(*),offset,xm(nope,3),an(3,nope),dum,
+     &     tm(3,3),tmg4(24,24),tmg3(18,18)
+!
+      call mitc_corner_normals(nelem,nope,an,dum,found)
+      if(found.eq.0) then
+        if(nope.eq.4) then
+          call mitc4p_csys(xr,tm,tmg4)
+        else
+          call mitc3p_csys(xr,tm,tmg3)
+        endif
+        do i=1,nope
+          an(:,i)=tm(3,:)
+        enddo
+      endif
+      do i=1,nope
+        xm(i,:)=xr(i,:)-offset*hn(i)*an(:,i)
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_arm_matrix(nope,arm,t)
+!
+!     displacements of points at the distance arm(:,i) from the nodes, for
+!     small rotations: u+theta x arm = t*(u,theta)
+!
+      implicit none
+!
+      integer nope,i,b
+!
+      real*8 arm(3,nope),t(6*nope,6*nope)
+!
+      t=0.d0
+      do i=1,6*nope
+        t(i,i)=1.d0
+      enddo
+      do i=1,nope
+        b=6*(i-1)
+        t(b+1,b+5)=arm(3,i)
+        t(b+1,b+6)=-arm(2,i)
+        t(b+2,b+4)=-arm(3,i)
+        t(b+2,b+6)=arm(1,i)
+        t(b+3,b+4)=arm(2,i)
+        t(b+3,b+5)=-arm(1,i)
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_arm_transform(nope,arm,k)
+!
+!     matrix k of the points at the arms, for the nodes
+!
+      implicit none
+!
+      integer nope
+!
+      real*8 arm(3,nope),k(6*nope,6*nope),t(6*nope,6*nope)
+!
+      if(maxval(dabs(arm)).eq.0.d0) return
+      call mitc_arm_matrix(nope,arm,t)
+      k=matmul(transpose(t),matmul(k,t))
+!
+      return
+      end
+!
+      subroutine mitc_arm_state(nope,arm,ul,um,t)
+!
+!     like mitc_arm_matrix for finite rotations, with which the arms turn:
+!     um=u+R(theta)*arm-arm and its derivative t
+!
+      implicit none
+!
+      integer nope,i,b
+!
+      real*8 arm(3,nope),ul(6*nope),um(6*nope),t(6*nope,6*nope),v(3),
+     &     dv(3,3)
+!
+      call mitc_arm_matrix(nope,arm,t)
+      um=ul
+      if(maxval(dabs(arm)).eq.0.d0) return
+      do i=1,nope
+        b=6*(i-1)
+        call mitc4p_director_state(arm(1,i),ul(b+4),v,dv)
+        t(b+1:b+3,b+4:b+6)=dv
+        um(b+1:b+3)=ul(b+1:b+3)+(v-arm(:,i))
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_arm_tangent(nope,arm,ul,fm,t,k)
+!
+!     tangent k of the points at the arms, for the nodes: t^T*k*t plus the
+!     second derivative of the arms with the forces fm at these points
+!
+      implicit none
+!
+      integer nope,i,l,m,b
+!
+      real*8 arm(3,nope),ul(6*nope),fm(6*nope),t(6*nope,6*nope),
+     &     k(6*nope,6*nope),hv(3,3,3)
+!
+      if(maxval(dabs(arm)).eq.0.d0) return
+      k=matmul(transpose(t),matmul(k,t))
+      do i=1,nope
+        b=6*(i-1)
+        call mitc4p_director_hessian(arm(1,i),ul(b+4),hv)
+        do m=1,3
+          do l=1,3
+            k(b+3+l,b+3+m)=k(b+3+l,b+3+m)+
+     &           dot_product(fm(b+1:b+3),hv(:,l,m))
+          enddo
+        enddo
+      enddo
+!
+      return
+      end
+!
+      subroutine mitc_inertia_load(nope,xr,arm,ucg,bodyfx,omx,p1,p2,mg,
+     &     fb,kc)
 !
 !     nodal forces fb of body and centrifugal forces on the centre of mass
 !     of the section and, for the centrifugal part, their derivative kc
 !     with respect to the displacements of the centre of mass
 !
-!     xg(nope,3) nodes, hn thickness, offcg offset of the centre of mass
-!     (it is at xg-offcg*hn*tn), tn normal, ucg(6*nope) displacements of
-!     the centre of mass (zero in a linear analysis), mg(6*nope,6*nope)
-!     mass matrix about the centre of mass
+!     xr(nope,3) nodes, arm(3,nope) from them to the centre of mass,
+!     ucg(6*nope) displacements of the centre of mass (zero in a linear
+!     analysis), mg(6*nope,6*nope) mass matrix about the centre of mass
 !
       implicit none
 !
       integer nope,i,j,k,l,m
 !
-      real*8 xg(nope,3),hn(*),offcg,tn(3),ucg(*),bodyfx(3),omx,p1(3),
-     &     p2(3),mg(6*nope,6*nope),fb(6*nope),kc(6*nope,6*nope),
+      real*8 xr(nope,3),arm(3,nope),ucg(*),bodyfx(3),omx,p1(3),p2(3),
+     &     mg(6*nope,6*nope),fb(6*nope),kc(6*nope,6*nope),
      &     acc(6*nope),q(3),pr(3,3)
 !
       do k=1,3
@@ -275,7 +404,7 @@
       do i=1,nope
         m=6*(i-1)
         do k=1,3
-          q(k)=xg(i,k)-offcg*hn(i)*tn(k)+ucg(m+k)-p1(k)
+          q(k)=xr(i,k)+arm(k,i)+ucg(m+k)-p1(k)
         enddo
         acc(m+1:m+3)=bodyfx+matmul(pr,q)
         do j=1,nope
@@ -585,9 +714,10 @@
      &     f2(3,3,2,4),xg(3,3),coords(3),tm(3,3),tmg(18,18),sec(49),gd,
      &     e4(5,3,4),xg4(4,3),tmg4(24,24),hn(4),du(3,4),rot(3,4),
      &     df(5,5,3),rzf(3,3),xl(0:mi(3)),ql(3,3,mi(3)),rzl(3,mi(3)),
-     &     gl(2,2,0:mi(3))
+     &     gl(2,2,0:mi(3)),xr3(3,3),xr4(4,3),an(3,4),offset,h3(3)
 !
       call mitc_layer_count(mi,ielmat,nlayer)
+      call mitc_corner_normals(nelem,nope,an,offset,i)
 !
 !     S4: strains and deformation gradient follow from the stored
 !     displacements of the midsurface
@@ -595,12 +725,13 @@
       if(nope.eq.4) then
         coords=0.d0
         do j=1,4
-          xg4(j,:)=co(:,konl(j))
-          coords=coords+0.25d0*xg4(j,:)
+          xr4(j,:)=co(:,konl(j))
+          coords=coords+0.25d0*xr4(j,:)
           hn(j)=sum(thick(1:nlayer,j))
           du(:,j)=stxe(1:3,24+j)
           rot(:,j)=stxe(4:6,24+j)
         enddo
+        call mitc_midsurface(4,nelem,xr4,hn,offset,xg4,an)
         call mitc4p_csys(xg4,tm,tmg4)
         call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,ielmat,
      &       ielorien,norien,orab,thick,coords,tm,nelem,sec,gd,df,rzf,
@@ -626,9 +757,11 @@
         enddo
       enddo
       do j=1,3
-        xg(j,:)=co(:,konl(j))
+        xr3(j,:)=co(:,konl(j))
+        h3(j)=sum(thick(1:nlayer,j))
       enddo
-      coords=(xg(1,:)+xg(2,:)+xg(3,:))/3.d0
+      coords=(xr3(1,:)+xr3(2,:)+xr3(3,:))/3.d0
+      call mitc_midsurface(3,nelem,xr3,h3,offset,xg,an)
       call mitc3p_csys(xg,tm,tmg)
       call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,ielmat,
      &     ielorien,norien,orab,thick,coords,tm,nelem,sec,gd,df,rzf,xl,

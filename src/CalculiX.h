@@ -1882,6 +1882,11 @@ void FORTRAN(mitc_layer_output,(ITG *nope,double *stxe,double *co,ITG *konl,ITG 
 				ITG *ncmat_,ITG *ntmat_,double *thick,
 				ITG *nelem,double *st,double *ep));
 
+void mitc_normals_create(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+			 ITG *ielform,ITG *ne,ITG *ielprop,double *prop);
+
+void mitc_normals_free(void);
+
 void FORTRAN(ply_mode_name,(ITG *mode,char *name));
 
 void FORTRAN(mitc_ply_utilization,(double *stxe,double *st,double *co,

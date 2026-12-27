@@ -443,23 +443,12 @@ older results that combine `OFFSET` with large rotations should be rechecked.
 `run_native_shell_output_test.py` checks that the midsurface shape does not
 depend on the offset.
 
-S4 accepts `OFFSET` on warped elements. The offset uses the element normal,
-which is also the director at all four nodes, so the midsurface is a translated
-copy of the element and a rigid motion stays free of force. The former planarity
-check (1e-8 of the element size) had no kinematic reason.
-
-Remaining `OFFSET` limits, for S3 and S4:
-
-- Element geometry is taken from the node surface, so on curved or twisted
-  shells the result depends on the choice of that surface by about offset
-  distance times curvature, independent of the mesh. A strip twisted 90 degrees
-  with a product of 0.02 differs by 0.04% (S4) to 0.6% (S3) in linear analysis
-  and 1.1% to 1.6% at 1.1 rad rotation in `NLGEOM`
-  (`run_native_warped_test.py`). Removing this needs shared nodal normals.
-- With varying nodal thickness the slope of the midsurface relative to the node
-  surface is ignored, which leaves a small spurious force under rigid rotation.
-  Linear strips tapered from 0.5 to 0.3 over a length of 10 changed by at most
-  0.04% in deflection and peak stress; closed sections and `NLGEOM` are untested.
+S4 accepts `OFFSET` on warped elements. The former planarity check (1e-8 of the
+element size) had no kinematic reason. The normals along which the nodes are
+moved are shared by neighbouring elements, see `OFFSET` in the section on
+orthotropic laminae and laminates; the solver uses `mitc_arm_*` for this, and
+`mitc3p_offset_*`, `mitc4p_offset_*` with one element normal remain for the
+kernel probes.
 
 ### Solver paths of native shells in `NLGEOM`
 
@@ -527,17 +516,24 @@ Conventions and assumptions:
   steps only. It used to enter linear static steps as well, whose result was then
   not proportional to the pressure (5% at 9 times the buckling pressure of a
   clamped curved panel).
-- `OFFSET` on a curved shell: the bending deflection of a ring with the nodes on
-  the outer surface is too large by `h/(2*R)`, on any mesh; the buckling load of a
-  clamped cylindrical panel is 0.5% to 1.3% too low for `h/R` of 0.01 to 0.03.
-- `*BUCKLE` uses the change of the exact tangent with the stresses of the buckling
-  load (`mitc4p_tl_metric_buckle`, `mitc3p_tl_buckle_mat`), in a `PERTURBATION`
-  step after `NLGEOM` in the deformed shell. As for the other elements a buckling
-  step has no load stiffness of pressure. Four buckling loads of an unsymmetric
-  column agree with S8R within 0.4%; the former initial-stress matrix gave higher
-  modes up to 5% too low. It is still used for S3 with variable nodal thickness
-  and for the stresses of a linear preload. After the step the displacements of
-  the nonlinear preload are restored, for further perturbation steps.
+- `OFFSET`: the element is evaluated on its midsurface, whose nodes are those of
+  the input moved along a normal shared by the smoothly connected elements
+  (`mitc_normals.c`, `mitc_midsurface`): elements with a common edge and normals
+  within 40 degrees, weighted with the corner angles. A web at a skin or a sharper
+  edge keeps its own normal, and there the midsurfaces do not meet, as before. The
+  input nodes follow by finite rotations of the arms (`mitc_arm_state`). A panel
+  with the nodes on the outer surface gives the frequencies, buckling loads and
+  large deflections of the same panel with the nodes at mid-thickness within 0.4%
+  (cylinder and sphere, thickness/radius 0.05; variable thickness). With one
+  normal per element, as before, curved shells were too flexible by `h/(2*R)` in
+  bending on any mesh, and variable thickness gave spurious forces.
+- At the boundary of a curved shell the normal is the mean of one side only, which
+  tilts it by half the angle between two elements; the effect vanishes with the
+  element size. Curved parts need elements of less than 40 degrees.
+- Body forces act at the centre of mass, on the turning offset arm. This also
+  enters `*BUCKLE`, for the buckling load and for the body forces of an `NLGEOM`
+  preload of the same job; after a restart directly into a buckling step the
+  latter are not known and left out.
 - Limits: the stresses and strains of a mode shape and the Coriolis matrix with
   `OFFSET` refer to the undeformed shell.
 - S4 uses the same section data as S3. Its strain is a quadratic polynomial of

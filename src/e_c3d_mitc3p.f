@@ -9,6 +9,7 @@
      &     element_state_length,element_state_schema)
       implicit none
       logical nonlin,loadstiff
+      real*8 xr(3,3),an(3,3),arm(3,3),armcg(3,3)
       real*8 ucg(18),u1(18),umid(18)
       integer mi(*)
       integer*8 element_state_offset,element_state_length,
@@ -92,6 +93,10 @@
         write(*,*) '       is not yet supported'
         call exit(201)
       endif
+C     The element is that of the midsurface; the nodes are on the
+C     reference surface, at the distance arm (offset).
+      xr=xg
+      call mitc_midsurface(3,nelem,xr,hn,offset1,xg,an)
       call mitc3p_csys(xg,tm,tmg)
       call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
      &     ielmat(1,nelem),ielorien(1,nelem),norien,orab,
@@ -99,6 +104,10 @@
      &     gl)
 C     Offset of the centre of mass, for mass, body forces and Coriolis.
       offcg=offset1-zcg
+      do i=1,3
+        arm(:,i)=-offset1*hn(i)*an(:,i)
+        armcg(:,i)=-offcg*hn(i)*an(:,i)
+      enddo
 C     Section points with the linear stress distribution of a laminate.
       islin=1
       if(nlayer.gt.1) islin=13
@@ -112,7 +121,7 @@ C     mafillsmmain. A buckling step has no load stiffness.
       ff=0.d0
       kbase=0.d0
        call mitc3p_kglobal_nodal_mat(xg,hn,sec,g,kg)
-       call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
+       call mitc_arm_transform(3,arm,kg)
        kbase=kg
       if((buckling.eq.1).and.
      &   (maxval(abs(hn-h)).le.1.d-10*h)) then
@@ -123,7 +132,7 @@ C       the midsurface forces. Variable thickness: see below.
           call ccx_element_state_get_buckling(kon(indexe+j),
      &         ul(6*j-5),u1(6*j-5))
         enddo
-        call mitc3p_offset_state(xg,hn,offset1,ul,uoff,aoff)
+        call mitc_arm_state(3,arm,ul,uoff,aoff)
         do j=1,3
           do i=1,3
             du(i,j)=uoff(6*(j-1)+i)
@@ -145,20 +154,30 @@ C       the midsurface forces. Variable thickness: see below.
         endif
         call mitc3p_tl_buckle_mat(xg,du,rot,vbout,h,sec,umid,kg)
         umid=matmul(ktl,umid)
-        call mitc3p_offset_tangent(xg,hn,offset1,ul,umid,aoff,kg)
+        call mitc_arm_tangent(3,arm,ul,umid,aoff,kg)
         sm(1:18,1:18)=-kg
+C       Body forces of the buckling load act at the end of the arms.
+        if((nbody.gt.0).or.(omx.gt.0.d0)) then
+          call mitc3p_mglobal_section(xg,rho,rrot,hn,kg)
+          call mitc_arm_state(3,armcg,ul,ucg,acg)
+          call mitc_inertia_load(3,xr,armcg,ucg,bodyfx,omx,p1,p2,
+     &         kg,fbody,ktl)
+          ktl=0.d0
+          call mitc_arm_tangent(3,armcg,ul,fbody,acg,ktl)
+          sm(1:18,1:18)=sm(1:18,1:18)+ktl
+        endif
         return
       endif
       if(buckling.eq.1) then
         call mitc3p_kg_nodal(xg,stx(1,islin,nelem),hn,kg)
-        call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
+        call mitc_arm_transform(3,arm,kg)
         sm(1:18,1:18)=kg
         return
       endif
       s(1:18,1:18)=kg
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
         call mitc3p_kg_nodal(xg,sti(1,islin,nelem),hn,kg)
-        call mitc3p_offset_transform_nodal(xg,hn,offset1,kg)
+        call mitc_arm_transform(3,arm,kg)
         s(1:18,1:18)=s(1:18,1:18)-kg
       endif
 C     During an active nonlinear increment, replace the linear shell
@@ -169,7 +188,7 @@ C     Hughes-Brezzi drilling stabilization in both force and tangent.
         do i=1,3
           vbub(i)=element_state_values(element_state_offset+i)
         enddo
-        call mitc3p_offset_state(xg,hn,offset1,ul,uoff,aoff)
+        call mitc_arm_state(3,arm,ul,uoff,aoff)
         do i=1,3
           do j=1,3
             du(j,i)=uoff(6*(i-1)+j)
@@ -208,7 +227,7 @@ C       Keep applied pressure/body terms below in ff but do not leak the
 C       internal-force reconstruction correction into fext.
         call mitc3p_tl_drilling_tangent(xg,du,rot,gdrill,kdrill)
         ktl=ktl+kdrill
-        call mitc3p_offset_tangent(xg,hn,offset1,ul,f18,aoff,ktl)
+        call mitc_arm_tangent(3,arm,ul,f18,aoff,ktl)
         f18=matmul(transpose(aoff),f18)
         if(rhsi.eq.1) then
           ff(1:18)=0.d0
@@ -219,6 +238,18 @@ C       internal-force reconstruction correction into fext.
         do i=1,3
           element_state_values(element_state_offset+i)=vbout(i)
         enddo
+      endif
+C     Buckling about a nonlinear solution: the loads of the preload are
+C     no longer known, but its body forces still act on the turned arms.
+      if(nonlin.and.(.not.loadstiff)) then
+        call mitc_body_force(nelem,3,0,fbody)
+        call mitc_arm_state(3,armcg,ul,ucg,acg)
+        ktl=0.d0
+        call mitc_arm_tangent(3,armcg,ul,fbody,acg,ktl)
+        s(1:18,1:18)=s(1:18,1:18)-ktl
+      elseif(nonlin.and.(iperturb(1).ne.1)) then
+        fbody=0.d0
+        call mitc_body_force(nelem,3,1,fbody)
       endif
       if(nload.gt.0) then
         call nident2(nelemload,nelem,nload,id)
@@ -262,16 +293,17 @@ C           the other elements.
         endif
          call mitc3p_mglobal_section(xg,rho,rrot,hn,kg)
         if(nonlin) then
-          call mitc3p_offset_state(xg,hn,offcg,ul,ucg,acg)
+          call mitc_arm_state(3,armcg,ul,ucg,acg)
           call mitc_current_mass(3,tm(3,:),ul,kg)
           kg=matmul(transpose(acg),matmul(kg,acg))
         else
-          call mitc3p_offset_transform_nodal(xg,hn,offcg,kg)
+          call mitc_arm_transform(3,armcg,kg)
         endif
         sm(1:18,1:18)=kg
         if(coriolis.eq.1) then
           cg=0.d0
-           call mitc3p_coriolis_nodal(xg,rho,hn,omx,p2,offcg,cg)
+           call mitc3p_coriolis_nodal(xg,rho,hn,omx,p2,0.d0,cg)
+          call mitc_arm_transform(3,armcg,cg)
           sm(1:18,1:18)=sm(1:18,1:18)+cg
         endif
       endif
@@ -291,16 +323,18 @@ C       other elements the centrifugal stiffness is not used in a linear
 C       static analysis.
         ucg=0.d0
         if(nonlin) then
-          call mitc3p_offset_state(xg,hn,offcg,ul,ucg,acg)
+          call mitc_arm_state(3,armcg,ul,ucg,acg)
         else
-          call mitc3p_offset_matrix_nodal(xg,hn,offcg,acg)
+          call mitc_arm_matrix(3,armcg,acg)
         endif
-        call mitc_inertia_load(3,xg,hn,offcg,tm(3,:),ucg,bodyfx,omx,
-     &       p1,p2,mg,fbody,ktl)
+        call mitc_inertia_load(3,xr,armcg,ucg,bodyfx,omx,p1,p2,
+     &       mg,fbody,ktl)
         if(rhsi.eq.1) ff(1:18)=ff(1:18)+
      &       matmul(transpose(acg),fbody)
+        if(nonlin.and.(iperturb(1).ne.1))
+     &       call mitc_body_force(nelem,3,1,fbody)
         if(nonlin.and.loadstiff) then
-          call mitc3p_offset_tangent(xg,hn,offcg,ul,fbody,acg,ktl)
+          call mitc_arm_tangent(3,armcg,ul,fbody,acg,ktl)
           s(1:18,1:18)=s(1:18,1:18)-ktl
         elseif(loadstiff) then
           s(1:18,1:18)=s(1:18,1:18)-

@@ -4,6 +4,9 @@
      &     plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
      &     dtime,matname,thicke,prop,ielprop,fn,calcul_fn,nmethod)
       implicit none
+C     xr: nodes, xg: midsurface; tmr: element axes of the nodes, used for
+C     local output (mitc_output_axes)
+      real*8 xr(3,3),an(3,3),arm(3,3),tmr(3,3)
       integer mi(*),kon(*),ipkon(*),nelem,nelcon(2,*),nrhcon(*),
      &     nalcon(2,*),ielmat(mi(3),*),ielorien(mi(3),*),norien,
      &     ntmat_,ithermal(*),iperturb(*),nplicon(0:ntmat_,*),
@@ -63,17 +66,25 @@
       do k=1,3
         coords(k)=(xg(1,k)+xg(2,k)+xg(3,k))/3.d0
       enddo
+      offset=prop(ielprop(nelem)+1)
+      xr=xg
+      call mitc3p_csys(xr,tmr,tmg)
+      call mitc_midsurface(3,nelem,xr,hn3,offset,xg,an)
+      do i=1,3
+        arm(:,i)=-offset*hn3(i)*an(:,i)
+      enddo
       call mitc3p_csys(xg,tm,tmg)
       call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
      &     ielmat(1,nelem),ielorien(1,nelem),norien,orab,
      &     thicke(1,indexe+1),coords,tm,nelem,sec,gd,df,rzf,
      &     xl,ql,rzl,gl)
-      offset=prop(ielprop(nelem)+1)
        call ccx_element_state_get_nlgeom(nlgeom_mitc3p)
-      call mitc3p_recover_nodal_mat(xg,sec,df,rzf,gd,ul,hn3,
-     &     offset,st,ep,stmid,slin,e3)
+      call mitc_arm_matrix(3,arm,aoff)
+      uoff=matmul(aoff,ul)
+      call mitc3p_recover_nodal_mat(xg,sec,df,rzf,gd,uoff,hn3,
+     &     0.d0,st,ep,stmid,slin,e3)
       if((nlgeom_mitc3p.eq.1).and.(nmethod.eq.1)) then
-        call mitc3p_offset_state(xg,hn3,offset,ul,uoff,aoff)
+        call mitc_arm_state(3,arm,ul,uoff,aoff)
         do j=1,3
           do k=1,3
             du(k,j)=uoff(6*(j-1)+k)
@@ -92,7 +103,7 @@ C     stress for the initial-stress stiffness (one layer uses the face
 C     stresses) and 19-36 the strains and the deformation gradient from
 C     which mitc_layer_output recovers the layers when they are written.
       duref=0.d0
-      call mitc_surface_frame(3,xg,duref,tm,eme(1,10,nelem))
+      call mitc_surface_frame(3,xg,duref,tmr,eme(1,10,nelem))
       stx(1:6,10:12,nelem)=eme(1:6,10:12,nelem)
       if(nlayer.gt.1) then
         stx(1:6,13:18,nelem)=slin
@@ -112,7 +123,7 @@ C     which mitc_layer_output recovers the layers when they are written.
               endif
              stx(1:6,1:6,nelem)=st
              stx(1:6,7:9,nelem)=stmid
-             call mitc_surface_frame(3,xg,du,tm,stx(1,10,nelem))
+             call mitc_surface_frame(3,xg,du,tmr,stx(1,10,nelem))
              if(nlayer.gt.1) then
                stx(1:6,13:18,nelem)=slin
                call mitc_layer_record(e3,f3,1,stx(1,19,nelem))
@@ -190,7 +201,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &         state_length_out,state_schema_out)
          stx(1:6,1:6,nelem)=st
          stx(1:6,7:9,nelem)=stmid
-             call mitc_surface_frame(3,xg,du,tm,stx(1,10,nelem))
+             call mitc_surface_frame(3,xg,du,tmr,stx(1,10,nelem))
              if(nlayer.gt.1) then
                stx(1:6,13:18,nelem)=slin
                call mitc_layer_record(e3,f3,1,stx(1,19,nelem))
@@ -226,6 +237,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
      &     plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,mi,
      &     dtime,matname,thicke,prop,ielprop,fn,calcul_fn,nmethod)
       implicit none
+      real*8 xr(4,3),an(3,4),arm(3,4),tmr(3,3)
       integer mi(*),kon(*),ipkon(*),nelem,nelcon(2,*),nrhcon(*),
      &     nalcon(2,*),ielmat(mi(3),*),ielorien(mi(3),*),norien,
      &     ntmat_,ithermal(*),iperturb(*),nplicon(0:ntmat_,*),
@@ -276,13 +288,19 @@ C       The copied record starts at state_values(1); offsets are zero-based.
         write(*,*) '       or thickness data'
         call exit(201)
       endif
+      offset=prop(ielprop(nelem)+1)
+      xr=xg
+      call mitc4p_csys(xr,tmr,tmg)
+      call mitc_midsurface(4,nelem,xr,hn,offset,xg,an)
+      do j=1,4
+        arm(:,j)=-offset*hn(j)*an(:,j)
+      enddo
       call mitc4p_csys(xg,tm,tmg)
       call mitc_shell_section(elcon,nelcon,ncmat_,ntmat_,mi,
      &     ielmat(1,nelem),ielorien(1,nelem),norien,orab,
      &     thicke(1,indexe+1),coords,tm,nelem,sec,gd,df,rzf,
      &     xl,ql,rzl,gl)
-      offset=prop(ielprop(nelem)+1)
-       call mitc4p_offset_matrix_nodal(xg,hn,offset,aoff)
+       call mitc_arm_matrix(4,arm,aoff)
 C      ul stays in reference-surface DOFs: the element matrices below
 C      already contain the offset map.
        uoff=matmul(aoff,ul)
@@ -298,7 +316,7 @@ C      already contain the offset map.
          if((state_length_out.eq.1).and.(state_schema_out.eq.1)) then
            state_length=1
            state_schema=1
-           call mitc4p_offset_state(xg,hn,offset,ul,uoff,aoff)
+           call mitc_arm_state(4,arm,ul,uoff,aoff)
          endif
        endif
        do j=1,4
@@ -321,9 +339,9 @@ C      layers when they are written.
        stx(1:6,9:12,nelem)=stmid
        eme(1:6,1:8,nelem)=ep
        duref=0.d0
-       call mitc_surface_frame(4,xg,duref,tm,eme(1,13,nelem))
+       call mitc_surface_frame(4,xg,duref,tmr,eme(1,13,nelem))
        if(state_length.eq.1) then
-         call mitc_surface_frame(4,xg,du,tm,stx(1,13,nelem))
+         call mitc_surface_frame(4,xg,du,tmr,stx(1,13,nelem))
        else
          stx(1:6,13:16,nelem)=eme(1:6,13:16,nelem)
        endif

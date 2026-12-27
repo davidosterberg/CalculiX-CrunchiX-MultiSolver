@@ -433,6 +433,12 @@ To check the utilization ratio of Puck (`*FAIL STRESS`, `UR`, `URMAX`), run:
 python test_NewLib/native_shells/run_native_puck_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
+To check `OFFSET` on curved and tapered shells against nodes at mid-thickness, run:
+
+```bash
+python test_NewLib/native_shells/run_native_offset_test.py   --ccx build/mitc3p/CalculiX.exe
+```
+
 To check restarts (committed state, changed load, missing `.elstate` file), run:
 
 ```bash

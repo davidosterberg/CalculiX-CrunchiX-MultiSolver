@@ -57,7 +57,8 @@
      &  elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
      &  alcon(0:6,ntmat_,*),alzero(*),orab(7,*),xbody(7,*),cgr(4,*),
      &  xgmitc(4,3),xgmitc3(3,3),rho,h,cm(24,24),
-     &  cm3(18,18),thicke(mi(3),*),hnmitc(4),zcg,rrot
+     &  cm3(18,18),thicke(mi(3),*),hnmitc(4),zcg,rrot,
+     &  xrmitc(4,3),xrmitc3(3,3),anmitc(3,4)
 !
       real*8 plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &  xstiff(27,mi(1),*)
@@ -177,9 +178,16 @@ c     Bernhardi end
              call mitc_section_mass(rhcon,ntmat_,mi,ielmat(1,i),
      &            thicke(1,ipkon(i)+1),4,hnmitc,rho,zcg,rrot)
              h=0.25d0*sum(hnmitc(1:4))
+             xrmitc=xgmitc
+             call mitc_midsurface(4,i,xrmitc,hnmitc,
+     &            prop(ielprop(i)+1),xgmitc,anmitc)
+             do j=1,4
+               anmitc(:,j)=(zcg-prop(ielprop(i)+1))*hnmitc(j)*
+     &              anmitc(:,j)
+             enddo
              cm=0.d0
-             call mitc4p_coriolis(xgmitc,rho,h,om,p2,
-     &            prop(ielprop(i)+1)-zcg,cm)
+             call mitc4p_coriolis(xgmitc,rho,h,om,p2,0.d0,cm)
+             call mitc_arm_transform(4,anmitc,cm)
               s=0.d0
               s(1:24,1:24)=cm
            elseif(ius3.eq.3) then
@@ -190,9 +198,16 @@ c     Bernhardi end
               call mitc_section_mass(rhcon,ntmat_,mi,ielmat(1,i),
      &             thicke(1,ipkon(i)+1),3,hnmitc,rho,zcg,rrot)
               h=sum(hnmitc(1:3))/3.d0
+              xrmitc3=xgmitc3
+              call mitc_midsurface(3,i,xrmitc3,hnmitc,
+     &             prop(ielprop(i)+1),xgmitc3,anmitc)
+              do j=1,3
+                anmitc(:,j)=(zcg-prop(ielprop(i)+1))*hnmitc(j)*
+     &               anmitc(:,j)
+              enddo
               cm3=0.d0
-              call mitc3p_coriolis(xgmitc3,rho,h,om,p2,
-     &            prop(ielprop(i)+1)-zcg,cm3)
+              call mitc3p_coriolis(xgmitc3,rho,h,om,p2,0.d0,cm3)
+              call mitc_arm_transform(3,anmitc,cm3)
               s=0.d0
               s(1:18,1:18)=cm3
            else
