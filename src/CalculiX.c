@@ -1361,6 +1361,7 @@ int main(int argc,char *argv[])
 	    FORTRAN(stop,());
 	  }
 
+	  if(nmethod==1) ccx_element_state_set_linear(element_state);
 	  linstatic(co,&nk,&kon,&ipkon,&lakon,ielform,&ne,nodeboun,ndirboun,
 		    xboun,
 		    &nboun,
@@ -1451,7 +1452,8 @@ int main(int argc,char *argv[])
 	       ibody,xbody,&nbody,thicke,&nslavs,tietol,&nkon,mpcinfo,
 	       &ntie,&istep,&mcs,ics,tieset,cs,&nintpoint,&mortar,&ifacecount,
 	       &islavsurf,&pslavsurf,&clearini,&nmat,typeboun,ielprop,prop,
-	       orname,&inewton,t0g,t1g,alpha,imastload,pmastload);
+	       orname,&inewton,t0g,t1g,alpha,imastload,pmastload,
+	       element_state);
 
 	memmpc_=mpcinfo[0];mpcfree=mpcinfo[1];icascade=mpcinfo[2];
 	maxlenmpc=mpcinfo[3];

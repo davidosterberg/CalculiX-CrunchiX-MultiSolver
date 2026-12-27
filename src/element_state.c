@@ -6,7 +6,9 @@
 #include <errno.h>
 #include <limits.h>
 
+/* version 2: same layout, the records belong to a nonlinear solution */
 #define CCX_ELEMENT_STATE_RESTART_VERSION UINT32_C(1)
+#define CCX_ELEMENT_STATE_RESTART_NONLINEAR UINT32_C(2)
 #define CCX_ELEMENT_STATE_RESTART_NAME_MAX 256
 typedef struct {
     double key[59];
@@ -34,6 +36,7 @@ struct CcxElementState {
     double *trial;
     size_t payload_size;
     int increment_open;
+    int nonlinear;
     CcxElementDerivedCache cache;
 };
 
@@ -189,7 +192,8 @@ int ccx_element_state_restart_layout(const char *jobname,
         fread(&version, sizeof(version), 1, file) != 1 ||
         fread(&count, sizeof(count), 1, file) != 1 ||
         fread(&payload, sizeof(payload), 1, file) != 1 ||
-        version != CCX_ELEMENT_STATE_RESTART_VERSION ||
+        (version != CCX_ELEMENT_STATE_RESTART_VERSION &&
+         version != CCX_ELEMENT_STATE_RESTART_NONLINEAR) ||
         count != (uint64_t)element_count) goto done;
     for (i = 0; i < element_count; ++i) {
         uint64_t bytes;
@@ -219,6 +223,7 @@ int ccx_element_state_write_restart(const CcxElementState *state,
     size_t i;
     int result = -1;
     if (state == NULL || state->payload_size == 0) return 0;
+    if (state->nonlinear) version = CCX_ELEMENT_STATE_RESTART_NONLINEAR;
     if (restart_path(path, sizeof(path), jobname) != 0) return -1;
     file = fopen(path, "wb");
     if (file == NULL) return -1;
@@ -264,7 +269,8 @@ int ccx_element_state_read_restart(CcxElementState *state,
         fread(&version, sizeof(version), 1, file) != 1 ||
         fread(&count, sizeof(count), 1, file) != 1 ||
         fread(&payload, sizeof(payload), 1, file) != 1 ||
-        version != CCX_ELEMENT_STATE_RESTART_VERSION ||
+        (version != CCX_ELEMENT_STATE_RESTART_VERSION &&
+         version != CCX_ELEMENT_STATE_RESTART_NONLINEAR) ||
         count != (uint64_t)state->element_count ||
         payload != (uint64_t)state->payload_size) goto done;
     values = (double *)malloc(state->payload_size * sizeof(double));
@@ -282,6 +288,7 @@ int ccx_element_state_read_restart(CcxElementState *state,
     memcpy(state->baseline, values, state->payload_size * sizeof(double));
     memcpy(state->trial, values, state->payload_size * sizeof(double));
     state->increment_open = 0;
+    state->nonlinear = version == CCX_ELEMENT_STATE_RESTART_NONLINEAR;
     result = 0;
 done:
     free(values);
@@ -401,6 +408,12 @@ int ccx_element_state_has_records(const CcxElementState *state)
 int ccx_element_state_increment_is_open(const CcxElementState *state)
 { return state != NULL && state->increment_open; }
 
+int ccx_element_state_is_nonlinear(const CcxElementState *state)
+{ return state != NULL && state->nonlinear; }
+
+void ccx_element_state_set_linear(CcxElementState *state)
+{ if (state != NULL) state->nonlinear = 0; }
+
 size_t ccx_element_state_record_length(const CcxElementState *state, size_t e)
 { return state != NULL && state->size != NULL && e < state->element_count ?
     state->size[e] : 0; }
@@ -467,6 +480,7 @@ int ccx_element_state_accept(CcxElementState *state)
         memcpy(state->committed, state->trial,
                state->payload_size * sizeof(double));
     state->increment_open = 0;
+    state->nonlinear = 1;
     return 0;
 }
 

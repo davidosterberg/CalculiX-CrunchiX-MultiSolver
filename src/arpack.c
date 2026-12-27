@@ -84,7 +84,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 	    double **clearinip,ITG *nmat,char *typeboun,
 	    ITG *ielprop,double *prop,char *orname,ITG *inewton,
 	    double *t0g,double *t1g,double *alpha,ITG *imastload,
-	    double *pmastload){
+	    double *pmastload,CcxElementState *element_state){
 
   /* calls the Arnoldi Package (ARPACK) */
   
@@ -557,7 +557,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload,NULL);
+		 imastload,pmastload,element_state);
 
     if(nasym==1){
       RENEW(au,double,nzs[2]+nzs[1]);

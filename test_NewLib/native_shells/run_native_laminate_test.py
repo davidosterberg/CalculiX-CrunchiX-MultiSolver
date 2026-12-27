@@ -16,7 +16,9 @@
   file has no stresses of the composite shell. File names, time series, element
   sets, frequency and buckling steps.
 * A rotating strip (centrifugal load, OFFSET, layers of different density)
-  against S8R: linear, NLGEOM and frequencies of the rotating strip.
+  against S8R: linear, NLGEOM and frequencies of the rotating, bent strip.
+* Frequencies about an NLGEOM solution: unchanged by a rigid turn, the same in a
+  second step and after a restart.
 * A layer without orientation uses that of the *SHELL SECTION card.
 """
 
@@ -246,6 +248,41 @@ def strip(exe: Path, folder: Path, kind: str, layers: list[Layer], step: str, of
         rows = re.findall(r"\n\s+\d+\s+[\d.E+-]+\s+[\d.E+-]+\s+([\d.E+-]+)", dat[dat.index("E I G E N V A L U E"):]) if nlgeom else []
         return [u[tip[0]][2], u[tip[-1]][2]] + [float(v) for v in rows[:4]]
     return u[tip[0]][:3] + u[tip[-1]][:3]
+
+
+def frequencies(dat: str) -> list[Vector]:
+    """Frequencies in Hz of every frequency step."""
+    steps = dat.split("E I G E N V A L U E   O U T P U T")[1:]
+    return [[float(v) for v in re.findall(r"\n\s+\d+\s+[\d.E+-]+\s+[\d.E+-]+\s+([\d.E+-]+)", s.split("P A R T I C I P A T I O N")[0])]
+            for s in steps]
+
+
+def preloaded_modes(exe: Path, folder: Path, kind: str) -> None:
+    """Frequency steps about an NLGEOM solution."""
+    points, elements = grid(kind, 16, 4, 20.0, 5.0)
+    root = [k + 1 for k, p in enumerate(points) if p[0] == 0.0]
+    base = deck(kind, points, elements, [(0.3, "HEAVY", 0.0), (0.2, "PLY", 45.0)], 0.5)
+    base += ["*BOUNDARY"] + [f"{n},1,6" for n in root]
+    modes = ["*STEP,PERTURBATION", "*FREQUENCY", "5", "*END STEP"]
+    flat = frequencies(solve(exe, folder, "flat", base + ["*STEP", "*FREQUENCY", "5", "*END STEP"]))[0]
+    turn = ["*STEP,NLGEOM,INC=100", "*STATIC", "0.1,1.", "*BOUNDARY"] + [f"{n},5,5,1.2" for n in root]
+    turned = frequencies(solve(exe, folder, "turned", base + turn + ["*END STEP"] + modes))[0]
+    error = max(abs(a / b - 1) for a, b in zip(turned, flat))
+    check(len(turned) == len(flat) == 5 and error < 3e-5,
+          f"{kind} frequencies after a rigid turn by 69 degrees in an NLGEOM step: difference {error:.1e}")
+
+    load = ["*STATIC", "0.1,1.", "*CLOAD"] + [f"{17 * (j + 1)},3,1." for j in range(5)]
+    bent = ["*STEP,NLGEOM,INC=100"] + load
+    first, second = frequencies(solve(exe, folder, "bent", base + bent + ["*END STEP"] + modes + modes))
+    solve(exe, folder, "part", base + bent + ["*RESTART,WRITE", "*END STEP"])
+    (folder / "again.rin").write_bytes((folder / "part.rout").read_bytes())
+    (folder / "again.elstate").write_bytes((folder / "part.elstate").read_bytes())
+    again = frequencies(solve(exe, folder, "again", ["*RESTART,READ"] + modes))[0]
+    error = max(abs(a / b - 1) for other in (second, again) for a, b in zip(other, first))
+    change = max(abs(a / b - 1) for a, b in zip(first, flat))
+    check(len(again) == 5 and error < 1e-6 and change > 0.02,
+          f"{kind} frequencies of the bent shell, second step and restart: difference {error:.1e}, "
+          f"change by the preload {change:.0%}")
 
 
 def layer_rows(dat: str, title: str) -> dict[tuple[int, int], Vector]:
@@ -508,16 +545,15 @@ def checks(exe: Path, folder: Path, kind: str) -> None:
     unequal = [(0.6, "HEAVY", 0.0), (0.4, "PLY", 45.0)]
     for step in ("LINEAR", "NLGEOM"):
         a, b = (strip(exe, folder, shell, unequal, step, 0.5, 2e6) for shell in (kind, "S8R"))
-        error = max(abs(p / q - 1) for p, q in zip(a, b))
-        if step == "NLGEOM":
-            error = max(abs(p / q - 1) for p, q in zip(a[:2], b[:2]))
+        error = max(abs(p / q - 1) for p, q in zip(a[:2], b[:2]))
         check(error < 0.01, f"{kind} {step} rotating strip with OFFSET against S8R, deflection {b[0]:.3g}: "
                             f"difference {error:.1e}")
-    # small deflection: the modes refer to the undeformed shell
-    a, b = (strip(exe, folder, shell, unequal, "NLGEOM", 0.0, 2e6, 0.0, 0.0)[2:] for shell in (kind, "S8R"))
-    error = max(abs(p / q - 1) for p, q in zip(a, b))
-    check(len(a) == 4 and error < 0.015, f"{kind} rotating strip, four frequencies against S8R: difference {error:.1e}")
+        if step == "NLGEOM":
+            modes = max(abs(p / q - 1) for p, q in zip(a[2:], b[2:]))
+            check(len(a) == 6 and modes < 0.015, f"{kind} rotating bent strip, four frequencies against S8R: "
+                                                 f"difference {modes:.1e}")
 
+    preloaded_modes(exe, folder, kind)
     layer_stress(exe, folder, kind)
     turned_layers(exe, folder, kind)
     interlaminar_shear(exe, folder, kind)

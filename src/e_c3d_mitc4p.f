@@ -92,6 +92,9 @@ C     Offset of the centre of mass, for mass, body forces and Coriolis.
 C     Section points with the linear stress distribution of a laminate.
       islin=1
       if(nlayer.gt.1) islin=17
+C     The state is supplied in nonlinear increments and in a perturbation
+C     frequency step about a nonlinear solution, see mafillsmmain.
+      nonlin=(element_state_length.eq.1).and.(nmethod.le.2)
       s=0.d0
       sm=0.d0
       ff=0.d0
@@ -108,9 +111,7 @@ C     Section points with the linear stress distribution of a laminate.
           call exit(201)
         endif
       endif
-C     A state record is supplied only during active nonlinear increments.
-C     The results-output flag is not set during Newton assembly.
-      if((element_state_length.eq.1).and.(nmethod.eq.1)) then
+      if(nonlin) then
         do j=1,4
           node=kon(indexe+j)
           do i=1,6
@@ -190,7 +191,6 @@ C       The forces act on the centre of mass. In NLGEOM they follow its
 C       current position; the offset arm turns with the shell. As for the
 C       other elements the centrifugal stiffness is not used in a linear
 C       static analysis.
-        nonlin=(element_state_length.eq.1).and.(nmethod.eq.1)
         ucg=0.d0
         if(nonlin) then
           call mitc4p_offset_state(xg,hn,offcg,ul,ucg,acg)
@@ -216,7 +216,13 @@ C       static analysis.
           call exit(201)
         endif
         call mitc4p_mglobal_section(xg,rho,rrot,hn,mg)
-        call mitc4p_offset_transform_nodal(xg,hn,offcg,mg)
+        if(nonlin) then
+          call mitc4p_offset_state(xg,hn,offcg,ul,ucg,acg)
+          call mitc_current_mass(4,tm(3,:),ul,mg)
+          mg=matmul(transpose(acg),matmul(mg,acg))
+        else
+          call mitc4p_offset_transform_nodal(xg,hn,offcg,mg)
+        endif
         sm(1:24,1:24)=mg
         if(coriolis.eq.1) then
           cg=0.d0

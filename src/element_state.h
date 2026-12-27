@@ -48,6 +48,11 @@ void ccx_element_state_destroy(CcxElementState *state);
 
 int ccx_element_state_has_records(const CcxElementState *state);
 int ccx_element_state_increment_is_open(const CcxElementState *state);
+/* 1 if the last static solution is that of an accepted nonlinear increment, so
+ * that a perturbation step can linearize about it; kept in .elstate. A linear
+ * step calls set_linear. */
+int ccx_element_state_is_nonlinear(const CcxElementState *state);
+void ccx_element_state_set_linear(CcxElementState *state);
 size_t ccx_element_state_record_length(const CcxElementState *state,
                                        size_t element);
 uint64_t ccx_element_state_schema(const CcxElementState *state,

@@ -514,10 +514,17 @@ Conventions and assumptions:
   corrected S3 and S4 used the undeformed position in `NLGEOM`, the softening in
   linear static steps, and the reference surface instead of the centre of mass
   as position with `OFFSET`.
-- Limit: frequency steps after an `NLGEOM` step (`PERTURBATION`) use the stresses
-  but not the deformed shape of the preloaded S3 and S4 shells. Against S8R the
-  frequencies of a rotating strip agree within 1% for small deflections; at a tip
-  deflection of 10% of the length the first is 2% and the fourth 13% off.
+- A `*STEP, PERTURBATION` with `*FREQUENCY` after an `NLGEOM` step uses the exact
+  tangent at the deformed state, including the bubble director of S3; rotary
+  inertia and offset arm turn with the shell (`mitc_current_mass`). Frequencies
+  do not change if the shell is turned rigidly, and agree within 1% with S8R for
+  a rotating strip bent by half its length. The state is marked as nonlinear in
+  `.elstate` (version 2), so it also holds for further frequency steps and after a
+  restart. After a linear static step the stiffness is that of the undeformed
+  shell plus the initial-stress stiffness, because the displacements of a linear
+  solution would give false membrane stresses.
+- Limits: the stresses and strains of a mode shape, the Coriolis matrix with
+  `OFFSET`, and `*BUCKLE` after an `NLGEOM` step refer to the undeformed shell.
 - S4 uses the same section data as S3. Its strain is a quadratic polynomial of
   the thickness coordinate at every Gauss point, so the five moments of the
   plane-stress stiffness integrate the preintegrated S4 response exactly

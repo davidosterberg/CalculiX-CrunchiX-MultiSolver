@@ -102,6 +102,9 @@ C     Offset of the centre of mass, for mass, body forces and Coriolis.
 C     Section points with the linear stress distribution of a laminate.
       islin=1
       if(nlayer.gt.1) islin=13
+C     The state is supplied in nonlinear increments and in a perturbation
+C     frequency step about a nonlinear solution, see mafillsmmain.
+      nonlin=(element_state_length.eq.3).and.(nmethod.le.2)
       s=0.d0
       sm=0.d0
       ff=0.d0
@@ -125,7 +128,7 @@ C     During an active nonlinear increment, replace the linear shell
 C     tangent and return the force correction relative to the linear
 C     internal-force recovery used by resultsmech_mitc3p. Keep the
 C     Hughes-Brezzi drilling stabilization in both force and tangent.
-      if((element_state_length.eq.3).and.(nmethod.eq.1)) then
+      if(nonlin) then
         do i=1,3
           vbub(i)=element_state_values(element_state_offset+i)
         enddo
@@ -217,7 +220,13 @@ C       internal-force reconstruction correction into fext.
           call exit(201)
         endif
          call mitc3p_mglobal_section(xg,rho,rrot,hn,kg)
-         call mitc3p_offset_transform_nodal(xg,hn,offcg,kg)
+        if(nonlin) then
+          call mitc3p_offset_state(xg,hn,offcg,ul,ucg,acg)
+          call mitc_current_mass(3,tm(3,:),ul,kg)
+          kg=matmul(transpose(acg),matmul(kg,acg))
+        else
+          call mitc3p_offset_transform_nodal(xg,hn,offcg,kg)
+        endif
         sm(1:18,1:18)=kg
         if(coriolis.eq.1) then
           cg=0.d0
@@ -239,7 +248,6 @@ C       The forces act on the centre of mass. In NLGEOM they follow its
 C       current position; the offset arm turns with the shell. As for the
 C       other elements the centrifugal stiffness is not used in a linear
 C       static analysis.
-        nonlin=(element_state_length.eq.3).and.(nmethod.eq.1)
         ucg=0.d0
         if(nonlin) then
           call mitc3p_offset_state(xg,hn,offcg,ul,ucg,acg)

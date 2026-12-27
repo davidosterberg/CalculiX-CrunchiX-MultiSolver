@@ -288,6 +288,36 @@
       return
       end
 !
+      subroutine mitc_current_mass(nope,tn,ul,mg)
+!
+!     mass matrix mg about the centre of mass for the additive rotation
+!     vectors ul(6*(i-1)+4:6*i) of the nodes: the rotary inertia acts on
+!     the velocity of the directors, d=R(theta)*tn. No change without
+!     rotation.
+!
+      implicit none
+!
+      integer nope,i,j,k
+!
+      real*8 tn(3),ul(*),mg(6*nope,6*nope),v(3),dv(3,3,4),r
+!
+      do i=1,nope
+        call mitc4p_director_state(tn,ul(6*i-2),v,dv(1,1,i))
+      enddo
+      do i=1,nope
+        do j=1,nope
+          r=0.d0
+          do k=4,6
+            r=r+0.5d0*mg(6*(i-1)+k,6*(j-1)+k)
+          enddo
+          mg(6*i-2:6*i,6*j-2:6*j)=
+     &         r*matmul(transpose(dv(:,:,i)),dv(:,:,j))
+        enddo
+      enddo
+!
+      return
+      end
+!
       subroutine mitc_lamina(elcon,nelcon,ncmat_,ntmat_,imat,nelem,
      &     q,gt,rz)
 !
