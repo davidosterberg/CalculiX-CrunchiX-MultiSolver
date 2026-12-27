@@ -547,7 +547,7 @@ Conventions and assumptions:
 
 ```
 *EL VTU, ELSET=BLADE, FREQUENCY=2
-S, E
+S, E, URMAX
 ```
 
 writes `<job>_<elset>.<n>.vtu` and the time series `<job>_<elset>.pvd` for ParaView
@@ -567,9 +567,56 @@ the step counts.
   bottom (`_BOT`) and the top (`_TOP`) of the ply, in its material axes.
 - Isotropic elements have `S_BOT`, `S_TOP`, `E_BOT`, `E_TOP` in global axes and
   `S_BOT_MISES`, `S_TOP_MISES`.
+- `URMAX` is the largest utilization ratio of the element over all plies, with
+  `URMAX_PLY` and `URMAX_MODE`; `UR` gives `UR_PLY001`.. with `UR FIBRE INTERFIBRE
+  MODE` per ply (see below). They are cell data and not written for eigenmodes.
+  `URMAX` takes 12 bytes per element, `UR` 16 per ply and element.
 - An element without a result has NaN there. `NPLIES` is the number of layers.
 - Values are 32-bit, uncompressed. `S` takes 120 bytes per layer and S3 element,
   160 per S4 element: 736 MB for 100000 S3 elements with 60 layers.
+
+#### Utilization ratio of plies: `*FAIL STRESS`, `UR`
+
+```
+*MATERIAL, NAME=UD
+*ELASTIC, TYPE=ENGINEERING CONSTANTS
+...
+*FAIL STRESS, FIBER=CARBON
+Xt, Xc, Yt, Yc, S
+```
+
+gives the strengths of a unidirectional ply (compressive ones with either sign).
+`UR` is the ratio by which all stresses can be divided until the ply just fails
+after Puck: at 0.9 the load can rise by 11%, if the stresses are proportional to
+the load. `*EL PRINT` label `UR` prints element, ply, `UR`, its fibre and
+inter-fibre part and the mode; `*EL VTU` has `UR` and `URMAX`.
+
+- Fibre failure: `|s11|/Xt` or `|s11|/Xc` (mode 1 `FT`, 2 `FC`).
+- Inter-fibre failure: the largest exposure of all planes parallel to the fibres,
+  including `s13` and `s23` (mode 3 `A`: opening crack; 4 `B`: crack closed by
+  transverse pressure; 5 `C`: the same on an inclined plane, which can wedge the
+  laminate apart). For `s13=s23=0` these are the plane-stress formulas of Puck and
+  Schuermann (1998).
+- Slopes of the fracture envelope `p(perp,par)+`, `p(perp,par)-`: 0.35, 0.30 with
+  `FIBER=CARBON` and 0.30, 0.25 with `FIBER=GLASS`; a second data line with two
+  values replaces them. `p(perp,perp)` follows from `p(perp,par)-`.
+- A fibre stress above half of the strength lowers the inter-fibre strength
+  (VDI 2014 Part 3, `s=m=0.5`).
+- `UR` is the largest value of the section points at the bottom and the top of
+  the ply. Plies without `*FAIL STRESS` have no value: a core is not checked.
+- Not included: residual stresses from curing, in-situ strengths, delamination,
+  skin wrinkling and any loss of stiffness after the first failure. The strengths
+  do not depend on temperature. S3 only until S4 has layups.
+- The evaluation takes 12 s for 100000 S3 elements with 60 plies (8 threads).
+
+`run_native_puck_test.py` compares with a published example, the plane-stress
+formulas in all five modes and a fine search over the planes.
+
+#### Restart
+
+A restart with native S3 or S4 shells needs `<job>.elstate` of the previous job
+next to `<job>.rin`: copy it together with `<job>.rout`. Without it the run stops.
+Before this check it continued without the shells and gave zero displacements.
 
 `run_native_lamina_test.py` and `run_native_laminate_test.py` compare with
 laminate theory, a layered plane-stress mesh and S8R. In buckling analyses

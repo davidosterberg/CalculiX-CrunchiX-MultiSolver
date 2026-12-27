@@ -624,6 +624,10 @@ c
      &       istat,n,iline,ipol,inl,ipoinp,inp,ithermal,ipoinpc,nef,
      &       ctrl,tincf,nener,ier,mortar)
 !     
+      elseif(textpart(1)(1:11).eq.'*FAILSTRESS') then
+        call failstresss(inpc,textpart,elcon,imat,ntmat_,ncmat_,irstrt,
+     &       istep,istat,n,iline,ipol,inl,ipoinp,inp,ipoinpc,ier)
+!     
       elseif(textpart(1)(1:8).eq.'*ELASTIC') then
         call elastics(inpc,textpart,elcon,nelcon,
      &       imat,ntmat_,ncmat_,irstrt,istep,istat,n,

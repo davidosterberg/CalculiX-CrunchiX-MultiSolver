@@ -66,6 +66,7 @@
      &        prop(ielprop(nelel)+1))
          return
       endif
+      if(prlab(ii)(1:4).eq.'UR  ') return
 !
 !     check whether transformation is necessary (if orientation
 !     is applied and output in local system is requested)
@@ -665,6 +666,7 @@ c     &              (stx(k,j,nelel),k=1,6)
       character*6 prlab
       character*8 lakonl
       character*20 name
+      character*2 modename(5)
       character*80 orname(*)
       integer mi(*),konl(*),nelem,nelel,nope,i,j,k,ip,iside,
      &  ielmat(*),ielorien(*),norien,iorien,nlayer,l
@@ -672,10 +674,11 @@ c     &              (stx(k,j,nelel),k=1,6)
      &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
      &  tmg3(18,18),h,coords(3),orab(7,*),t(6),tl(6),fr(6),a(3,3),z,
      &  tcoord(4),ccoord(3,4),tsum,
-     &  st(6,6*mi(3)),ep(6,6*mi(3))
+     &  st(6,6*mi(3)),ep(6,6*mi(3)),ur(4,mi(3))
 !
       save warned
       data warned /.false./
+      data modename /'FT','FC','A ','B ','C '/
 !
       nope=3
       if(lakonl(1:2).eq.'S4') nope=4
@@ -716,6 +719,19 @@ c     &              (stx(k,j,nelel),k=1,6)
                   endif
                enddo
             enddo
+         enddo
+      elseif(prlab(1:4).eq.'UR  ') then
+!
+!        utilization ratio of Puck per ply with *FAIL STRESS
+!
+         if(nlayer.gt.1) call mitc_layer_recover(stx(1,1,nelel),co,
+     &        konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
+         call mitc_ur_recover(stx(1,1,nelel),st,co,konl,nope,nlayer,mi,
+     &        ielmat,ielorien,norien,orab,ur)
+         do l=1,nlayer
+            if(ur(1,l).lt.0.d0) cycle
+            write(5,'(i10,1x,i3,1p,3(1x,e13.6),2x,a2)') nelem,l,
+     &           (ur(k,l),k=1,3),modename(nint(ur(4,l)))
          enddo
       elseif(prlab(1:4).eq.'COOR') then
          do i=1,nope

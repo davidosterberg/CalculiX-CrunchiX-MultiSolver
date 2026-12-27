@@ -23,9 +23,9 @@
 !     native S3 and S4 shells in .vtu files, not averaged at the nodes
 !
 !     *EL VTU,ELSET=..,FREQUENCY=..
-!     S,E
+!     S,E,UR,URMAX
 !
-!     labels: 1=S, 2=E, added up
+!     labels: 1=S, 2=E, 4=UR, 8=URMAX, added up
 !
       implicit none
 !
@@ -104,10 +104,14 @@
             labels=ior(labels,1)
           elseif(textpart(ii)(1:4).eq.'E   ') then
             labels=ior(labels,2)
+          elseif(textpart(ii)(1:6).eq.'URMAX ') then
+            labels=ior(labels,8)
+          elseif(textpart(ii)(1:3).eq.'UR ') then
+            labels=ior(labels,4)
           elseif(textpart(ii)(1:1).ne.' ') then
             write(*,*) '*WARNING reading *EL VTU: label not recognized:'
             write(*,*) '         ',textpart(ii)(1:20)
-            write(*,*) '         available: S, E'
+            write(*,*) '         available: S, E, UR, URMAX'
             call inputwarning(inpc,ipoinpc,iline,"*EL VTU%")
           endif
         enddo

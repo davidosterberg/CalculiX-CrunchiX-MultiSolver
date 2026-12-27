@@ -427,7 +427,13 @@ solid mesh and S8R, and the ParaView files of `*EL VTU`, run:
 python test_NewLib/native_shells/run_native_laminate_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
-For the committed-state restart regression, run:
+To check the utilization ratio of Puck (`*FAIL STRESS`, `UR`, `URMAX`), run:
+
+```bash
+python test_NewLib/native_shells/run_native_puck_test.py   --ccx build/mitc3p/CalculiX.exe
+```
+
+To check restarts (committed state, changed load, missing `.elstate` file), run:
 
 ```bash
 python test_NewLib/native_shells/run_mitc3p_restart_test.py \

@@ -39,6 +39,8 @@
 
 #define VTU_STRESS 1
 #define VTU_STRAIN 2
+#define VTU_UR 4
+#define VTU_URMAX 8
 
 typedef struct{
   char name[82];       /* element set, empty for all native shells */
@@ -68,6 +70,15 @@ void FORTRAN(mitc_layer_recover,(double *stxe,double *co,ITG *konl,ITG *mi,
   FORTRAN(mitc_layer_output,(stxe,co,konl,mi,ielmat,ielorien,norien,orab,
 			     mat_elcon,mat_nelcon,mat_ncmat_,mat_ntmat_,thick,
 			     nelem,st,ep));
+}
+
+void FORTRAN(mitc_ur_recover,(double *stxe,double *st,double *co,ITG *konl,
+			      ITG *nope,ITG *nlayer,ITG *mi,ITG *ielmat,
+			      ITG *ielorien,ITG *norien,double *orab,
+			      double *ur)){
+  FORTRAN(mitc_ply_utilization,(stxe,st,co,konl,nope,nlayer,mi,ielmat,ielorien,
+				norien,orab,mat_elcon,mat_ncmat_,mat_ntmat_,
+				ur));
 }
 
 void FORTRAN(elvtu_request,(char *elset,ITG *istep,ITG *labels)){
@@ -106,7 +117,8 @@ typedef struct{
   long long start;     /* position of the values in the file */
 }VtuArray;
 
-enum{A_DISP,A_ROT,A_NODE,A_PLY,A_FACE,A_MISES};
+enum{A_DISP,A_ROT,A_NODE,A_PLY,A_FACE,A_MISES,
+     C_UR,C_URMAX,C_URMAX_PLY,C_URMAX_MODE};      /* C_: value per element */
 
 typedef struct{
   double *co,*v,*stx,*eme,*orab,*thicke;
@@ -133,7 +145,7 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
 
   fwrite(&bytes,8,1,f);
   a->start=VTU_TELL(f);
-  if(a->kind==A_PLY){
+  if((a->kind==A_PLY)||(a->kind>=C_UR)){
 
     /* filled by write_plies */
 
@@ -183,70 +195,127 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
   /* all plies of an element are recovered together, whereas the file has one
      array after the other: groups of elements are buffered */
 
-  ITG i,j,l,e,first,last,label,nope,nlayer,istrain,mi0=m->mi[0],
-    mi2=m->mi[2],*orien;
-  int k,ncomp,strains=0,stresses=0;
-  long long point=0,npoints=0,at;
-  float *buffer=NULL;
-  double *st=NULL,*ep=NULL,*q=NULL;
+  ITG first,number,mi0=m->mi[0],mi2=m->mi[2];
+  int k,want[3]={0,0,0},ncomp[3]={10,6,4};      /* stress, strain, ratio */
+  long long point=0,npoints,size[3],at[VTU_CHUNK];
+  float *buffer[3],*urmax=NULL;
+  int32_t *urply=NULL,*urmode=NULL;
 
-  for(k=0;k<narrays;k++) if(arrays[k].kind==A_PLY){
-      if(arrays[k].name[0]=='E') strains=1; else stresses=1;}
+  for(k=0;k<narrays;k++){
+    if(arrays[k].kind==A_PLY) want[(arrays[k].name[0]=='E')?1:0]=1;
+    if(arrays[k].kind>=C_UR) want[2]=1;
+  }
 
-  NNEW(st,double,36*mi2);NNEW(ep,double,36*mi2);NNEW(q,double,40*mi2);
-  NNEW(buffer,float,(long long)VTU_CHUNK*4*10*nplies);
+  /* buffer[type][ply][point or element][component] */
+
+  for(k=0;k<3;k++){
+    size[k]=(long long)VTU_CHUNK*((k<2)?4:1)*ncomp[k];
+    buffer[k]=NULL;
+    if(want[k]) NNEW(buffer[k],float,size[k]*(nplies>0?nplies:1));
+  }
+  NNEW(urmax,float,VTU_CHUNK);NNEW(urply,int32_t,VTU_CHUNK);
+  NNEW(urmode,int32_t,VTU_CHUNK);
 
   for(first=0;first<nelements;first+=VTU_CHUNK){
-    last=first+VTU_CHUNK;
-    if(last>nelements) last=nelements;
-    for(istrain=0;istrain<2;istrain++){
-      if(!(istrain?strains:stresses)) continue;
-      ncomp=istrain?6:10;
+    number=(nelements-first<VTU_CHUNK)?nelements-first:VTU_CHUNK;
+    npoints=0;
+    for(ITG i=0;i<number;i++){
+      at[i]=npoints;
+      npoints+=(m->lakon[8*elements[first+i]+1]=='4')?4:3;
+    }
 
-      /* buffer[ply][point][component] */
+#pragma omp parallel
+    {
+      ITG i,j,l,e,label,nope,nlayer,istrain,layered,*orien,*konl;
+      double *st=NULL,*ep=NULL,*q=NULL,*ur=NULL;
 
-      npoints=0;
-      for(i=first;i<last;i++){
-	e=elements[i];label=e+1;
+      st=(double *)malloc(36*mi2*sizeof(double));
+      ep=(double *)malloc(36*mi2*sizeof(double));
+      q=(double *)malloc(40*mi2*sizeof(double));
+      ur=(double *)malloc(4*mi2*sizeof(double));
+      if((st==NULL)||(ep==NULL)||(q==NULL)||(ur==NULL)){
+	printf(" *ERROR in elvtu: no memory left\n");
+	exit(201);
+      }
+
+#pragma omp for schedule(dynamic,16)
+      for(i=0;i<number;i++){
+	e=elements[first+i];label=e+1;
+	konl=&m->kon[m->ipkon[e]];
 	nope=(m->lakon[8*e+1]=='4')?4:3;
 	orien=(*m->norien>0)?&m->ielorien[e*mi2]:NULL;
-	if(is_layered(m,e,&nlayer)){
-	  if(nlayer>1) FORTRAN(mitc_layer_recover,
-			       (&m->stx[6*mi0*e],m->co,&m->kon[m->ipkon[e]],
-				m->mi,&m->ielmat[e*mi2],orien,m->norien,m->orab,
-				&m->thicke[mi2*m->ipkon[e]],&label,st,ep));
-	  FORTRAN(mitc_vtu_plies,(&m->stx[6*mi0*e],&m->eme[6*mi0*e],st,ep,
-				  m->co,&m->kon[m->ipkon[e]],&nope,&nlayer,
-				  m->mi,orien,m->norien,m->orab,&istrain,q));
-	}else nlayer=0;
-	for(l=0;l<nplies;l++){
-	  at=((long long)l*VTU_CHUNK*4+npoints)*ncomp;
-	  for(j=0;j<nope*ncomp;j++)
-	    buffer[at+j]=(l<nlayer)?(float)q[l*nope*ncomp+j]:NAN;
+	layered=is_layered(m,e,&nlayer);
+	if(layered&&(nlayer>1))
+	  FORTRAN(mitc_layer_recover,(&m->stx[6*mi0*e],m->co,konl,m->mi,
+				      &m->ielmat[e*mi2],orien,m->norien,m->orab,
+				      &m->thicke[mi2*m->ipkon[e]],&label,st,ep));
+	if(!layered) nlayer=0;
+	for(istrain=0;istrain<2;istrain++){
+	  long long n=(long long)nope*ncomp[istrain];
+	  if(!want[istrain]) continue;
+	  if(layered)
+	    FORTRAN(mitc_vtu_plies,(&m->stx[6*mi0*e],&m->eme[6*mi0*e],st,ep,
+				    m->co,konl,&nope,&nlayer,m->mi,orien,
+				    m->norien,m->orab,&istrain,q));
+	  for(l=0;l<nplies;l++){
+	    float *b=&buffer[istrain][l*size[istrain]+at[i]*ncomp[istrain]];
+	    for(j=0;j<n;j++) b[j]=(l<nlayer)?(float)q[l*n+j]:NAN;
+	  }
 	}
-	npoints+=nope;
+	if(want[2]){
+	  if(layered)
+	    FORTRAN(mitc_ur_recover,(&m->stx[6*mi0*e],st,m->co,konl,&nope,
+				     &nlayer,m->mi,&m->ielmat[e*mi2],orien,
+				     m->norien,m->orab,ur));
+	  urmax[i]=NAN;urply[i]=0;urmode[i]=0;
+	  for(l=0;l<nplies;l++){
+	    float *b=&buffer[2][l*size[2]+i*4];
+	    int known=(l<nlayer)&&(ur[4*l]>=0.);
+	    for(j=0;j<4;j++) b[j]=known?(float)ur[4*l+j]:NAN;
+	    if(known&&((urply[i]==0)||((float)ur[4*l]>urmax[i]))){
+	      urmax[i]=(float)ur[4*l];
+	      urply[i]=(int32_t)(l+1);
+	      urmode[i]=(int32_t)(ur[4*l+3]+0.5);
+	    }
+	  }
+	}
       }
-      for(k=0;k<narrays;k++){
-	if((arrays[k].kind!=A_PLY)||((arrays[k].name[0]=='E')!=istrain)) continue;
-	VTU_SEEK(f,arrays[k].start+4*point*ncomp);
-	fwrite(&buffer[(long long)(arrays[k].layer-1)*VTU_CHUNK*4*ncomp],4,
-	       npoints*ncomp,f);
+      free(st);free(ep);free(q);free(ur);
+    }
+
+    for(k=0;k<narrays;k++){
+      VtuArray *a=&arrays[k];
+      if(a->kind==A_PLY){
+	int type=(a->name[0]=='E')?1:0;
+	VTU_SEEK(f,a->start+4*point*ncomp[type]);
+	fwrite(&buffer[type][(a->layer-1)*size[type]],4,npoints*ncomp[type],f);
+      }else if(a->kind==C_UR){
+	VTU_SEEK(f,a->start+16*(long long)first);
+	fwrite(&buffer[2][(a->layer-1)*size[2]],4,4*number,f);
+      }else if(a->kind>C_UR){
+	VTU_SEEK(f,a->start+4*(long long)first);
+	fwrite((a->kind==C_URMAX)?(void *)urmax:
+	       (a->kind==C_URMAX_PLY)?(void *)urply:(void *)urmode,4,number,f);
       }
     }
     point+=npoints;
   }
-  SFREE(st);SFREE(ep);SFREE(q);SFREE(buffer);
+  for(k=0;k<3;k++) if(buffer[k]!=NULL) SFREE(buffer[k]);
+  SFREE(urmax);SFREE(urply);SFREE(urmode);
 }
 
 static void write_array_header(FILE *f,VtuArray *a,uint64_t *offset,
 			       uint64_t npoints){
   static char *ply[2][5]={{"S11","S22","S12","S13","S23"},
 			  {"E11","E22","E12","",""}};
-  static char *tensor[6]={"XX","YY","ZZ","XY","YZ","XZ"},*vector="XYZ";
+  static char *tensor[6]={"XX","YY","ZZ","XY","YZ","XZ"},*vector="XYZ",
+    *ratio[4]={"UR","FIBRE","INTERFIBRE","MODE"};
   int k,strain=(a->name[0]=='E');
 
   fprintf(f,"        <DataArray type=\"%s\" Name=\"%s\" "
-	  "NumberOfComponents=\"%d\"",(a->kind==A_NODE)?"Int32":"Float32",
+	  "NumberOfComponents=\"%d\"",
+	  ((a->kind==A_NODE)||(a->kind==C_URMAX_PLY)||(a->kind==C_URMAX_MODE))?
+	  "Int32":"Float32",
 	  a->name,a->ncomp);
   for(k=0;k<a->ncomp;k++){
     if(a->kind==A_PLY){
@@ -254,6 +323,8 @@ static void write_array_header(FILE *f,VtuArray *a,uint64_t *offset,
 	      (k<a->ncomp/2)?"BOT":"TOP");
     }else if(a->kind==A_FACE){
       fprintf(f," ComponentName%d=\"%s\"",k,tensor[k]);
+    }else if(a->kind==C_UR){
+      fprintf(f," ComponentName%d=\"%s\"",k,ratio[k]);
     }else if((a->kind==A_DISP)||(a->kind==A_ROT)){
       fprintf(f," ComponentName%d=\"%c\"",k,vector[k]);
     }
@@ -335,7 +406,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
 	   ITG *iinc,ITG *mode){
 
   char base[250],path[300],name[24];
-  int narrays,k;
+  int narrays,npoint_arrays,k,ratios;
   int32_t *ints=NULL;
   ITG i,j,l,n,e,nelements,*elements=NULL,nlayer,nplies,nope,nsection;
   uint64_t npoints,offset,bytes;
@@ -373,7 +444,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
       }else nsection++;
     }
 
-    NNEW(arrays,VtuArray,11+2*nplies);
+    NNEW(arrays,VtuArray,14+3*nplies);
     narrays=0;
     add_array(arrays,&narrays,"U",A_DISP,0,0,3);
     add_array(arrays,&narrays,"ROTATION",A_ROT,0,0,3);
@@ -396,6 +467,23 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
       if(r->labels&VTU_STRAIN){
 	snprintf(name,sizeof(name),"E_PLY%03d",(int)l);
 	add_array(arrays,&narrays,name,A_PLY,(int)l,0,6);
+      }
+    }
+
+    npoint_arrays=narrays;
+
+    /* utilization ratios: per element, not for eigenmodes */
+
+    ratios=(*mode<0)&&(nplies>0);
+    if((r->labels&VTU_URMAX)&&ratios){
+      add_array(arrays,&narrays,"URMAX",C_URMAX,0,0,1);
+      add_array(arrays,&narrays,"URMAX_PLY",C_URMAX_PLY,0,0,1);
+      add_array(arrays,&narrays,"URMAX_MODE",C_URMAX_MODE,0,0,1);
+    }
+    if((r->labels&VTU_UR)&&ratios){
+      for(l=1;l<=nplies;l++){
+	snprintf(name,sizeof(name),"UR_PLY%03d",(int)l);
+	add_array(arrays,&narrays,name,C_UR,(int)l,0,4);
       }
     }
 
@@ -423,8 +511,11 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
     fprintf(f,"    <Piece NumberOfPoints=\"%llu\" NumberOfCells=\"%lld\">\n"
 	    "      <PointData>\n",(unsigned long long)npoints,
 	    (long long)nelements);
-    for(k=0;k<narrays;k++) write_array_header(f,&arrays[k],&offset,npoints);
+    for(k=0;k<npoint_arrays;k++)
+      write_array_header(f,&arrays[k],&offset,npoints);
     fprintf(f,"      </PointData>\n      <CellData>\n");
+    for(k=npoint_arrays;k<narrays;k++)
+      write_array_header(f,&arrays[k],&offset,nelements);
     fprintf(f,"        <DataArray type=\"Int32\" Name=\"ELEMENT\" "
 	    "format=\"appended\" offset=\"%llu\"/>\n",(unsigned long long)offset);
     offset+=8+4*(uint64_t)nelements;
@@ -448,7 +539,8 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
 	    "  <AppendedData encoding=\"raw\">\n_",(unsigned long long)offset);
 
     for(k=0;k<narrays;k++)
-      write_point_array(f,&arrays[k],&m,elements,nelements,npoints);
+      write_point_array(f,&arrays[k],&m,elements,nelements,
+			(k<npoint_arrays)?npoints:(uint64_t)nelements);
 
     NNEW(ints,int32_t,nelements);
     bytes=4*(uint64_t)nelements;
@@ -488,7 +580,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,ITG *kon,ITG *ipkon,
       fputc((lakon[8*elements[i]+1]=='4')?9:5,f);     /* quad, triangle */
 
     fprintf(f,"\n  </AppendedData>\n</VTKFile>\n");
-    if((nplies>0)&&(r->labels!=0))
+    if(nplies>0)
       write_plies(f,arrays,narrays,&m,elements,nelements,nplies);
     k=ferror(f);
     if((fclose(f)!=0)||(k!=0)){

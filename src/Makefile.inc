@@ -296,6 +296,7 @@ elemperdesi.f \
 elemperorien.f \
 elprints.f \
 elvtus.f \
+failstresss.f \
 envtemp.f \
 eplane.f \
 eqspacednodes.f \
@@ -757,6 +758,7 @@ resultsk.f \
 resultsmech.f \
 resultsmech_mitc.f \
 mitc_shell_section.f \
+mitc_puck.f \
 resultsmech_matrix.f \
 resultsmech_se.f \
 resultsmech_u1.f \

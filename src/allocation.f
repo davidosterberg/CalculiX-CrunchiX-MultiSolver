@@ -841,6 +841,14 @@ c          endif
           if((istat.lt.0).or.(key.eq.1)) exit
           nprint_=nprint_+n
         enddo
+      elseif(textpart(1)(1:11).eq.'*FAILSTRESS') then
+!     
+!     strengths are stored behind the elastic constants
+!     
+        ncmat_=max(16,ncmat_)
+        ntmat_=max(1,ntmat_)
+        call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+     &       ipoinp,inp,ipoinpc)
       elseif(textpart(1)(1:8).eq.'*ELASTIC') then
         ntmatl=0
         ityp=2
