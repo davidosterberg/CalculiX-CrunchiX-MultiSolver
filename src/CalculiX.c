@@ -707,6 +707,17 @@ int main(int argc,char *argv[])
 		      ikdc,&ndc,&ndc_,edc,coini,&ndmat_,ndmcon,dmcon,dam,
 	      &irefineloop,&interfaceload));
 
+    /* the restart file does not contain the shell formulation. Shells that are
+       still S3 or S4 are native, all others were expanded into solids. Marking
+       them here stops a restart without .elstate file: it would drop them */
+
+    if(element_state_restart_read){
+      for(i=0;i<ne;i++){
+        if(strcmp1(&lakon[8*i],"S4 ")==0){ielform[i]=1;}
+        else if(strcmp1(&lakon[8*i],"S3 ")==0){ielform[i]=2;}
+      }
+    }
+
     {
       int state_error = element_state_restart_read ?
           ccx_element_state_restore_for_model(&element_state,(size_t)ne,
@@ -715,6 +726,10 @@ int main(int argc,char *argv[])
               ielform,co,kon,ipkon);
       if(state_error!=0){
         printf(" *ERROR in CalculiX: could not initialize element state\n");
+        if(element_state_restart_read){
+          printf("        a restart with native S3 or S4 shells needs, next to\n");
+          printf("        <job>.rin, the file <job>.elstate of the previous job\n");
+        }
         exit(201);
       }
     }
