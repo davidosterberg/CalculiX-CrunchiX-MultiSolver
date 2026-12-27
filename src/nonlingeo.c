@@ -4063,7 +4063,7 @@ mitc3p_bubble_cutback:
 	    cs,set,nset,istartset,iendset,ialset,eenmax,fnr,fni,emn,
 	    thicke,jobnamec,output,qfx,cdn,mortar,cdnr,cdni,nmat,ielprop,
 	    prop,sti,damn,&errn,accold);
-	elvtu(co,v,stx,eme,eei,nk,kon,ipkon,lakon,&ne0,mi,ielmat,ielorien,norien,orab,
+	elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,&ne0,mi,ielmat,ielorien,norien,orab,
 	      thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,
 	      &iinc,&mode);
 	if(*mortar>1){
@@ -4213,7 +4213,7 @@ mitc3p_bubble_cutback:
 	  cs,set,nset,istartset,iendset,ialset,eenmax,fnr,fni,emn,
 	  thicke,jobnamec,output,qfx,cdn,mortar,cdnr,cdni,nmat,ielprop,
 	  prop,sti,damn,&errn,accold);
-	elvtu(co,v,stx,eme,eei,nk,kon,ipkon,lakon,&ne0,mi,ielmat,ielorien,norien,orab,
+	elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,&ne0,mi,ielmat,ielorien,norien,orab,
 	      thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,
 	      &iinc,&mode);
       if(*mortar>1){

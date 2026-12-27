@@ -123,9 +123,55 @@ enum{A_DISP,A_ROT,A_NODE,A_PLY,A_FACE,A_MISES,A_SOLID,A_SOLID_MISES,
 typedef struct{
   double *co,*v,*stx,*eme,*eei,*orab,*thicke;
   ITG *kon,*ipkon,*mi,*ielmat,*ielorien,*norien,*nelcon;
+  ITG *nmpc,*ipompc,*nodempc;
+  char *labmpc;
   char *lakon;
   ITG nk,ne;
 }VtuModel;
+
+static int node_count(VtuModel *m,ITG e);
+
+/* Return the reference/dependent node pairs represented by the generated
+   rigid-body MPCs. Keep only dependent nodes in the selected element set;
+   this makes an ELSET export local while retaining its reference nodes. */
+
+static ITG rigid_spiders(VtuModel *m,ITG *elements,ITG nelements,ITG **nodes){
+  char *selected=NULL;
+  ITG *seen=NULL,*out=NULL;
+  ITG i,e,j,index,dependent,reference,count=0;
+
+  *nodes=NULL;
+  if((*m->nmpc<=0)||(m->labmpc==NULL)) return 0;
+  NNEW(selected,char,m->nk);
+  NNEW(seen,ITG,m->nk);
+  for(i=0;i<nelements;i++){
+    e=elements[i];
+    for(j=0;j<node_count(m,e);j++){
+      ITG node=m->kon[m->ipkon[e]+j];
+      if((node>0)&&(node<=m->nk)) selected[node-1]=1;
+    }
+  }
+  NNEW(out,ITG,2*(*m->nmpc));
+  for(i=0;i<*m->nmpc;i++){
+    if(strncmp(&m->labmpc[20*i],"RIGID",5)!=0) continue;
+    index=m->ipompc[i]-1;
+    if(index<0) continue;
+    dependent=m->nodempc[3*index]-1;
+    index=m->nodempc[3*index+2]-1;
+    if((dependent<0)||(dependent>=m->nk)||(index<0)) continue;
+    reference=m->nodempc[3*index]-1;
+    if((reference<0)||(reference>=m->nk)||!selected[dependent]||
+       (seen[dependent]==reference+1)) continue;
+    seen[dependent]=reference+1;
+    out[2*count]=reference;
+    out[2*count+1]=dependent;
+    count++;
+  }
+  SFREE(selected);SFREE(seen);
+  if(count==0){SFREE(out);return 0;}
+  *nodes=out;
+  return count;
+}
 
 static int node_count(VtuModel *m,ITG e){
 
@@ -238,6 +284,7 @@ static float *solid_field(VtuModel *m,ITG *elements,ITG nelements,
   VtuExtrapolation **scheme=NULL;
 
   NNEW(out,float,6*npoints);
+  for(i=0;i<6*npoints;i++) out[i]=NAN;
   NNEW(at,uint64_t,m->ne);              /* position+1 of selected elements */
   for(i=0;i<nelements;i++){
     nope=node_count(m,elements[i]);
@@ -335,7 +382,8 @@ static int is_layered(VtuModel *m,ITG e,ITG *nlayer){
 }
 
 static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
-			      ITG nelements,uint64_t npoints){
+			      ITG nelements,ITG *spidernodes,ITG nspiders,
+			      uint64_t npoints){
   uint64_t bytes=npoints*a->ncomp*4;
   ITG i,j,k,e,node,nope,nlayer,mt=m->mi[1]+1,face=a->face;
   float out[120],*field;
@@ -406,10 +454,24 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
     }
     fwrite(out,4,nope*a->ncomp,f);
   }
+  for(i=0;i<2*nspiders;i++){
+    node=spidernodes[i];
+    if(a->kind==A_NODE){
+      nodes[0]=(int32_t)(node+1);
+      fwrite(nodes,4,1,f);
+    }else if((a->kind==A_DISP)||(a->kind==A_ROT)){
+      for(k=0;k<3;k++)
+        out[k]=(float)m->v[mt*node+k+((a->kind==A_DISP)?1:4)];
+      fwrite(out,4,3,f);
+    }else{
+      for(k=0;k<a->ncomp;k++) out[k]=NAN;
+      fwrite(out,4,a->ncomp,f);
+    }
+  }
 }
 
 static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
-			ITG *elements,ITG nelements,ITG nplies){
+			ITG *elements,ITG nelements,ITG nplies,ITG nspiders){
 
   /* all plies of an element are recovered together, whereas the file has one
      array after the other: groups of elements are buffered */
@@ -521,6 +583,30 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
       }
     }
     point+=npoints;
+  }
+  for(k=0;k<narrays;k++){
+    VtuArray *a=&arrays[k];
+    if(a->kind==A_PLY){
+      int type=(a->name[0]=='E')?1:0;
+      long long n=(long long)point*ncomp[type];
+      float nan=NAN;
+      VTU_SEEK(f,a->start+4*n);
+      for(first=0;first<2*nspiders*ncomp[type];first++) fwrite(&nan,4,1,f);
+    }else if(a->kind==C_UR){
+      float nan[4]={NAN,NAN,NAN,NAN};
+      VTU_SEEK(f,a->start+16*(long long)nelements);
+      for(first=0;first<nspiders;first++) fwrite(nan,4,4,f);
+    }else if(a->kind>C_UR){
+      if(a->kind==C_URMAX){
+        float nan=NAN;
+        VTU_SEEK(f,a->start+4*(long long)nelements);
+        for(first=0;first<nspiders;first++) fwrite(&nan,4,1,f);
+      }else{
+        int32_t zero=0;
+        VTU_SEEK(f,a->start+4*(long long)nelements);
+        for(first=0;first<nspiders;first++) fwrite(&zero,4,1,f);
+      }
+    }
   }
   for(k=0;k<3;k++) if(buffer[k]!=NULL) SFREE(buffer[k]);
   SFREE(urmax);SFREE(urply);SFREE(urmode);
@@ -641,6 +727,7 @@ static void write_pvd(VtuRequest *r,char *base){
 }
 
 void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
+	   ITG *nmpc,ITG *ipompc,ITG *nodempc,char *labmpc,
 	   ITG *kon,ITG *ipkon,
 	   char *lakon,ITG *ne,ITG *mi,ITG *ielmat,ITG *ielorien,ITG *norien,
 	   double *orab,double *thicke,ITG *nelcon,char *set,ITG *nset,ITG *istartset,
@@ -651,14 +738,15 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
   int narrays,npoint_arrays,k,ratios;
   int32_t *ints=NULL;
   ITG i,j,l,n,e,nelements,*elements=NULL,nlayer,nplies,nope,nsection,nshells;
+  ITG *spidernodes=NULL,nspiders,ncells;
   static int told=0;
   uint64_t npoints,offset,bytes;
   float x[3];
   FILE *f;
   VtuRequest *r;
   VtuArray *arrays=NULL;
-  VtuModel m={co,v,stx,eme,eei,orab,thicke,kon,ipkon,mi,ielmat,ielorien,norien,nelcon,
-	      lakon,*nk,*ne};
+  VtuModel m={co,v,stx,eme,eei,orab,thicke,kon,ipkon,mi,ielmat,ielorien,norien,
+	      nelcon,nmpc,ipompc,nodempc,labmpc,lakon,*nk,*ne};
 
   for(n=0;n<nrequests;n++){
     r=&requests[n];
@@ -704,6 +792,9 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
 	told=1;
       }
     }
+    nspiders=rigid_spiders(&m,elements,nelements,&spidernodes);
+    npoints+=2*(uint64_t)nspiders;
+    ncells=nelements+nspiders;
 
     NNEW(arrays,VtuArray,22+3*nplies);
     narrays=0;
@@ -781,18 +872,18 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     if(narrays>npoint_arrays) write_mode_legend(f);
     fprintf(f,"    </FieldData>\n    <Piece NumberOfPoints=\"%llu\" NumberOfCells=\"%lld\">\n"
 	    "      <PointData Vectors=\"U\">\n",(unsigned long long)npoints,
-	    (long long)nelements);
+	    (long long)ncells);
     for(k=0;k<npoint_arrays;k++)
       write_array_header(f,&arrays[k],&offset,npoints);
     fprintf(f,"      </PointData>\n      <CellData>\n");
     for(k=npoint_arrays;k<narrays;k++)
-      write_array_header(f,&arrays[k],&offset,nelements);
+	write_array_header(f,&arrays[k],&offset,ncells);
     fprintf(f,"        <DataArray type=\"Int32\" Name=\"ELEMENT\" "
 	    "format=\"appended\" offset=\"%llu\"/>\n",(unsigned long long)offset);
-    offset+=8+4*(uint64_t)nelements;
+    offset+=8+4*(uint64_t)ncells;
     fprintf(f,"        <DataArray type=\"Int32\" Name=\"NPLIES\" "
 	    "format=\"appended\" offset=\"%llu\"/>\n",(unsigned long long)offset);
-    offset+=8+4*(uint64_t)nelements;
+    offset+=8+4*(uint64_t)ncells;
     fprintf(f,"      </CellData>\n      <Points>\n"
 	    "        <DataArray type=\"Float32\" NumberOfComponents=\"3\" "
 	    "format=\"appended\" offset=\"%llu\"/>\n      </Points>\n"
@@ -803,7 +894,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     offset+=8+8*npoints;
     fprintf(f,"        <DataArray type=\"Int64\" Name=\"offsets\" "
 	    "format=\"appended\" offset=\"%llu\"/>\n",(unsigned long long)offset);
-    offset+=8+8*(uint64_t)nelements;
+    offset+=8+8*(uint64_t)ncells;
     fprintf(f,"        <DataArray type=\"UInt8\" Name=\"types\" "
 	    "format=\"appended\" offset=\"%llu\"/>\n      </Cells>\n"
 	    "    </Piece>\n  </UnstructuredGrid>\n"
@@ -811,17 +902,20 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
 
     for(k=0;k<narrays;k++)
       write_point_array(f,&arrays[k],&m,elements,nelements,
-			(k<npoint_arrays)?npoints:(uint64_t)nelements);
+			spidernodes,nspiders,
+			(k<npoint_arrays)?npoints:(uint64_t)ncells);
 
-    NNEW(ints,int32_t,nelements);
-    bytes=4*(uint64_t)nelements;
+    NNEW(ints,int32_t,ncells);
+    bytes=4*(uint64_t)ncells;
     for(i=0;i<nelements;i++) ints[i]=(int32_t)(elements[i]+1);
-    fwrite(&bytes,8,1,f);fwrite(ints,4,nelements,f);
+    for(i=nelements;i<ncells;i++) ints[i]=-1;
+    fwrite(&bytes,8,1,f);fwrite(ints,4,ncells,f);
     for(i=0;i<nelements;i++){
       is_layered(&m,elements[i],&nlayer);
       ints[i]=(int32_t)nlayer;
     }
-    fwrite(&bytes,8,1,f);fwrite(ints,4,nelements,f);
+    for(i=nelements;i<ncells;i++) ints[i]=0;
+    fwrite(&bytes,8,1,f);fwrite(ints,4,ncells,f);
     SFREE(ints);
 
     bytes=12*npoints;
@@ -834,18 +928,26 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
 	fwrite(x,4,3,f);
       }
     }
+    for(i=0;i<2*nspiders;i++){
+      for(k=0;k<3;k++) x[k]=(float)co[3*spidernodes[i]+k];
+      fwrite(x,4,3,f);
+    }
 
     bytes=8*npoints;
     fwrite(&bytes,8,1,f);
     for(uint64_t p=0;p<npoints;p++) fwrite(&p,8,1,f);
-    bytes=8*(uint64_t)nelements;
+    bytes=8*(uint64_t)ncells;
     fwrite(&bytes,8,1,f);
     offset=0;
     for(i=0;i<nelements;i++){
       offset+=node_count(&m,elements[i]);
       fwrite(&offset,8,1,f);
     }
-    bytes=(uint64_t)nelements;
+    for(i=0;i<nspiders;i++){
+      offset+=2;
+      fwrite(&offset,8,1,f);
+    }
+    bytes=(uint64_t)ncells;
     fwrite(&bytes,8,1,f);
     for(i=0;i<nelements;i++){
 
@@ -856,10 +958,11 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
       else k=(k==4)?10:(k==6)?13:(k==8)?12:(k==10)?24:(k==15)?26:25;
       fputc(k,f);
     }
+    for(i=0;i<nspiders;i++) fputc(3,f); /* VTK line: reference to dependent node */
 
     fprintf(f,"\n  </AppendedData>\n</VTKFile>\n");
     if(nplies>0)
-      write_plies(f,arrays,narrays,&m,elements,nelements,nplies);
+      write_plies(f,arrays,narrays,&m,elements,nelements,nplies,nspiders);
     k=ferror(f);
     if((fclose(f)!=0)||(k!=0)){
       printf(" *ERROR in elvtu: writing %s failed (disk full?)\n\n",path);
@@ -869,6 +972,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
       r->times[r->nframes++]=*time;
       write_pvd(r,base);
     }
+    SFREE(spidernodes);
     SFREE(elements);SFREE(arrays);
   }
 }

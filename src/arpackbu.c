@@ -989,7 +989,7 @@ arpackbu_restart:
 	thicke,jobnamec,output,qfx,cdn,&mortar,cdnr,cdni,nmat,
 	ielprop,prop,sti,damn,&errn,accold);
 
-    elvtu(co,v,stx,eme,eei,nk,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
+    elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
 	  thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&d[j],istep,&iinc,
 	  &j);
 

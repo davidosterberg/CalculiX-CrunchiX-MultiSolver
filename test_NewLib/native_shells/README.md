@@ -433,6 +433,10 @@ To check `*EL VTU` for solids against the `.frd` file, run:
 python test_NewLib/native_shells/run_el_vtu_solid_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
+`run_rigidbody_vtu_test.py` checks that rigid-body MPCs produce line cells from
+the reference node to selected dependent nodes, and that endpoint displacement
+values—including the reference-node `U`—are present in the VTU point data.
+
 To check the utilization ratio of Puck (`*FAIL STRESS`, `UR`, `URMAX`), run:
 
 ```bash

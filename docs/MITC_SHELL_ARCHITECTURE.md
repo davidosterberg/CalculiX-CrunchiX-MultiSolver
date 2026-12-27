@@ -599,6 +599,14 @@ the step counts.
   them within the element and never averaged, so jumps between layups and
   between elements remain visible. `NODE` and `ELEMENT` are the numbers of the
   input; `U` and `ROTATION` are the nodal displacements for warping.
+- Generated `RIGID` MPCs add VTK line cells from each selected dependent node
+  to its reference node. The line endpoints have their node labels and
+  displacement/rotation values in point data, so reference-node `U` is
+  available for warping and inspection even when the reference node belongs to
+  no element. Spider lines are included only when their dependent node occurs
+  in the selected element set. Their `ELEMENT` value is `-1`, `NPLIES` is zero,
+  and element/ply result arrays are NaN at the extra line points; line-cell
+  utilization arrays are NaN (integer ply/mode fields are zero).
 - Solids have `S`, `S_MISES` and `E` extrapolated within the element, with jumps
   between the elements, and `S_AVG`, `S_AVG_MISES`, `E_AVG`, the mean at the node
   over all solids of the model with the same material. The difference of the two
