@@ -213,10 +213,14 @@ S,SMID,SNEG,SPOS
         reversed_faces = bending_results["bending_s4_reversed"]
         for node in range(1, 5):
             for component in range(6):
-                close(normal["STRMID"][node][component], 0.0, 1.e-8,
+                # FRD order SXX SYY SZZ SXY SYZ SZX. In-plane bending stress
+                # vanishes at midsurface and is odd through the thickness;
+                # transverse shear is constant: F/A = 0.002/0.1.
+                shear = 0.02 if component == 5 else 0.0
+                close(normal["STRMID"][node][component], shear, 1.e-7,
                       f"bending node {node} SMID component {component + 1}")
                 close(normal["STRNEG"][node][component],
-                      -normal["STRPOS"][node][component], 1.e-5,
+                      2.0 * shear - normal["STRPOS"][node][component], 1.e-5,
                       f"bending node {node} opposite face stress component {component + 1}")
                 close(normal["STRNEG"][node][component],
                       reversed_faces["STRPOS"][node][component], 1.e-5,

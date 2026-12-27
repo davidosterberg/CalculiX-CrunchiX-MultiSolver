@@ -163,12 +163,30 @@
 !     degrees of freedom. Recover its internal nodal force from the same
 !     element tangent used by assembly so RF can be formed consistently.
         if(lakonl(1:2).eq.'S4') then
+          if(calcul_qa.eq.1) then
+            indexe=ipkon(i)
+            do m1=1,4
+              node1=kon(indexe+m1)
+              do m2=1,3
+                q(m2,m1)=fn(m2,node1)
+              enddo
+            enddo
+          endif
           call resultsmech_mitc4p(co,kon,ipkon,i,v,stx,eme,elcon,
      &         nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
      &         ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
      &         plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,
      &         mi,dtime,matname,thicke,prop,ielprop,fn,calcul_fn,
      &         nmethod)
+          if(calcul_qa.eq.1) then
+            do m1=1,4
+              node1=kon(indexe+m1)
+              do m2=1,3
+                qa(1)=qa(1)+dabs(fn(m2,node1)-q(m2,m1))
+              enddo
+            enddo
+            nal=nal+12
+          endif
           cycle
         endif
 !     

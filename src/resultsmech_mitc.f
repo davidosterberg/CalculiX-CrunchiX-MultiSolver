@@ -258,8 +258,10 @@ C       The copied record starts at state_values(1); offsets are zero-based.
       q(3,3)=gmitc
       offset=prop(ielprop(nelem)+1)
        call mitc4p_offset_matrix_nodal(xg,hn,offset,aoff)
-       ul=matmul(aoff,ul)
-        call mitc4p_recover_nodal(xg,q,ul,hn,st,ep)
+C      ul stays in reference-surface DOFs: the element matrices below
+C      already contain the offset map.
+       uoff=matmul(aoff,ul)
+        call mitc4p_recover_nodal(xg,q,uoff,hn,st,ep)
        stx(1:6,1:8,nelem)=st
        do j=1,4
          stx(1:6,8+j,nelem)=0.5d0*(st(1:6,2*j-1)+st(1:6,2*j))
@@ -277,8 +279,6 @@ C       The copied record starts at state_values(1); offsets are zero-based.
          if((state_length_out.eq.1).and.(state_schema_out.eq.1)) then
            state_length=1
            state_schema=1
-            call mitc4p_offset_matrix_nodal(xg,hn,offset,aoff)
-           uoff=matmul(aoff,ul)
            do j=1,4
              do k=1,3
                du(k,j)=uoff(6*(j-1)+k)

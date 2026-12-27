@@ -56,6 +56,16 @@
          indexe=ipkon(nelel)
       endif
 !
+!     native S3 (MITC3+) and S4 (MITC4+) shells
+!
+      if((lakon(nelel)(1:2).eq.'S3').or.(lakon(nelel)(1:2).eq.'S4'))
+     &   then
+         call printoutshell(prlab(ii),lakon(nelel),konf(indexe+1),stx,
+     &        eme,mi,nelem,nelel,co,thicke(1,indexe+1),
+     &        prop(ielprop(nelel)+1))
+         return
+      endif
+!
 !     check whether transformation is necessary (if orientation
 !     is applied and output in local system is requested)
 !
@@ -631,6 +641,96 @@ c     &              (stx(k,j,nelel),k=1,6)
             write(5,'(i10,1x,i3,1p,3(1x,e13.6))') nelem,j,
      &           (coords(k,j),k=1,3)
          enddo
+      endif
+!
+      return
+      end
+!
+      subroutine printoutshell(prlab,lakonl,konl,stx,eme,mi,nelem,
+     &  nelel,co,thickn,offset)
+!
+!     prints the section-point results of one native shell element:
+!     3 (S3) or 4 (S4) points in the plane, for each point first the
+!     bottom and then the top surface; tensors are in global axes.
+!     The thermal strain is zero, so E and ME coincide (stored in eme).
+!
+      implicit none
+!
+      logical warned
+      character*6 prlab
+      character*8 lakonl
+      integer mi(*),konl(*),nelem,nelel,nope,i,j,k,ip,iside
+      real*8 stx(6,mi(1),*),eme(6,mi(1),*),co(3,*),thickn(mi(3),*),
+     &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
+     &  tmg3(18,18),h,coords(3)
+!
+      save warned
+      data warned /.false./
+!
+      nope=3
+      if(lakonl(1:2).eq.'S4') nope=4
+!
+      if(prlab(1:4).eq.'S   ') then
+         do j=1,2*nope
+            write(5,'(i10,1x,i3,1p,6(1x,e13.6))') nelem,j,
+     &           (stx(k,j,nelel),k=1,6)
+         enddo
+      elseif((prlab(1:4).eq.'E   ').or.(prlab(1:4).eq.'ME  ')) then
+         do j=1,2*nope
+            write(5,'(i10,1x,i3,1p,6(1x,e13.6))') nelem,j,
+     &           (eme(k,j,nelel),k=1,6)
+         enddo
+      elseif(prlab(1:4).eq.'COOR') then
+         do i=1,nope
+            do k=1,3
+               if(nope.eq.4) then
+                  xg4(i,k)=co(k,konl(i))
+               else
+                  xg3(i,k)=co(k,konl(i))
+               endif
+            enddo
+         enddo
+         if(nope.eq.4) then
+            call mitc4p_csys(xg4,tm,tmg4)
+         else
+            call mitc3p_csys(xg3,tm,tmg3)
+         endif
+         g=1.d0/dsqrt(3.d0)
+         do ip=1,nope
+            if(nope.eq.4) then
+               r=g*(2*mod(ip-1,2)-1)
+               s=g*(2*((ip-1)/2)-1)
+               shp(1)=0.25d0*(1.d0-r)*(1.d0-s)
+               shp(2)=0.25d0*(1.d0+r)*(1.d0-s)
+               shp(3)=0.25d0*(1.d0+r)*(1.d0+s)
+               shp(4)=0.25d0*(1.d0-r)*(1.d0+s)
+            else
+               shp(2)=1.d0/6.d0
+               if(ip.eq.1) shp(2)=2.d0/3.d0
+               shp(3)=1.d0/6.d0
+               if(ip.eq.2) shp(3)=2.d0/3.d0
+               shp(1)=1.d0-shp(2)-shp(3)
+            endif
+            h=0.d0
+            do i=1,nope
+               h=h+shp(i)*thickn(1,i)
+            enddo
+            do iside=1,2
+               do k=1,3
+                  coords(k)=h*(iside-1.5d0-offset)*tm(3,k)
+                  do i=1,nope
+                     coords(k)=coords(k)+shp(i)*co(k,konl(i))
+                  enddo
+               enddo
+               write(5,'(i10,1x,i3,1p,3(1x,e13.6))') nelem,
+     &              2*(ip-1)+iside,(coords(k),k=1,3)
+            enddo
+         enddo
+      elseif(.not.warned) then
+         write(*,*) '*WARNING in printoutint: *EL PRINT for native'
+         write(*,*) '         S3/S4 shells supports S, E, ME and'
+         write(*,*) '         COORD only; not printed: ',prlab(1:4)
+         warned=.true.
       endif
 !
       return

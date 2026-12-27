@@ -394,6 +394,18 @@ slender, short and thin cantilevers in both millimetres and metres, run:
 python test_NewLib/native_shells/run_native_linear_limit_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
+To check native-shell `*EL PRINT` output, S4 shear stress, `OFFSET` with `NLGEOM`
+and S4 convergence at large deflection, run:
+
+```bash
+python test_NewLib/native_shells/run_native_shell_output_test.py   --ccx build/mitc3p/CalculiX.exe
+```
+
+`*EL PRINT` supports `S`, `E`, `ME` and `COORD` for native S3/S4. Each in-plane
+point (3 for S3, 4 for S4) is printed for the bottom and then the top surface,
+in global axes. Transverse shear is the constant first-order value including
+the 5/6 factor. Other element variables give a warning and are not printed.
+
 For the committed-state restart regression, run:
 
 ```bash

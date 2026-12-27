@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Check native S3/S4 *EL PRINT output, S4 shear stress, OFFSET and convergence.
+
+* A uniform membrane strain on skew (parallelogram) elements gives the exact
+  S and E at every printed section point. Trapezoidal S4 elements are left out
+  on purpose: the linear MITC4+ membrane interpolation does not reproduce a
+  constant strain on them.
+* COORD prints the section points on the bottom and top surface, with OFFSET.
+* The mean transverse shear stress of a cantilever balances the tip load.
+* NLGEOM with OFFSET matches the linear result at small load.
+* S4 with NLGEOM converges for a large deflection in millimetres.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+E, NU = 210000.0, 0.3
+FORM = {"S3": "MITC3+", "S4": "MITC4+"}
+POINTS = {"S3": 6, "S4": 8}
+
+
+def solve(exe: Path, folder: Path, job: str, lines: list[str]) -> str:
+    (folder / f"{job}.inp").write_text("\n".join(lines) + "\n")
+    result = subprocess.run([str(exe), job], cwd=folder, capture_output=True,
+                            text=True, check=False, timeout=600)
+    if result.returncode or "Job finished" not in result.stdout:
+        raise AssertionError(f"{job} failed: {result.stdout[-1500:]}")
+    return (folder / f"{job}.dat").read_text()
+
+
+def table(dat: str, title: str, keys: int) -> dict[tuple[int, ...], list[float]]:
+    """Last printed table whose heading contains `title`."""
+    block = dat[dat.rindex(title):].split("\n", 1)[1]
+    rows = {}
+    for line in block.splitlines():
+        if not line.strip():
+            if rows:
+                break
+            continue
+        if not re.match(r"\s*\d", line):
+            break
+        f = line.split()
+        rows[tuple(map(int, f[:keys]))] = [float(x) for x in f[keys:]]
+    return rows
+
+
+def strip(kind: str, nx: int, ny: int, length: float, width: float,
+          thick: float, skew: float = 0.0, offset: float = 0.0) -> tuple[dict, list[str]]:
+    xy = {1 + i + (nx + 1) * j: (length * i / nx + skew * width * j / ny, width * j / ny)
+          for j in range(ny + 1) for i in range(nx + 1)}
+    elements = []
+    for j in range(ny):
+        for i in range(nx):
+            a = 1 + i + (nx + 1) * j
+            q = (a, a + 1, a + nx + 2, a + nx + 1)
+            elements += [q] if kind == "S4" else [q[:3], (q[0], q[2], q[3])]
+    lines = ["*NODE,NSET=N"] + [f"{n},{x:.12g},{y:.12g},0." for n, (x, y) in xy.items()]
+    lines += [f"*ELEMENT,TYPE={kind},ELSET=E"]
+    lines += [f"{k + 1}," + ",".join(map(str, e)) for k, e in enumerate(elements)]
+    lines += [f"*SHELL SECTION,ELSET=E,MATERIAL=M,FORM={FORM[kind]},OFFSET={offset}",
+              f"{thick}", "*MATERIAL,NAME=M", "*ELASTIC", f"{E},{NU}"]
+    return xy, lines
+
+
+def check(ok: bool, text: str) -> None:
+    if not ok:
+        raise AssertionError(text)
+    print("PASS", text)
+
+
+def patch(exe: Path, folder: Path, kind: str, nlgeom: bool) -> None:
+    xy, lines = strip(kind, 3, 3, 3.0, 2.0, 0.1, skew=0.8)
+    exx, eyy, gxy = 1e-5, -2e-6, 6e-6
+    lines += ["*STEP" + (",NLGEOM" if nlgeom else ""), "*STATIC", "1.,1.", "*BOUNDARY"]
+    for n, (x, y) in xy.items():
+        lines += [f"{n},1,1,{exx * x + gxy / 2 * y:.12g}",
+                  f"{n},2,2,{gxy / 2 * x + eyy * y:.12g}", f"{n},3,6"]
+    lines += ["*EL PRINT,ELSET=E", "S,E,ME", "*END STEP"]
+    dat = solve(exe, folder, f"patch_{kind}_{int(nlgeom)}", lines)
+    c = E / (1 - NU**2)
+    stress = [c * (exx + NU * eyy), c * (eyy + NU * exx), 0, E / (2 + 2 * NU) * gxy, 0, 0]
+    strain = [exx, eyy, -NU / (1 - NU) * (exx + eyy), gxy / 2, 0, 0]
+    count = (9 if kind == "S4" else 18) * POINTS[kind]
+    for title, exact in (("stresses", stress), ("strains", strain), ("mechanical strains", strain)):
+        rows = table(dat, title, 2)
+        error = max(abs(a - b) for r in rows.values() for a, b in zip(r, exact)) / max(map(abs, exact))
+        check(len(rows) == count and error < 1e-4,
+              f"{kind} {'NLGEOM' if nlgeom else 'linear'} skew patch {title}: "
+              f"{len(rows)} points, error {error:.1e}")
+
+
+def coordinates(exe: Path, folder: Path, kind: str) -> None:
+    xy, lines = strip(kind, 1, 1, 2.0, 1.0, 0.2, offset=0.5)
+    lines += ["*BOUNDARY", "N,1,6", "*STEP", "*STATIC", "*EL PRINT,ELSET=E", "COORD", "*END STEP"]
+    rows = table(solve(exe, folder, f"coord_{kind}", lines), "global coordinates", 2)
+    # OFFSET=0.5 puts the reference (node) surface on the top surface.
+    z = {round(r[2], 9) for r in rows.values()}
+    if kind == "S4":
+        g = 0.5 / 3**0.5
+        expected = [2 * (0.5 - g), 0.5 - g]
+    else:
+        expected = [2 * 5 / 6, 1 / 6]  # nodes (0,0),(2,0),(2,1); r=2/3, s=1/6
+    first = rows[(1, 1)]
+    check(z == {-0.2, 0.0} and max(abs(a - b) for a, b in zip(first, expected)) < 1e-5,
+          f"{kind} COORD section points, OFFSET=0.5: z={sorted(z)}")
+
+
+def shear(exe: Path, folder: Path, kind: str) -> None:
+    length, width, thick, force = 10.0, 2.0, 0.5, 0.01
+    for nlgeom in (False, True):
+        _, lines = strip(kind, 10, 2, length, width, thick)
+        lines += ["*BOUNDARY", "1,1,6", "12,1,6", "23,1,6",
+                  "*STEP" + (",NLGEOM" if nlgeom else ""), "*STATIC", "1.,1.", "*CLOAD"]
+        lines += [f"{n},3,{force * w}" for n, w in ((11, 0.25), (22, 0.5), (33, 0.25))]
+        lines += ["*EL PRINT,ELSET=E", "S", "*END STEP"]
+        rows = table(solve(exe, folder, f"shear_{kind}_{int(nlgeom)}", lines), "stresses", 2)
+        mean = sum(r[4] for r in rows.values()) / len(rows)
+        exact = force / (width * thick)
+        check(abs(mean / exact - 1) < 1e-3,
+              f"{kind} {'NLGEOM' if nlgeom else 'linear'} mean SXZ / (F/A) = {mean / exact:.5f}")
+
+
+def offset(exe: Path, folder: Path, kind: str) -> None:
+    tips = []
+    for nlgeom in (False, True):
+        _, lines = strip(kind, 8, 2, 10.0, 2.0, 0.5, offset=0.5)
+        lines += ["*BOUNDARY", "1,1,6", "10,1,6", "19,1,6",
+                  "*STEP" + (",NLGEOM" if nlgeom else ""), "*STATIC", "1.,1.", "*CLOAD"]
+        lines += [f"{n},{d},{f * w}" for n, w in ((9, 0.25), (18, 0.5), (27, 0.25))
+                  for d, f in ((1, 0.05), (3, 0.001))]
+        lines += ["*NODE PRINT,NSET=N", "U", "*END STEP"]
+        dat = solve(exe, folder, f"offset_{kind}_{int(nlgeom)}", lines)
+        tips.append(table(dat, "displacements", 1)[(18,)][2])
+    check(abs(tips[1] / tips[0] - 1) < 2e-3,
+          f"{kind} OFFSET=0.5 NLGEOM/linear tip deflection {tips[1] / tips[0]:.5f}")
+
+
+def elastica(exe: Path, folder: Path) -> None:
+    length, width, thick = 1000.0, 1000 / 6, 10.0
+    ei = E * width * thick**3 / 12
+    _, lines = strip("S4", 12, 2, length, width, thick)
+    lines[-1] = f"{E},0."
+    lines += ["*BOUNDARY", "1,1,6", "14,1,6", "27,1,6", "*STEP,NLGEOM,INC=100",
+              "*STATIC", "0.1,1.,1e-5,0.2", "*CLOAD"]
+    lines += [f"{n},3,{5 * ei / length**2 * w:.12g}" for n, w in ((13, 0.25), (26, 0.5), (39, 0.25))]
+    lines += ["*NODE PRINT,NSET=N", "U", "*END STEP"]
+    tip = table(solve(exe, folder, "elastica", lines), "displacements", 1)[(26,)][2] / length
+    check(abs(tip / 0.7138 - 1) < 0.005,
+          f"S4 large deflection in mm, PL2/EI=5: w/L={tip:.4f} (exact 0.7138)")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ccx", required=True, type=Path)
+    exe = parser.parse_args().ccx.resolve()
+    with tempfile.TemporaryDirectory(prefix="ccx-shell-output-") as temp:
+        folder = Path(temp)
+        for kind in ("S3", "S4"):
+            for nlgeom in (False, True):
+                patch(exe, folder, kind, nlgeom)
+            coordinates(exe, folder, kind)
+            shear(exe, folder, kind)
+            offset(exe, folder, kind)
+        elastica(exe, folder)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

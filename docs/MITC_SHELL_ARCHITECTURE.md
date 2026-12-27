@@ -387,6 +387,19 @@ the evaluated force (`mitc3p_tl_bubble_noise`); lightly loaded elements could
 otherwise never converge. A bubble failure during force recovery requests an
 increment cutback through `qa(3)`, as material routines do.
 
+Known S4 limitation: the **linear** assumed membrane strain interpolates the
+covariant tie strains bilinearly. A constant physical strain has quadratic
+covariant components on a trapezoid, so linear S4 fails the membrane patch
+test on trapezoidal elements (stress errors above 100% with exact nodal
+displacements on a strongly tapered element). Rectangles and parallelograms
+are exact. The nonlinear S4 path uses the displacement-based membrane strain
+and passes. Linear static, modal and buckling results on tapered S4 meshes
+should not be trusted until this is resolved.
+
+S4 contributes its nodal forces to the average force used by the convergence
+check, like S3 and solids. It previously contributed zero, which required an
+almost exactly zero residual.
+
 The working kinematic contract uses the current total global nodal rotation
 vector provided at the element call to reconstruct each corner director and
 chains the MITC3+ current-frame incremental kinematics through the
