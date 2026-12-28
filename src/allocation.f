@@ -68,7 +68,7 @@
      &     nuel,iuel(4,*),number,four,maxsectors_,ipdyn,
      &     iprestr,nstam,ier,ndamp,nef,nbounold,nforcold,nloadold,
      &     nbodyold,mpcend,irobustdesign(3),iflag,network,
-     &     nsubmodel,nfc_,ndc_
+     &     nsubmodel,nfc_,ndc_,nfail
 !     
       real*8 temperature,tempact,xfreq,tpinc,tpmin,tpmax,xsectors
 !     
@@ -119,6 +119,7 @@
       nradiate=0
       nkon_=0
       nuel=0
+      nfail=0
 !     
       four=4
 !     
@@ -843,9 +844,10 @@ c          endif
         enddo
       elseif(textpart(1)(1:11).eq.'*FAILSTRESS') then
 !     
-!     strengths are stored behind the elastic constants
+!     Consecutive eight-value criterion records follow elastic constants.
 !     
-        ncmat_=max(17,ncmat_)
+        nfail=nfail+1
+        ncmat_=max(9+8*nfail,ncmat_)
         ntmat_=max(1,ntmat_)
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)
@@ -1658,6 +1660,7 @@ c            nmpc_=nmpc_+3
      &       inl,ipoinp,inp,ipoinpc)
       elseif(textpart(1)(1:9).eq.'*MATERIAL') then
         nmat_=nmat_+1
+        nfail=0
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)
       elseif(textpart(1)(1:15).eq.'*MATRIXASSEMBLE') then

@@ -198,7 +198,8 @@ c          enddo
          if(key.eq.1) exit
          do ii=1,n
             if((textpart(ii)(1:4).eq.'PEEQ').or.
-     &         (textpart(ii)(1:4).eq.'UR  ')) then
+     &         (textpart(ii)(1:4).eq.'UR  ').or.
+     &         (textpart(ii)(1:5).eq.'URALL')) then
                if((nmethod.eq.2).or.(nmethod.eq.3)) then
                   write(*,*) 
      &               '*WARNING reading *EL PRINT: selection of PEEQ'
@@ -287,7 +288,9 @@ c          enddo
             endif
             prset(nprint)=elset
             prlab(nprint)(1:4)=textpart(ii)(1:4)
-            prlab(nprint)(5:5)=total
+             prlab(nprint)(5:5)=total
+             if(textpart(ii)(1:5).eq.'URALL')
+     &            prlab(nprint)(1:5)='URALL'
             prlab(nprint)(6:6)=elemsys
          enddo
       enddo

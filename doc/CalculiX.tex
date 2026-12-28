@@ -23984,8 +23984,11 @@ global axes through the center of gravity are calculated too (key=EMAS).
 
 \item the volume (key=EVOL)
 \item for native MITC shells, the utilization ratio per ply (key=UR),
-  using the material's \htmlref{*FAIL STRESS}{failstress} criterion. This is
-  a maximum over section points of the ply, not a nodal result.
+  using the material's \htmlref{*FAIL STRESS}{failstress} criteria. This is
+  a maximum over section points of the ply, not a nodal result; with several
+  criteria on the material it is the governing envelope.
+\item for native MITC shells, one utilization row per applied criterion and
+  ply (key=URALL), including the criterion number and name.
 \end{itemize}
 
 \end{itemize}
@@ -24085,6 +24088,46 @@ requests to store the strains at the integration points in the elements of set C
 
 \bigskip
 Example files: beampt, beamrb, beamt4.
+
+\subsection{\label{elvtu}*EL VTU}
+
+Keyword type: step
+
+This option writes element-local results to VTU files for ParaView, with
+a PVD time-series collection. The optional ELSET parameter restricts the
+export to that element set; without it all supported elements are selected.
+Data lines select S, E, UR and/or URMAX. Utilization output for native MITC
+shells is described under \htmlref{*FAIL STRESS}{failstress}, including
+criterion-specific UR\_PLY arrays, URMAX\_CRITERION and UR\_CRITERIA when
+several criteria apply.
+
+Every generated VTU file automatically includes the scalar point-data
+array THICKNESS; no additional output label is required. At each shell
+point it contains the total reference-section thickness, in the model's
+length units. For a laminate this is the sum of its ply thicknesses, not
+an individual ply thickness. Nodal thickness variation is retained, and
+the duplicated element-local points preserve thickness jumps at shared
+nodes rather than averaging neighboring sections together.
+
+Native S3/S4 shells and expanded shell/membrane elements are supported.
+Expanded-shell output points use the thickness of their originating
+midsurface node, including top, bottom and vertical midside points.
+Offsets do not change the thickness value. It is reference metadata, not
+a deformed thickness inferred from coordinates or updated from strain,
+and is also included in eigenmode files and every time-series frame.
+
+For true solids, plane-stress/plane-strain elements, beams, UBUSH endpoints
+and rigid-body spider-only points, THICKNESS is NaN, not zero. A spider
+endpoint does not acquire shell thickness merely because it shares a
+node label with a structural shell point.
+
+\begin{verbatim}
+*EL VTU,ELSET=SHELLS
+S,E
+\end{verbatim}
+
+The resulting files contain THICKNESS automatically alongside the requested
+stress and strain arrays. In ParaView, select THICKNESS under Point Data.
 
 \subsection{\label{elset}*ELSET}
 
@@ -24354,18 +24397,22 @@ Example files: beamt, beamt2.
 
 Keyword type: model definition, material
 
-This card assigns a stress-based utilization criterion to the current
-material for native MITC S3/S4 shell results. It must follow a *MATERIAL
-card and precede the analysis steps. The material must be linear elastic,
-isotropic or orthotropic; general anisotropic, plastic and creep material
-data cannot share this storage. This card does not alter stiffness, enable
-plasticity or damage, remove elements, or change solver controls.
+Each card assigns one stress- or strain-based utilization criterion to the
+current material for native MITC S3/S4 shell results. It must follow a
+*MATERIAL card and precede the analysis steps. Several *FAIL STRESS cards
+may follow the same *MATERIAL card; each criterion is evaluated independently
+on the same ply response and none modifies the others. A criterion type may
+occur at most once per material (VONMISES and MISES are the same type).
+The material must be linear elastic, isotropic or orthotropic; general
+anisotropic, plastic and creep material data cannot share this storage.
+This card does not alter stiffness, enable plasticity or damage, remove
+elements, or change solver controls.
 
 The required parameter CRITERION selects the criterion. Different materials
-in one laminate may use different criteria. Strengths and allowable stresses
-are temperature independent and use the same stress units as the material
-and stress results. Materials without *FAIL STRESS have no utilization
-value; they are not assigned a zero ratio.
+in one laminate may use different criteria and different numbers of criteria.
+Limits are temperature independent. Strengths and allowable stresses use the
+model's stress units; strain limits are dimensionless. Materials without
+*FAIL STRESS have no utilization value; they are not assigned a zero ratio.
 
 For CRITERION=VONMISES (alias MISES), supply exactly one data line containing
 one finite, strictly positive allowable stress $\sigma_{\rm allow}$.
@@ -24383,6 +24430,56 @@ specified allowable; UR greater than one exceeds it. Choosing a yield
 stress as the allowable makes this an initial-yield check, not a prediction
 of rupture or post-yield behavior.
 
+For CRITERION=MAXSTRAIN, supply five or seven finite strain-limit magnitudes
+on one data line, in this order:
+\begin{verbatim}
+epsilon1_t,epsilon1_c,epsilon2_t,epsilon2_c,gamma12[,gamma13,gamma23]
+\end{verbatim}
+All supplied magnitudes must be strictly positive. Compressive limits
+epsilon1\_c and epsilon2\_c may alternatively be entered with negative
+signs; their magnitudes are used. FIBER/FIBRE parameters and additional
+data lines do not apply. Despite the keyword name *FAIL STRESS, these
+values are strain limits, not stresses.
+
+This criterion acts on recovered ply strains in the reference material
+axes, not principal strains and not strains inferred by dividing stress
+by Young's modulus. With $L_{1t},L_{1c},L_{2t},L_{2c},G_{12}$ denoting the
+five required limits, its in-plane form is
+\begin{equation}
+ UR=\max\left(\frac{|E_{11}|}{L_1},
+              \frac{|E_{22}|}{L_2},
+              \frac{|2E_{12}|}{G_{12}}\right),
+\end{equation}
+where $L_1$ and $L_2$ use the tensile or compressive limit according to the
+sign of the corresponding strain. Supplying both optional limits adds
+$|2E_{13}|/G_{13}$ and $|2E_{23}|/G_{23}$ to the maximum. With five values
+the criterion explicitly checks in-plane strain only; transverse limits
+are not inferred from the in-plane shear limit. Thickness-normal $E_{33}$
+is not part of this criterion.
+
+The shear convention is $\gamma_{ij}=2E_{ij}$, since the recovered strain
+arrays contain tensor shear components. In linear analysis $E$ is the
+infinitesimal strain; with NLGEOM it is the recovered Green--Lagrange
+strain. Limits must use the same strain measure and shear convention;
+in particular $2E_{ij}$ is not a finite shear angle. The shell's recovered
+transverse strains are used as supplied by the formulation, including
+MITC3+ bubble relaxation and the laminate's section-mean transverse shear
+strain, rather than a gradient reconstructed from exported displacements.
+
+The shared FIBRE component reports the maximum direction-1 ratio;
+INTERFIBRE reports the maximum of direction 2 and the checked shear
+components. These are directional checks, not a damage model. Mode codes
+31--37 identify MAX\_E1\_T, MAX\_E1\_C, MAX\_E2\_T, MAX\_E2\_C,
+MAX\_G12, MAX\_G13 and MAX\_G23, respectively. As for the stress criteria,
+UR=1 reaches the supplied limit and values greater than one exceed it.
+
+\begin{verbatim}
+*FAIL STRESS,CRITERION=MAXSTRAIN
+0.015,0.012,0.005,0.008,0.02,0.03,0.03
+\end{verbatim}
+These are illustrative dimensionless limits, not material recommendations.
+Request the results using the same UR and URMAX output labels as below.
+
 CRITERION=PUCK retains the unidirectional-ply criterion. Its first data
 line contains the five positive strength magnitudes $X_t,X_c,Y_t,Y_c,S$;
 compressive strengths $X_c,Y_c$ may also be entered with negative signs.
@@ -24390,21 +24487,39 @@ Use FIBER=CARBON (alias FIBRE=CARBON) for envelope slopes 0.35,0.30,
 FIBER=GLASS for 0.30,0.25, or supply two nonnegative slopes on a second
 data line instead. These fibre parameters belong only to Puck.
 
+Each criterion first takes the maximum over the ply's bottom and top section
+points; criteria are then evaluated independently. When several criteria
+apply to a ply, its envelope is their maximum ratio. The envelope's UR,
+FIBRE, INTERFIBRE and MODE components all come from the single governing
+criterion; they are not mixed between criteria. Exact ties select the lowest
+criterion number (1 Puck, 2 Von Mises, 3 Max Strain), and ties across plies
+select the lowest ply number.
+
 Request UR with *EL PRINT,ELSET=... for a table of per-element, per-ply
-ratios. Each ply's value is the maximum over its bottom and top section
-points. With *EL VTU, UR produces cell-data arrays UR\_PLY001, etc.;
-URMAX produces URMAX, URMAX\_PLY and URMAX\_MODE, identifying the maximum
-over the available plies. A homogeneous isotropic shell is treated as one
-ply for utilization output. These arrays are element-associated, not
+envelope ratios, and URALL for one row per applied criterion and ply with
+columns (elem, ply, criterion, UR, FIBRE, INTERFIBRE, MODE, criterion name).
+Equivalently, *EL PRINT supports the standard variable key UR and the
+separate key URALL; both use the same native-shell result selection.
+With *EL VTU, UR produces cell-data arrays UR\_PLY001, etc., holding the
+envelope, plus criterion-specific cell-data arrays such as
+UR\_PLY001\_PUCK, UR\_PLY001\_VONMISES and UR\_PLY001\_MAXSTRAIN for the
+criterion types present on the selected shell elements. Values are NaN where
+a ply's material does not have that criterion. URMAX produces URMAX,
+URMAX\_PLY, URMAX\_MODE and URMAX\_CRITERION, identifying the maximum over
+the available plies and criteria. URMAX\_CRITERION is an integer criterion
+number, zero when no utilization exists. The VTU field-data array
+UR\_CRITERIA maps criterion numbers to names, alongside the existing
+UR\_MODES mode legend. A homogeneous isotropic shell is treated as one ply
+for utilization output. These arrays are element-associated, not
 interpolated onto structural nodes. No utilization is generated for solid,
 expanded-shell or UBUSH elements, or for eigenmodes.
 
-The four components of UR\_PLYxxx retain the common names UR, FIBRE,
-INTERFIBRE and MODE. Von Mises has no fibre/inter-fibre distinction, so its
-first three components all contain the same ratio. Its mode code is 21
-(VON\_MISES), included in the VTU UR\_MODES legend. Missing utilization is
-NaN in VTU; missing URMAX ply/mode identifiers are zero. Criterion and
-strength data are retained in restart files.
+The four components of UR\_PLYxxx and the criterion-specific arrays retain
+the common names UR, FIBRE, INTERFIBRE and MODE. Von Mises has no
+fibre/inter-fibre distinction, so its first three components all contain the
+same ratio; its mode code is 21 (VON\_MISES). Missing utilization is NaN in
+VTU; missing URMAX ply, criterion and mode identifiers are zero. Criterion,
+strength and strain-limit data are retained in restart files.
 
 \begin{verbatim}
 *MATERIAL,NAME=STEEL
@@ -24412,19 +24527,22 @@ strength data are retained in restart files.
 210000.,0.3
 *FAIL STRESS,CRITERION=VONMISES
 355.
+*FAIL STRESS,CRITERION=MAXSTRAIN
+0.015,0.012,0.005,0.008,0.02,0.03,0.03
 ...
 *STEP
 *STATIC
 ...
 *EL PRINT,ELSET=SHELLS
-UR
+UR,URALL
 *EL VTU,ELSET=SHELLS
 UR,URMAX
 *END STEP
 \end{verbatim}
 
 For a model using N and mm, this example supplies an allowable of
-355 N/mm$^2$. The material must be assigned to native shell elements.
+355 N/mm$^2$ and dimensionless strain limits. The material must be assigned
+to native shell elements.
 
 \subsection{\label{feasibledirection}*FEASIBLE DIRECTION}
 

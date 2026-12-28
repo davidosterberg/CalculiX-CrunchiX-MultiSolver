@@ -72,11 +72,12 @@ void FORTRAN(mitc_layer_recover,(ITG *nope,double *stxe,double *co,ITG *konl,ITG
 			     nelem,st,ep));
 }
 
-void FORTRAN(mitc_ur_recover,(double *stxe,double *st,double *co,ITG *konl,
+void FORTRAN(mitc_ur_recover,(double *stxe,double *emee,double *st,double *ep,
+                              double *co,ITG *konl,
 			      ITG *nope,ITG *nlayer,ITG *mi,ITG *ielmat,
 			      ITG *ielorien,ITG *norien,double *orab,
 			      double *ur)){
-  FORTRAN(mitc_ply_utilization,(stxe,st,co,konl,nope,nlayer,mi,ielmat,ielorien,
+  FORTRAN(mitc_ply_utilization,(stxe,emee,st,ep,co,konl,nope,nlayer,mi,ielmat,ielorien,
 				norien,orab,mat_elcon,mat_ncmat_,mat_ntmat_,
 				ur));
 }
@@ -108,6 +109,52 @@ void FORTRAN(elvtu_request,(char *elset,ITG *istep,ITG *labels)){
   requests[i].labels|=*labels;
 }
 
+void FORTRAN(mitc_ur_recover_for,(double *stxe,double *emee,double *st,double *ep,
+              double *co,ITG *konl,ITG *nope,ITG *nlayer,ITG *mi,ITG *ielmat,
+              ITG *ielorien,ITG *norien,double *orab,ITG *criterion,double *ur)){
+  FORTRAN(mitc_ply_utilization_for,(stxe,emee,st,ep,co,konl,nope,nlayer,mi,
+              ielmat,ielorien,norien,orab,mat_elcon,mat_ncmat_,mat_ntmat_,
+              criterion,ur));
+}
+
+static void criterion_name(ITG criterion,char name[13]){
+  int k;
+  FORTRAN(ply_criterion_name,(&criterion,name));
+  for(k=12;(k>0)&&(name[k-1]==' ');k--);
+  name[k]='\0';
+}
+
+/* A sorted set of stable criterion ids, independent of input-card order. */
+static void append_material_criteria(ITG material,ITG **ids,ITG *count){
+  ITG k,id,i,j;
+  char name[13];
+  size_t base;
+  if((material<=0)||(mat_elcon==NULL)||(mat_ncmat_==NULL)||
+     (*mat_ncmat_<17)) return;
+  base=(size_t)(material-1)*(*mat_ncmat_+1)*(*mat_ntmat_);
+  for(k=17;k<=*mat_ncmat_;k+=8){
+    id=(ITG)(mat_elcon[base+k]+0.5);
+    if(id<=0) break;
+    criterion_name(id,name);
+    if(name[0]=='\0') continue;
+    for(i=0;(i<*count)&&((*ids)[i]<id);i++);
+    if((i<*count)&&((*ids)[i]==id)) continue;
+    RENEW(*ids,ITG,*count+1);
+    for(j=*count;j>i;j--) (*ids)[j]=(*ids)[j-1];
+    (*ids)[i]=id;
+    (*count)++;
+  }
+}
+
+/* First call with capacity=0 to query the size, then with that capacity. */
+void FORTRAN(mitc_ur_criteria,(ITG *materials,ITG *nlayer,ITG *ids,ITG *capacity)){
+  ITG *found=NULL,n=0,l;
+  for(l=0;l<*nlayer;l++) append_material_criteria(materials[l],&found,&n);
+  if(*capacity>=n) for(l=0;l<n;l++) ids[l]=found[l];
+  *capacity=n;
+  SFREE(found);
+}
+
 /* Register the buffers needed by active VTU requests with resultsini.
    Do this after input parsing, since FILE cards can reset filab.  Existing
    FRD coordinate systems and set selections are left alone. */
@@ -124,7 +171,8 @@ void FORTRAN(elvtu_results,(char *filab)){
     memcpy(&filab[174],"S   ",4);
     filab[179]='G';
   }
-  if((labels&VTU_STRAIN)&&(filab[261]==' ')){
+  /* MAXSTRAIN utilization needs the recovered strain buffer as well. */
+  if((labels&(VTU_STRAIN|VTU_UR|VTU_URMAX))&&(filab[261]==' ')){
     memcpy(&filab[261],"E   ",4);
     filab[266]='G';
   }
@@ -134,13 +182,14 @@ void FORTRAN(elvtu_results,(char *filab)){
    the data; then they are written one after the other */
 
 typedef struct{
-  char name[24];
+  char name[48];
   int kind,layer,face,ncomp;
   long long start;     /* position of the values in the file */
+  ITG criterion_slot;  /* 0: envelope, 1..ncriteria: independent criterion */
 }VtuArray;
 
-enum{A_DISP,A_ROT,A_NODE,A_PLY,A_FACE,A_MISES,A_SOLID,A_SOLID_MISES,
-     C_UR,C_URMAX,C_URMAX_PLY,C_URMAX_MODE};      /* C_: value per element */
+enum{A_DISP,A_ROT,A_NODE,A_THICKNESS,A_PLY,A_FACE,A_MISES,A_SOLID,A_SOLID_MISES,
+      C_UR,C_URMAX,C_URMAX_PLY,C_URMAX_MODE,C_URMAX_CRITERION};
 
 typedef struct{
   double *co,*v,*stx,*eme,*eei,*orab,*thicke;
@@ -216,6 +265,35 @@ static int is_ubush(VtuModel *m,ITG e){
 }
 
 static int is_shell(VtuModel *m,ITG e){return m->lakon[8*e]=='S';}
+
+static double shell_thickness(VtuModel *m,ITG e,ITG point){
+  char *l=&m->lakon[8*e];
+  ITG node=point,layer,nope;
+  double h=0.,value;
+
+  if(!is_shell(m,e)){
+    /* Expanded shells retain their original nodal thicknesses at ipkon.
+       Map bottom/top/vertical midside nodes to the midsurface node; do not
+       infer thickness from deformed coordinates or treat true solids,
+       beams and plane-stress/strain solids as shells. */
+    if((strncmp(l,"C3D",3)!=0)||(l[6]!='L')) return NAN;
+    nope=node_count(m,e);
+    if(nope==6) node=point%3;
+    else if(nope==8) node=point%4;
+    else if(nope==15)
+      node=(point<6)?point%3:(point<12)?3+(point-6)%3:point-12;
+    else if(nope==20)
+      node=(point<8)?point%4:(point<16)?4+(point-8)%4:point-16;
+    else return NAN;
+  }
+  for(layer=0;layer<m->mi[2];layer++){
+    if(m->ielmat[e*m->mi[2]+layer]<=0) break;
+    value=m->thicke[m->mi[2]*(m->ipkon[e]+node)+layer];
+    if(!isfinite(value)||(value<=0.)) return NAN;
+    h+=value;
+  }
+  return (h>0.)?h:NAN;
+}
 
 /* Extrapolation from the integration points to the nodes. The matrix of an
    element type is that of extrapolate.f, which also forms the nodal values of
@@ -452,6 +530,11 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
       fwrite(nodes,4,nope,f);
       continue;
     }
+    if(a->kind==A_THICKNESS){
+      for(j=0;j<nope;j++) out[j]=(float)shell_thickness(m,e,j);
+      fwrite(out,4,nope,f);
+      continue;
+    }
     if((a->kind==A_DISP)||(a->kind==A_ROT)){
       for(j=0;j<nope;j++){
 	node=m->kon[m->ipkon[e]+j]-1;
@@ -516,20 +599,21 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
 
 static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
 			ITG *elements,ITG nelements,ITG nplies,ITG nspiders,
-			ITG nbushes){
+			ITG nbushes,ITG *criteria,ITG ncriteria){
 
   /* all plies of an element are recovered together, whereas the file has one
      array after the other: groups of elements are buffered */
 
   ITG first,number,mi0=m->mi[0],mi2=m->mi[2];
-  int k,want[3]={0,0,0},ncomp[3]={10,6,4};      /* stress, strain, ratio */
+  int k,separate=0,want[3]={0,0,0},ncomp[3]={10,6,4};
   long long point=0,npoints,size[3],at[VTU_CHUNK],most=4;
   float *buffer[3],*urmax=NULL;
-  int32_t *urply=NULL,*urmode=NULL;
+  int32_t *urply=NULL,*urmode=NULL,*urcrit=NULL;
 
   for(k=0;k<narrays;k++){
     if(arrays[k].kind==A_PLY) want[(arrays[k].name[0]=='E')?1:0]=1;
     if(arrays[k].kind>=C_UR) want[2]=1;
+    if((arrays[k].kind==C_UR)&&(arrays[k].criterion_slot>0)) separate=1;
   }
 
   for(first=0;first<nelements;first++)
@@ -540,10 +624,12 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
   for(k=0;k<3;k++){
     size[k]=(long long)VTU_CHUNK*((k<2)?most:1)*ncomp[k];
     buffer[k]=NULL;
-    if(want[k]) NNEW(buffer[k],float,size[k]*(nplies>0?nplies:1));
+    if(want[k]) NNEW(buffer[k],float,size[k]*(nplies>0?nplies:1)*
+                    ((k==2&&separate)?ncriteria+1:1));
   }
   NNEW(urmax,float,VTU_CHUNK);NNEW(urply,int32_t,VTU_CHUNK);
   NNEW(urmode,int32_t,VTU_CHUNK);
+  NNEW(urcrit,int32_t,VTU_CHUNK);
 
   for(first=0;first<nelements;first+=VTU_CHUNK){
     number=(nelements-first<VTU_CHUNK)?nelements-first:VTU_CHUNK;
@@ -592,10 +678,12 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
 	}
 	if(want[2]){
 	  if(is_shell(m,e))
-	    FORTRAN(mitc_ur_recover,(&m->stx[6*mi0*e],st,m->co,konl,&nope,
+	    FORTRAN(mitc_ur_recover,(&m->stx[6*mi0*e],&m->eme[6*mi0*e],st,ep,
+                                     m->co,konl,&nope,
 				     &nlayer,m->mi,&m->ielmat[e*mi2],orien,
 				     m->norien,m->orab,ur));
 	  urmax[i]=NAN;urply[i]=0;urmode[i]=0;
+	  urcrit[i]=0;
 	  for(l=0;l<nplies;l++){
 	    float *b=&buffer[2][l*size[2]+i*4];
 	    int known=(l<nlayer)&&(ur[4*l]>=0.);
@@ -604,8 +692,22 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
 	      urmax[i]=(float)ur[4*l];
 	      urply[i]=(int32_t)(l+1);
 	      urmode[i]=(int32_t)(ur[4*l+3]+0.5);
+	      urcrit[i]=urmode[i]/10;
 	    }
 	  }
+	  if(separate){
+            for(ITG c=0;c<ncriteria;c++){
+              if(is_shell(m,e))
+                FORTRAN(mitc_ur_recover_for,(&m->stx[6*mi0*e],
+                    &m->eme[6*mi0*e],st,ep,m->co,konl,&nope,&nlayer,m->mi,
+                    &m->ielmat[e*mi2],orien,m->norien,m->orab,&criteria[c],ur));
+              for(l=0;l<nplies;l++){
+                float *b=&buffer[2][((c+1)*nplies+l)*size[2]+i*4];
+                int known=(l<nlayer)&&(ur[4*l]>=0.);
+                for(j=0;j<4;j++) b[j]=known?(float)ur[4*l+j]:NAN;
+              }
+            }
+          }
 	}
       }
       free(st);free(ep);free(q);free(ur);
@@ -619,11 +721,12 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
 	fwrite(&buffer[type][(a->layer-1)*size[type]],4,npoints*ncomp[type],f);
       }else if(a->kind==C_UR){
 	VTU_SEEK(f,a->start+16*(long long)first);
-	fwrite(&buffer[2][(a->layer-1)*size[2]],4,4*number,f);
+	fwrite(&buffer[2][(a->criterion_slot*nplies+a->layer-1)*size[2]],4,4*number,f);
       }else if(a->kind>C_UR){
 	VTU_SEEK(f,a->start+4*(long long)first);
 	fwrite((a->kind==C_URMAX)?(void *)urmax:
-	       (a->kind==C_URMAX_PLY)?(void *)urply:(void *)urmode,4,number,f);
+	       (a->kind==C_URMAX_PLY)?(void *)urply:
+               (a->kind==C_URMAX_MODE)?(void *)urmode:(void *)urcrit,4,number,f);
       }
     }
     point+=npoints;
@@ -654,10 +757,10 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
     }
   }
   for(k=0;k<3;k++) if(buffer[k]!=NULL) SFREE(buffer[k]);
-  SFREE(urmax);SFREE(urply);SFREE(urmode);
+  SFREE(urmax);SFREE(urply);SFREE(urmode);SFREE(urcrit);
 }
 
-static void write_mode_legend(FILE *f){
+static void write_mode_legend(FILE *f,ITG *criteria,ITG ncriteria){
 
   /* names of URMAX_MODE and MODE as field data, "11=PUCK_FT 12=PUCK_FC .." */
 
@@ -675,6 +778,15 @@ static void write_mode_legend(FILE *f){
     for(k=0;text[k]!='\0';k++) fprintf(f,"%d ",text[k]);
   }
   fprintf(f,"0\n      </Array>\n");
+  fprintf(f,"      <Array type=\"String\" Name=\"UR_CRITERIA\" "
+          "NumberOfTuples=\"1\" format=\"ascii\">\n");
+  for(ITG c=0;c<ncriteria;c++){
+    char criterion[13];
+    criterion_name(criteria[c],criterion);
+    snprintf(text,sizeof(text),"%d=%s ",(int)criteria[c],criterion);
+    for(k=0;text[k]!='\0';k++) fprintf(f,"%d ",text[k]);
+  }
+  fprintf(f,"0\n      </Array>\n");
 }
 
 static void write_array_header(FILE *f,VtuArray *a,uint64_t *offset,
@@ -687,7 +799,8 @@ static void write_array_header(FILE *f,VtuArray *a,uint64_t *offset,
 
   fprintf(f,"        <DataArray type=\"%s\" Name=\"%s\" "
 	  "NumberOfComponents=\"%d\"",
-	  ((a->kind==A_NODE)||(a->kind==C_URMAX_PLY)||(a->kind==C_URMAX_MODE))?
+	  ((a->kind==A_NODE)||(a->kind==C_URMAX_PLY)||(a->kind==C_URMAX_MODE)||
+           (a->kind==C_URMAX_CRITERION))?
 	  "Int32":"Float32",
 	  a->name,a->ncomp);
   for(k=0;k<a->ncomp;k++){
@@ -712,6 +825,7 @@ static void add_array(VtuArray *arrays,int *n,char *name,int kind,int layer,
   strcpy(arrays[*n].name,name);
   arrays[*n].kind=kind;arrays[*n].layer=layer;
   arrays[*n].face=face;arrays[*n].ncomp=ncomp;
+  arrays[*n].criterion_slot=0;
   (*n)++;
 }
 
@@ -797,12 +911,13 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
 	   ITG *iendset,ITG *ialset,char *jobnamec,double *time,ITG *istep,
 	   ITG *iinc,ITG *mode){
 
-  char base[250],path[300],name[24];
+  char base[250],path[300],name[48];
   int narrays,npoint_arrays,k,ratios,solid_results;
   int32_t *ints=NULL;
   ITG i,j,l,n,e,nelements,*elements=NULL,nbushes,*bushes=NULL;
   ITG nlayer,nplies,nurplies,noutput,nope,nsection,nshells,
     *spidernodes=NULL,nspiders,ncells;
+  ITG *criteria=NULL,ncriteria;
   static int told=0;
   uint64_t npoints,offset,bytes;
   float x[3];
@@ -863,12 +978,25 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     solid_results=(nshells<nelements)||((nbushes>0)&&(nelements==0));
 
     noutput=(nplies>nurplies)?nplies:nurplies;
-    NNEW(arrays,VtuArray,22+3*noutput);
+    criteria=NULL;ncriteria=0;
+    if((*mode<0)&&(r->labels&(VTU_UR|VTU_URMAX))){
+      for(i=0;i<nelements;i++){
+        e=elements[i];
+        if(!is_shell(&m,e)) continue;
+        for(l=0;l<mi[2];l++){
+          ITG material=ielmat[e*mi[2]+l];
+          if(material<=0) break;
+          append_material_criteria(material,&criteria,&ncriteria);
+        }
+      }
+    }
+    NNEW(arrays,VtuArray,24+(3+ncriteria)*noutput);
     narrays=0;
     add_array(arrays,&narrays,"U",A_DISP,0,0,3);
     if((nshells>0)||(nbushes>0))
       add_array(arrays,&narrays,"ROTATION",A_ROT,0,0,3);
     add_array(arrays,&narrays,"NODE",A_NODE,0,0,1);
+    add_array(arrays,&narrays,"THICKNESS",A_THICKNESS,0,0,1);
     if((r->labels&VTU_STRESS)&&solid_results){
       add_array(arrays,&narrays,"S",A_SOLID,0,0,6);
       add_array(arrays,&narrays,"S_MISES",A_SOLID_MISES,0,0,1);
@@ -909,11 +1037,19 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
       add_array(arrays,&narrays,"URMAX",C_URMAX,0,0,1);
       add_array(arrays,&narrays,"URMAX_PLY",C_URMAX_PLY,0,0,1);
       add_array(arrays,&narrays,"URMAX_MODE",C_URMAX_MODE,0,0,1);
+      add_array(arrays,&narrays,"URMAX_CRITERION",C_URMAX_CRITERION,0,0,1);
     }
     if((r->labels&VTU_UR)&&ratios){
       for(l=1;l<=nurplies;l++){
 	snprintf(name,sizeof(name),"UR_PLY%03d",(int)l);
 	add_array(arrays,&narrays,name,C_UR,(int)l,0,4);
+        for(ITG c=0;c<ncriteria;c++){
+          char criterion[13];
+          criterion_name(criteria[c],criterion);
+          snprintf(name,sizeof(name),"UR_PLY%03d_%s",(int)l,criterion);
+          add_array(arrays,&narrays,name,C_UR,(int)l,0,4);
+          arrays[narrays-1].criterion_slot=c+1;
+        }
       }
     }
 
@@ -921,6 +1057,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     if((f=fopen(path,"wb"))==NULL){
       printf(" *ERROR in elvtu: cannot open %s\n\n",path);
       SFREE(elements);SFREE(arrays);
+      SFREE(criteria);
       r->labels=0;
       continue;
     }
@@ -937,7 +1074,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
 	    "      <DataArray type=\"Int32\" Name=\"%s\" "
 	    "NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray>\n",*time,(int)*istep,
 	    (*mode>=0)?"MODE":"INCREMENT",(int)((*mode>=0)?*mode+1:*iinc));
-    if(narrays>npoint_arrays) write_mode_legend(f);
+    if(narrays>npoint_arrays) write_mode_legend(f,criteria,ncriteria);
     fprintf(f,"    </FieldData>\n    <Piece NumberOfPoints=\"%llu\" NumberOfCells=\"%lld\">\n"
 	    "      <PointData Vectors=\"U\">\n",(unsigned long long)npoints,
 	    (long long)ncells);
@@ -1039,7 +1176,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     fprintf(f,"\n  </AppendedData>\n</VTKFile>\n");
     if((nplies>0)||(ratios&&(r->labels&(VTU_UR|VTU_URMAX))))
       write_plies(f,arrays,narrays,&m,elements,nelements,noutput,nspiders,
-		  nbushes);
+                  nbushes,criteria,ncriteria);
     k=ferror(f);
     if((fclose(f)!=0)||(k!=0)){
       printf(" *ERROR in elvtu: writing %s failed (disk full?)\n\n",path);
@@ -1051,5 +1188,6 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     }
     SFREE(spidernodes);
     SFREE(elements);SFREE(bushes);SFREE(arrays);
+    SFREE(criteria);
   }
 }

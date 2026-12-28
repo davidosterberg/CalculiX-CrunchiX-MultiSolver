@@ -489,6 +489,31 @@ python test_NewLib/native_shells/run_el_vtu_solid_test.py   --ccx build/mitc3p/C
 the reference node to selected dependent nodes, and that endpoint displacement
 values—including the reference-node `U`—are present in the VTU point data.
 
+### Automatic shell thickness in VTU
+
+Every `*EL VTU` file automatically includes scalar PointData `THICKNESS`,
+independent of the requested S/E/UR fields. It is the total **reference**
+thickness in model length units, summed over laminate plies. Nodal taper
+is retained and element-local duplicate points preserve section jumps at
+shared nodes. Native S3/S4 and expanded shells/membranes are supported;
+expanded bottom/top/midside points map to their original midsurface node.
+Offsets and modal/deformed coordinates do not change the reference value.
+
+True solids, plane-stress/strain solids, beams, UBUSH endpoints and
+rigid-body spider-only points receive NaN, not zero. No new deck request
+is needed: select `THICKNESS` from Point Data in ParaView.
+
+```bash
+python test_NewLib/native_shells/run_el_vtu_thickness_test.py \
+  --ccx C:/path/to/CalculiX.exe --work-dir C:/path/to/new-results
+```
+
+This checks constant and tapered native/expanded shells, laminates,
+section jumps, modal/buckling and time-series frames, mixed shell/solid/
+connector/spider models, and ELSET-filtered exports. The rigid-body runner
+also checks that reference thickness is present and unchanged in its
+linear, nonlinear and step-transition outputs.
+
 ### Stress-based utilization ratios
 
 Native S3/S4 shell materials can use `*FAIL STRESS,CRITERION=VONMISES`
@@ -503,13 +528,15 @@ criterion. Supply a linear-elastic material; it can be isotropic or orthotropic.
 355.
 ```
 
-Request `UR` using `*EL PRINT` or `*EL VTU`, and `URMAX` using `*EL VTU`.
-VTU arrays are cell data: `UR_PLY001` etc. contain the element/ply maximum
-over the bottom/top section points; `URMAX`, `URMAX_PLY`, `URMAX_MODE` identify
-the worst ply. Homogeneous isotropic shells are supported as one ply. The
-shared `FIBRE` and `INTERFIBRE` components duplicate the Von Mises ratio;
-they do not imply composite failure modes. Mode 21 is `VON_MISES`. Missing
-strengths produce NaN, not zero utilization. Solids and UBUSH have no UR.
+Request `UR` using `*EL PRINT` or `*EL VTU`, `URALL` using `*EL PRINT`, and
+`URMAX` using `*EL VTU`. VTU arrays are cell data: `UR_PLY001` etc. contain
+the element/ply envelope maximum over the bottom/top section points;
+`URMAX`, `URMAX_PLY`, `URMAX_MODE` and `URMAX_CRITERION` identify the worst
+ply and governing criterion. Homogeneous isotropic shells are supported as
+one ply. The shared `FIBRE` and `INTERFIBRE` components duplicate the Von
+Mises ratio; they do not imply composite failure modes. Mode 21 is
+`VON_MISES`. Missing strengths produce NaN, not zero utilization. Solids and
+UBUSH have no UR.
 
 The Von Mises regression checks tension, compression, equal biaxial stress,
 shear, mixed stress and reversal, zero stress, axes invariance, load scaling,
@@ -520,6 +547,86 @@ strengths, restart persistence and invalid input:
 python test_NewLib/native_shells/run_native_mises_test.py \
   --ccx C:/path/to/CalculiX.exe --work-dir C:/path/to/new-results
 ```
+
+For material-axis **Max Strain**, use the same output labels and supply
+five or seven dimensionless limits:
+
+```text
+*FAIL STRESS,CRITERION=MAXSTRAIN
+0.015,0.012,0.005,0.008,0.02,0.03,0.03
+```
+
+The order is `epsilon1_t, epsilon1_c, epsilon2_t, epsilon2_c, gamma12`,
+optionally followed by **both** `gamma13, gamma23`. Every supplied magnitude
+must be finite and positive; compressive normal limits may also be signed
+negative. Five values explicitly define an in-plane-only check. No transverse
+allowables are inferred, and thickness-normal strain is not checked.
+
+The criterion uses recovered ply strains in reference material axes. Tensor
+shear is doubled to compare `gamma_ij=2*E_ij` with the supplied engineering-shear
+limits. In NLGEOM these are Green--Lagrange components, not logarithmic strains
+or finite shear angles. `FIBRE` reports the direction-1 ratio, `INTERFIBRE`
+the worst direction-2/shear ratio, and `UR` the overall maximum. Modes 31--37
+are `MAX_E1_T`, `MAX_E1_C`, `MAX_E2_T`, `MAX_E2_C`, `MAX_G12`, `MAX_G13`,
+`MAX_G23`. The example values are illustrative, not material recommendations.
+
+```bash
+python test_NewLib/native_shells/run_native_maxstrain_test.py \
+  --ccx C:/path/to/CalculiX.exe --work-dir C:/path/to/new-results
+```
+
+This checks all modes, tensor/engineering shear conversion, material-axis
+rotation, five/seven-limit behavior, UR-only requests, mixed Puck/Von Mises/
+Max Strain plies, restart, input errors, and finite extension with a superposed
+rigid rotation. Nonlinear recording is enabled by default; for a build without
+diagnostic support, pass `--diagnostics unavailable` and retain that limitation
+in the report. Max Strain is an output criterion, not a constitutive model.
+
+### Multiple criteria on one ply
+
+Several `*FAIL STRESS` cards may follow one `*MATERIAL` card. Each criterion
+is evaluated independently on the same ply response; a criterion type may
+occur only once per material (`MISES` and `VONMISES` are the same type).
+Every criterion retains its own PLY response and mode. `UR` and `UR_PLYxxx`
+report the maximum (envelope) over criteria for each ply, with all components
+coming from the governing criterion. Exact ties select the lowest criterion
+number (1 Puck, 2 Von Mises, 3 Max Strain); ties across plies select the
+lowest ply.
+
+* `*EL PRINT` with `UR` prints the envelope table as before. `URALL` prints
+  one row per criterion per ply: `(elem, ply, criterion, UR, FIBRE,
+  INTERFIBRE, MODE, name)`.
+* `*EL VTU` with `UR` adds criterion-specific arrays such as
+  `UR_PLY001_PUCK`, `UR_PLY001_VONMISES` and `UR_PLY001_MAXSTRAIN`, in
+  addition to the `UR_PLY001` envelope. Plies whose material lacks a
+  criterion contain NaN in that array; only criterion types present on the
+  selected shell elements are exported.
+* `*EL VTU` with `URMAX` adds `URMAX_CRITERION` (integer cell data, 0 when
+  missing) and the `UR_CRITERIA` field-data legend mapping criterion numbers
+  to names.
+
+```text
+*FAIL STRESS,CRITERION=PUCK,FIBER=CARBON
+1600,1200,50,200,75
+*FAIL STRESS,CRITERION=VONMISES
+500
+*FAIL STRESS,CRITERION=MAXSTRAIN
+0.015,0.012,0.005,0.008,0.02,0.03,0.03
+```
+
+The multi-criterion regression checks every input order, all three criteria
+on one ply, per-criterion winners, envelopes, text/VTU arrays and legends,
+mixed laminate layers, per-element material scoping, nonlinear rotation,
+restart persistence, zero ties, duplicate-criterion rejection, and `URALL`
+without criteria:
+
+```bash
+python test_NewLib/native_shells/run_native_multi_criteria_test.py \
+  --ccx C:/path/to/CalculiX.exe --work-dir C:/path/to/new-results
+```
+
+The default enables nonlinear JSONL recording; pass `--diagnostics unavailable`
+for a build without diagnostic support.
 
 To check the existing Puck criterion (`*FAIL STRESS`, `UR`, `URMAX`), run:
 

@@ -1889,12 +1889,19 @@ void mitc_normals_create(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 void mitc_normals_free(void);
 
 void FORTRAN(ply_mode_name,(ITG *mode,char *name));
+void FORTRAN(ply_criterion_name,(ITG *criterion,char *name));
 
-void FORTRAN(mitc_ply_utilization,(double *stxe,double *st,double *co,
+void FORTRAN(mitc_ply_utilization,(double *stxe,double *emee,double *st,double *ep,
+                                   double *co,
 				   ITG *konl,ITG *nope,ITG *nlayer,ITG *mi,
 				   ITG *ielmat,ITG *ielorien,ITG *norien,
 				   double *orab,double *elcon,ITG *ncmat_,
-				   ITG *ntmat_,double *ur));
+                                   ITG *ntmat_,double *ur));
+
+void FORTRAN(mitc_ply_utilization_for,(double *stxe,double *emee,double *st,
+              double *ep,double *co,ITG *konl,ITG *nope,ITG *nlayer,ITG *mi,
+              ITG *ielmat,ITG *ielorien,ITG *norien,double *orab,double *elcon,
+              ITG *ncmat_,ITG *ntmat_,ITG *criterion,double *ur));
 
 void FORTRAN(mitc_vtu_plies,(double *stxe,double *emee,double *st,double *ep,
 			     double *co,ITG *konl,ITG *nope,ITG *nlayer,

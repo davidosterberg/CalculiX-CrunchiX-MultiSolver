@@ -27,10 +27,12 @@
 !     Xt,Xc,Yt,Yc,S
 !     p(perp,par)+,p(perp,par)-      (optional, instead of FIBER)
 !     or *FAIL STRESS,CRITERION=VONMISES followed by one allowable stress
+!     or *FAIL STRESS,CRITERION=MAXSTRAIN followed by 5 or 7 strain limits
 !
-!     stored behind the elastic constants, in elcon(10..16,1,nmat), and
-!     elcon(17,1,nmat)=number of the criterion (ply_criterion in
-!     mitc_ply_failure.f), and thus part of the restart file
+!     Each card appends seven parameters and a criterion id after the
+!     elastic constants. The first record remains elcon(10..17,1,nmat)
+!     for compatibility; later records occupy 18..25, etc. All records
+!     are part of the ordinary restart material data.
 !
       use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
       implicit none
@@ -39,7 +41,8 @@
       character*132 textpart(16)
 !
       integer nmat,ntmat_,ncmat_,irstrt(*),istep,istat,n,iline,ipol,inl,
-     &     ipoinp(2,*),inp(3,*),ipoinpc(0:*),ier,i,key,icrit,nelcon(2,*)
+     &     ipoinp(2,*),inp(3,*),ipoinpc(0:*),ier,i,key,icrit,
+     &     nelcon(2,*),nlimits
 !
       real*8 elcon(0:ncmat_,ntmat_,*),x(7)
 !
@@ -91,12 +94,57 @@
         write(*,*) '*ERROR reading *FAIL STRESS: CRITERION is missing'
         write(*,*) '       or unknown; available: CRITERION=PUCK,'
         write(*,*) '       CRITERION=VONMISES (or MISES)'
+        write(*,*) '       or CRITERION=MAXSTRAIN'
         call inputerror(inpc,ipoinpc,iline,"*FAIL STRESS%",ier)
         return
       endif
 !
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &     ipoinp,inp,ipoinpc)
+      if(icrit.eq.3) then
+        if((istat.lt.0).or.(key.eq.1).or.
+     &       ((n.ne.5).and.(n.ne.7))) then
+          write(*,*) '*ERROR reading *FAIL STRESS: MAXSTRAIN needs'
+          write(*,*) '       five or seven strain limits on one line'
+          ier=1
+          return
+        endif
+        if(x(6).ge.0.d0) then
+          write(*,*) '*ERROR reading *FAIL STRESS: FIBER/FIBRE'
+          write(*,*) '       parameters do not apply to MAXSTRAIN'
+          ier=1
+          return
+        endif
+        nlimits=n
+        x=0.d0
+        do i=1,nlimits
+          read(textpart(i)(1:20),'(f20.0)',iostat=istat) x(i)
+          if(istat.ne.0) then
+            call inputerror(inpc,ipoinpc,iline,"*FAIL STRESS%",ier)
+            return
+          endif
+        enddo
+        x(2)=dabs(x(2))
+        x(4)=dabs(x(4))
+        if((.not.all(ieee_is_finite(x(1:nlimits)))).or.
+     &       (minval(x(1:nlimits)).le.0.d0)) then
+          write(*,*) '*ERROR reading *FAIL STRESS: MAXSTRAIN needs'
+          write(*,*) '       finite, positive strain-limit magnitudes'
+          ier=1
+          return
+        endif
+        call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+     &       ipoinp,inp,ipoinpc)
+        if((istat.ge.0).and.(key.ne.1)) then
+          write(*,*) '*ERROR reading *FAIL STRESS: MAXSTRAIN takes'
+          write(*,*) '       one data line only (five or seven limits)'
+          ier=1
+          return
+        endif
+        call ply_store_criterion(elcon,ncmat_,ntmat_,nmat,
+     &       icrit,x,ier)
+        return
+      endif
       if(icrit.eq.2) then
         if((istat.lt.0).or.(key.eq.1).or.(n.ne.1)) then
           write(*,*) '*ERROR reading *FAIL STRESS: VONMISES needs'
@@ -130,8 +178,8 @@
           ier=1
           return
         endif
-        elcon(10:16,1,nmat)=x
-        elcon(17,1,nmat)=dble(icrit)
+        call ply_store_criterion(elcon,ncmat_,ntmat_,nmat,
+     &       icrit,x,ier)
         return
       endif
       if((istat.lt.0).or.(key.eq.1).or.(n.lt.5)) then
@@ -190,10 +238,33 @@
         write(*,*)
       endif
 !
-      do i=1,7
-        elcon(9+i,1,nmat)=x(i)
-      enddo
-      elcon(17,1,nmat)=dble(icrit)
+      call ply_store_criterion(elcon,ncmat_,ntmat_,nmat,icrit,x,ier)
 !
+      return
+      end
+
+      subroutine ply_store_criterion(elcon,ncmat_,ntmat_,nmat,
+     &     icrit,x,ier)
+      implicit none
+      integer ncmat_,ntmat_,nmat,icrit,ier,k,slot
+      real*8 elcon(0:ncmat_,ntmat_,*),x(7)
+      slot=0
+      do k=17,ncmat_,8
+        if(nint(elcon(k,1,nmat)).eq.icrit) then
+          write(*,*) '*ERROR reading *FAIL STRESS: duplicate criterion'
+          write(*,*) '       for one material; each type may occur once'
+          ier=1
+          return
+        endif
+        if((slot.eq.0).and.(elcon(k,1,nmat).eq.0.d0)) slot=k
+      enddo
+      if(slot.eq.0) then
+        write(*,*) '*ERROR reading *FAIL STRESS: insufficient storage'
+        write(*,*) '       for an additional material criterion'
+        ier=1
+        return
+      endif
+      elcon(slot-7:slot-1,1,nmat)=x
+      elcon(slot,1,nmat)=dble(icrit)
       return
       end

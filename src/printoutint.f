@@ -666,10 +666,11 @@ c     &              (stx(k,j,nelel),k=1,6)
       character*6 prlab
       character*8 lakonl
       character*20 name
-      character*12 modename
+      character*12 modename,criterionname
       character*80 orname(*)
       integer mi(*),konl(*),nelem,nelel,nope,i,j,k,ip,iside,
-     &  ielmat(*),ielorien(*),norien,iorien,nlayer,l
+     &  ielmat(*),ielorien(*),norien,iorien,nlayer,l,ncrit,ic,dummy
+      integer,allocatable :: criteria(:)
       real*8 stx(6,mi(1),*),eme(6,mi(1),*),co(3,*),thickn(mi(3),*),
      &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
      &  tmg3(18,18),h,coords(3),orab(7,*),t(6),tl(6),fr(6),a(3,3),z,
@@ -726,21 +727,43 @@ c     &              (stx(k,j,nelel),k=1,6)
                enddo
             enddo
          enddo
-      elseif(prlab(1:4).eq.'UR  ') then
+      elseif((prlab(1:4).eq.'UR  ').or.(prlab(1:5).eq.'URALL')) then
 !
 !        utilization ratio per ply using its *FAIL STRESS criterion
 !
          if(nlayer.gt.1) call mitc_layer_recover(nope,stx(1,1,nelel),
      &        co,konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
-         call mitc_ur_recover(stx(1,1,nelel),st,co,konl,nope,nlayer,mi,
+         if(prlab(1:5).eq.'URALL') then
+           ncrit=0
+           call mitc_ur_criteria(ielmat,nlayer,dummy,ncrit)
+           allocate(criteria(ncrit))
+           call mitc_ur_criteria(ielmat,nlayer,criteria,ncrit)
+           do ic=1,ncrit
+             call mitc_ur_recover_for(stx(1,1,nelel),eme(1,1,nelel),
+     &            st,ep,co,konl,nope,nlayer,mi,ielmat,ielorien,norien,
+     &            orab,criteria(ic),ur)
+             call ply_criterion_name(criteria(ic),criterionname)
+             do l=1,nlayer
+               if(ur(1,l).lt.0.d0) cycle
+               call ply_mode_name(nint(ur(4,l)),modename)
+               write(5,'(i10,1x,i3,1x,i4,1p,3(1x,e13.6),2(2x,a))')
+     &              nelem,l,criteria(ic),(ur(k,l),k=1,3),
+     &              trim(modename),trim(criterionname)
+             enddo
+           enddo
+           deallocate(criteria)
+         else
+         call mitc_ur_recover(stx(1,1,nelel),eme(1,1,nelel),st,ep,
+     &        co,konl,nope,nlayer,mi,
      &        ielmat,ielorien,norien,orab,ur)
          do l=1,nlayer
             if(ur(1,l).lt.0.d0) cycle
             call ply_mode_name(nint(ur(4,l)),modename)
             write(5,'(i10,1x,i3,1p,3(1x,e13.6),2x,a)') nelem,l,
      &           (ur(k,l),k=1,3),trim(modename)
-         enddo
-      elseif(prlab(1:4).eq.'COOR') then
+          enddo
+         endif
+       elseif(prlab(1:4).eq.'COOR') then
          do i=1,nope
             do k=1,3
                if(nope.eq.4) then

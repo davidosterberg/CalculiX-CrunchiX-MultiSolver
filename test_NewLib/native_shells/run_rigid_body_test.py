@@ -178,6 +178,12 @@ def solve(exe, work, kind, nonlinear, selection, interface, diagnostics,
     arrays = read_vtu(visual / frames[-1].attrib["file"])
     nodes, elements, rigid = mesh(kind)
     members = {n for e in rigid for n in elements[e-1]}
+    nstruct = sum(map(len, elements))
+    assert len(arrays["THICKNESS"]) == len(arrays["NODE"])
+    for i, (h,) in enumerate(arrays["THICKNESS"]):
+        assert math.isnan(h) if kind == "C3D8" or i >= nstruct else (
+            math.isfinite(h) and math.isclose(h, 0.1, rel_tol=1.e-6)
+        ), (job, "THICKNESS", i, h)
     max_error = 0.0
     free_error = 0.0
     values = {}
@@ -198,7 +204,6 @@ def solve(exe, work, kind, nonlinear, selection, interface, diagnostics,
                        for v, w in zip(arrays["ROTATION"][i], ROTATION))
     assert max_error < 2.e-5, (job, max_error)
     fields = ("S",) if kind == "C3D8" else ("S_TOP", "S_BOT")
-    nstruct = sum(map(len, elements))
     assert all(math.isfinite(v) for field in fields
                for row in arrays[field][:nstruct] for v in row)
     stress = [v for field in fields for row in arrays[field] for v in row

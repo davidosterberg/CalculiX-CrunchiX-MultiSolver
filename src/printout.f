@@ -284,6 +284,7 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
      &         (prlab(ii)(1:4).eq.'COOR').or.
      &         (prlab(ii)(1:4).eq.'DUCT').or.
      &         (prlab(ii)(1:4).eq.'UR  ').or.
+     &         (prlab(ii)(1:5).eq.'URALL').or.
      &         (prlab(ii)(1:4).eq.'HFL ')) then
 !     
           ipos=index(prset(ii),' ')
@@ -350,6 +351,13 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
               write(5,141) elset(1:ipos-2),ttime+time
  141          format(    ' ductile damage initiation (elem, integ.pnt.,x
      &,y,z) for set ',A,' and time ',e14.7)
+              write(5,*)
+            elseif(prlab(ii)(1:5).eq.'URALL') then
+              write(5,*)
+              write(5,150) elset(1:ipos-2),ttime+time
+ 150          format(' criterion checks (elem,ply,criterion,ur,fibre,',
+     &             'inter-fibre,mode,name) for set ',A,
+     &             ' and time ',e14.7)
               write(5,*)
             elseif(prlab(ii)(1:4).eq.'UR  ') then
               write(5,*)
