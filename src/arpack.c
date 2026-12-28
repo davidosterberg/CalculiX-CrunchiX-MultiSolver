@@ -124,7 +124,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     *au=NULL,*ad=NULL,*b=NULL,*aub=NULL,*adb=NULL,*pslavsurf=NULL,
     *pmastsurf=NULL,*cdn=NULL,*energyini=NULL,*energy=NULL,
     *cdnr=NULL,*cdni=NULL,*eme=NULL,alea=0.1,*smscale=NULL,*auw=NULL,
-    *aut=NULL,dtvol,wavespeed[*nmat],*dam=NULL,*damn=NULL,*errn=NULL;
+    *aut=NULL,dtvol,*wavespeed=NULL,*dam=NULL,*damn=NULL,*errn=NULL;
 
   FILE *f1;
 
@@ -483,6 +483,10 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     dtset=fei[3];
     /* Allocate with ne0 (total elements including contact elements) to avoid out-of-bounds in calcstabletimeincvol */
     NNEW(smscale,double,ne0);
+    /* Keep this potentially large per-material scratch array off the stack.
+       Material counts can be large in generated models, and this array is
+       needed only for the explicit stable-time-increment calculation. */
+    NNEW(wavespeed,double,*nmat);
 	  
     FORTRAN(calcstabletimeincvol,(&ne0,elcon,nelcon,rhcon,nrhcon,alcon,
 				  nalcon,orab,ntmat_,ithermal,alzero,plicon,
@@ -491,6 +495,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 				  lakon,wavespeed,nmat,ipkon,co,kon,&dtvol,
 				  alpha,smscale,&dtset,&mscalmethod,mortar,
 				  jobnamef,iperturb));
+    SFREE(wavespeed);
 
       printf(" Explicit time integration: Volumetric COURANT initial stable time increment:%e\n\n",dtvol);
       if(dtset<dtvol){dtset=dtvol;}

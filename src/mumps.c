@@ -80,7 +80,7 @@ static void mumps_free_snapshot(void){
   mumps_snapshot_pattern = 0;
 }
 
-static void mumps_print_ooc_hint(int error_code){
+static void mumps_print_error_hint(int error_code){
   if(error_code == -13){
     if(id.icntl[21] != 1){
       printf(" *HINT: MUMPS could not allocate workspace. You can try out-of-core mode\n"
@@ -90,6 +90,13 @@ static void mumps_print_ooc_hint(int error_code){
              "        workspace; this error does not identify whether RAM, disk, or another\n"
              "        system allocation limit caused the failure.\n");
     }
+  }else if(error_code == -10){
+    printf(" *HINT: MUMPS found a numerically singular matrix or a zero pivot.\n"
+           "        In modal ARPACK runs this is the shifted matrix K-sigma*M;\n"
+           "        an eigenvalue at or near sigma can cause this even when K is\n"
+           "        nonsingular. Also check for unsupported DOFs, zero stiffness,\n"
+           "        and severe ill-conditioning. INFOG(2) is the number of pivots\n"
+           "        eliminated before the zero pivot, not a count of singular DOFs.\n");
   }
 }
 
@@ -331,7 +338,6 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
     }
   }
   assembled_nnz = id.nnz;
-
   /* Reuse the retained numeric factorization only when reuse is enabled and
      the complete assembled coordinate matrix and its pattern metadata are
      unchanged since the previous numerical factorization. */
@@ -359,7 +365,7 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
     if(id.infog[0] < 0){
       printf(" *ERROR in MUMPS analysis phase: INFOG(1) = %d, INFOG(2) = %d\n",
              (int)id.infog[0], (int)id.infog[1]);
-      mumps_print_ooc_hint((int)id.infog[0]);
+      mumps_print_error_hint((int)id.infog[0]);
       fflush(stdout);
       mumps_cleanup(neq, symmetryflag, inputformat);
       FORTRAN(stop,());
@@ -384,7 +390,7 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
     if(id.infog[0] < 0){
       printf(" *ERROR in MUMPS factorization phase: INFOG(1) = %d, INFOG(2) = %d\n",
              (int)id.infog[0], (int)id.infog[1]);
-      mumps_print_ooc_hint((int)id.infog[0]);
+      mumps_print_error_hint((int)id.infog[0]);
       fflush(stdout);
       mumps_cleanup(neq, symmetryflag, inputformat);
       FORTRAN(stop,());
@@ -425,7 +431,7 @@ void mumps_solve(double *b, ITG *neq, ITG *symmetryflag, ITG *inputformat, ITG *
   if(id.infog[0] < 0){
     printf(" *ERROR in MUMPS solve phase: INFOG(1) = %d, INFOG(2) = %d\n",
            (int)id.infog[0], (int)id.infog[1]);
-    mumps_print_ooc_hint((int)id.infog[0]);
+    mumps_print_error_hint((int)id.infog[0]);
     fflush(stdout);
     mumps_cleanup(neq, symmetryflag, inputformat);
     FORTRAN(stop,());
