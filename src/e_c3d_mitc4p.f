@@ -44,6 +44,9 @@
       character*80 matname(*)
 
       call mitc4p_set_context(nelem,-1)
+      if(norien.gt.0) then
+        call mitc4p_set_context(nelem,ielorien(1,nelem))
+      endif
       if((nmethod.ne.1).and.(nmethod.ne.2).and.(nmethod.ne.3)) then
         write(*,*) '*ERROR in e_c3d_mitc4p: only linear static and'
         write(*,*) '       linear frequency and buckling analyses'
