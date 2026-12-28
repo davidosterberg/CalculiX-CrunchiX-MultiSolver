@@ -17,7 +17,7 @@
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !
       subroutine usersections(inpc,textpart,set,istartset,iendset,
-     &  ialset,nset,ielmat,matname,nmat,
+     &  ialset,nset,ielmat,matname,nmat,ielorien,orname,norien,
      &  irstrt,istep,istat,n,iline,ipol,
      &  inl,ipoinp,inp,lakon,ielprop,nprop,nprop_,prop,
      &  ipoinpc,mi,ier)
@@ -28,7 +28,7 @@
 !
       character*1 inpc(*)
       character*8 lakon(*)
-      character*80 matname(*),material
+      character*80 matname(*),orname(*),material,orientation
       character*81 set(*),elset
       character*132 textpart(16)
 !     
@@ -36,7 +36,8 @@
      &     ielmat(mi(3),*),irstrt(*),nset,nmat,ndprop,npropstart,
      &     istep,istat,n,key,i,j,k,imaterial,ipos,lprop,ipoinpc(0:*),
      &     iline,ipol,inl,ipoinp(2,*),inp(3,*),ielprop(*),nprop,nprop_,
-     &     iset,ier
+     &     iset,ier,ielorien(mi(3),*),norien,iorientation
+      logical isbush
 !     
       real*8 prop(*)
 !     
@@ -47,10 +48,16 @@
         ier=1
         return
       endif
+      material=' '
+      orientation=' '
+      ndprop=0
+      ipos=0
 !     
       do i=2,n
         if(textpart(i)(1:9).eq.'MATERIAL=') then
           material=textpart(i)(10:89)
+        elseif(textpart(i)(1:12).eq.'ORIENTATION=') then
+          orientation=textpart(i)(13:92)
         elseif(textpart(i)(1:6).eq.'ELSET=') then
           elset=textpart(i)(7:86)
           elset(81:81)=' '
@@ -73,31 +80,26 @@
      &         "*USER SECTION%")
         endif
       enddo
-!     
-!     check for the existence of the set and the material
-!     
-      do i=1,nmat
-        if(matname(i).eq.material) exit
-      enddo
-      if(i.gt.nmat) then
-         do i=1,nmat
-            if(matname(i)(1:11).eq.'ANISO_CREEP') then
-               if(matname(i)(12:20).eq.material(1:9)) exit
-            elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
-               if(matname(i)(12:20).eq.material(1:9)) exit
-            endif
-         enddo
+!
+!     check for the existence of the orientation
+!
+      if(orientation.eq.' ') then
+        iorientation=0
+      else
+        do i=1,norien
+          if(orname(i).eq.orientation) exit
+        enddo
+        if(i.gt.norien) then
+          write(*,*) '*ERROR reading *USER SECTION: nonexistent'
+          write(*,*) '       orientation'
+          call inputerror(inpc,ipoinpc,iline,"*USER SECTION%",ier)
+          return
+        endif
+        iorientation=i
       endif
-      if(i.gt.nmat) then
-        write(*,*) 
-     &       '*ERROR reading *USER SECTION: nonexistent material'
-        write(*,*) '  '
-        call inputerror(inpc,ipoinpc,iline,
-     &       "*USER SECTION%",ier)
-        return
-      endif
-      imaterial=i
 !     
+!     check for the existence of the set
+!
 c      do i=1,nset
 c        if(set(i).eq.elset) exit
 c      enddo
@@ -117,6 +119,48 @@ c      enddo
         return
       endif
       iset=i
+!
+!     UBUSH is property-only and does not require a material.
+!
+      isbush=.false.
+      do j=istartset(iset),iendset(iset)
+        if(ialset(j).gt.0) then
+          if(lakon(ialset(j))(2:5).eq.'BUSH') isbush=.true.
+        else
+          k=ialset(j-2)
+          do
+            k=k-ialset(j)
+            if(k.ge.ialset(j-1)) exit
+            if(lakon(k)(2:5).eq.'BUSH') isbush=.true.
+          enddo
+        endif
+      enddo
+!
+!     check for the existence of the material, unless this is UBUSH
+!
+      if((material.eq.' ').and.isbush) then
+        imaterial=0
+      else
+        do i=1,nmat
+          if(matname(i).eq.material) exit
+        enddo
+        if(i.gt.nmat) then
+           do i=1,nmat
+              if(matname(i)(1:11).eq.'ANISO_CREEP') then
+                 if(matname(i)(12:20).eq.material(1:9)) exit
+              elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
+                 if(matname(i)(12:20).eq.material(1:9)) exit
+              endif
+           enddo
+        endif
+        if(i.gt.nmat) then
+          write(*,*) '*ERROR reading *USER SECTION: nonexistent'
+          write(*,*) '       material'
+          call inputerror(inpc,ipoinpc,iline,"*USER SECTION%",ier)
+          return
+        endif
+        imaterial=i
+      endif
 !     
       npropstart=nprop
 !     
@@ -173,8 +217,16 @@ c      enddo
             ier=1
             return
           endif
+          if((lakon(ialset(j))(2:5).eq.'BUSH').and.
+     &       (ndprop.ne.6)) then
+            write(*,*) '*ERROR reading *USER SECTION: UBUSH requires'
+            write(*,*) '       exactly six stiffness constants'
+            ier=1
+            return
+          endif
 !     
           ielmat(1,ialset(j))=imaterial
+          ielorien(1,ialset(j))=iorientation
           if(ndprop.gt.0) ielprop(ialset(j))=npropstart
         else
           k=ialset(j-2)
@@ -187,7 +239,14 @@ c      enddo
               ier=1
               return
             endif
+            if((lakon(k)(2:5).eq.'BUSH').and.(ndprop.ne.6)) then
+              write(*,*) '*ERROR reading *USER SECTION: UBUSH requires'
+              write(*,*) '       exactly six stiffness constants'
+              ier=1
+              return
+            endif
             ielmat(1,k)=imaterial
+            ielorien(1,k)=iorientation
             if(ndprop.gt.0) ielprop(k)=npropstart
           enddo
         endif

@@ -70,7 +70,8 @@ void mastructcs(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
     if(strcmp1(&lakon[8*i],"U")==0){
       if((strcmp1(&lakon[8*i+1],"1")==0)||
 	 (strcmp1(&lakon[8*i+1],"S45")==0)||
-	 (strcmp1(&lakon[8*i+1],"S3")==0)){
+	 (strcmp1(&lakon[8*i+1],"S3")==0)||
+	 (strcmp1(&lakon[8*i+1],"BUSH")==0)){
 	  
 	/* user element
 	   number of dofs: 7th entry of label
@@ -185,7 +186,8 @@ void mastructcs(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
     if(strcmp1(&lakon[8*i],"U")==0){
       if((strcmp1(&lakon[8*i+1],"1")==0)||
 	 (strcmp1(&lakon[8*i+1],"S45")==0)||
-	 (strcmp1(&lakon[8*i+1],"S3")==0)){
+	 (strcmp1(&lakon[8*i+1],"S3")==0)||
+	 (strcmp1(&lakon[8*i+1],"BUSH")==0)){
 	  
 	/* user element
 	   number of dofs: 7th entry of label

@@ -88,6 +88,9 @@
      &       ne0,ipkon,thicke,integerglob,doubleglob,tieset,istartset,
      &       iendset,ialset,ntie,nasym,ielprop,prop)
 !        
+      elseif(lakonl(2:5).eq.'BUSH') then
+        call e_c3d_ubush(co,kon,ipkon,lakonl,s,sm,ff,nelem,
+     &       ielorien,norien,orab,ielprop,prop,mi,vold,nope)
       elseif(lakonl(2:4).eq.'S45') then
         call e_c3d_us45(co,kon,lakonl,p1,p2,omx,bodyfx,nbody,s,sm,
      &       ff,nelem,nmethod,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,

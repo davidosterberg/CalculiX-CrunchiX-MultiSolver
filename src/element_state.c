@@ -115,7 +115,7 @@ void FORTRAN(ccx_element_state_mitc3p_metric_put,(ITG *element,
 void ccx_element_state_set_active(CcxElementState *state, int nonlinear_geometry)
 {
     active_element_state=state;
-    active_element_nlgeom=(state!=NULL && nonlinear_geometry!=0) ? 1 : 0;
+    active_element_nlgeom=nonlinear_geometry!=0 ? 1 : 0;
 }
 
 static const double *buckling_preload=NULL,*buckling_increment=NULL;

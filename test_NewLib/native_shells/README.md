@@ -10,6 +10,29 @@ plane-stress solution. The prescribed rigid motion is infinitesimal and does
 not establish finite-rotation objectivity. These tests do not establish
 nonlinear tangent accuracy, contact compatibility, or shell/solid coupling.
 
+## Linear UBUSH user element
+
+The focused `run_ubush_test.py` regression checks a two-node linear six-DOF
+bushing. Define it with
+`*USER ELEMENT,TYPE=UBUSH,NODES=2,INTEGRATIONPOINTS=1,MAXDOF=6`, then provide
+six diagonal stiffnesses (`kx,ky,kz,krx,kry,krz`) through
+`*USER SECTION,...,CONSTANTS=6`. A material is not required. An optional named
+`*ORIENTATION` can be referenced by the user section; it defines the initial
+translational and rotational stiffness axes. In geometrically linear steps,
+initially noncoincident nodes are supported using the zero-state tangent of
+the NLGEOM energy, including offset-induced translation-rotation coupling.
+With `NLGEOM`, UBUSH uses an objective energy based on the node-1 corotating
+frame and the principal logarithm of the relative nodal rotation;
+noncoincident nodes are supported. The NLGEOM tangent and the noncoincident
+linear initial tangent are currently computed by finite differences of that
+energy. Coupled stiffness, nonlinear curves, damping, and hysteresis remain
+unimplemented.
+
+```bash
+python test_NewLib/native_shells/run_ubush_test.py \
+  --ccx build/cherry-pick-validation/CalculiX.exe
+```
+
 Run them with an explicit CalculiX executable path:
 
 ```bash

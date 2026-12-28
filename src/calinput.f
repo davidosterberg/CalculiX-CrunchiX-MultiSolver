@@ -1228,7 +1228,8 @@ c
 !     
       elseif(textpart(1)(1:12).eq.'*USERSECTION') then
         call usersections(inpc,textpart,set,istartset,iendset,
-     &       ialset,nset,ielmat,matname,nmat,irstrt,istep,istat,n,
+     &       ialset,nset,ielmat,matname,nmat,ielorien,orname,norien,
+     &       irstrt,istep,istat,n,
      &       iline,ipol,inl,ipoinp,inp,lakon,ielprop,nprop,
      &       nprop_,prop,ipoinpc,mi,ier)
 !     
@@ -1633,6 +1634,7 @@ c         endif
 !     
         if(lakon(i)(1:1).eq.'G') cycle
         if(lakon(i)(1:7).eq.'DCOUP3D') cycle
+        if(lakon(i)(2:5).eq.'BUSH') cycle
         if(ielmat(1,i).eq.0) then
           ierror=1
           write(*,*) '*ERROR in calinput: no material was assigned'

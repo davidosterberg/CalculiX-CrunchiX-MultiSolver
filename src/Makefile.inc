@@ -274,6 +274,7 @@ e_c3d_rhs_th.f \
 e_c3d_se.f \
 e_c3d_th.f \
 e_c3d_u1.f \
+e_c3d_ubush.f \
 e_c3d_us3.f \
 e_c3d_us45.f \
 e_c3d_u.f \

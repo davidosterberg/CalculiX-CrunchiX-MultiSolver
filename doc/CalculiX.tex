@@ -30777,6 +30777,45 @@ Example:
 assigns material EL to all elements in (user element) set Eall. There is one
 constant with value 0.01.
 
+The built-in user element type UBUSH is a two-node bushing with three
+translational and three rotational degrees of freedom at each node. It is
+defined with 	exttt{*USER ELEMENT,TYPE=UBUSH,NODES=2,INTEGRATIONPOINTS=1,MAXDOF=6}
+and assigned with 	exttt{*USER SECTION}. UBUSH does not require a material;
+its six section constants are the stiffnesses $k_x,k_y,k_z,k_{rx},k_{ry},k_{rz}$
+in the local axes. An optional 	exttt{ORIENTATION} on the user section defines
+the initial local coordinate system.
+
+For example:
+
+\begin{verbatim}
+*USER ELEMENT,TYPE=UBUSH,NODES=2,INTEGRATIONPOINTS=1,MAXDOF=6
+*ELEMENT,TYPE=UBUSH,ELSET=BUSH
+1,1,2
+*ORIENTATION,NAME=BUSHAXES
+0.,1.,0.,-1.,0.,0.
+*USER SECTION,ELSET=BUSH,ORIENTATION=BUSHAXES,CONSTANTS=6
+1000.,2000.,3000.,4000.,5000.,6000.
+\end{verbatim}
+
+UBUSH accepts initially noncoincident nodes in both geometrically linear and
+geometrically nonlinear analyses. In a linear analysis, its stiffness is the
+zero-state tangent of the nonlinear formulation; an initial node offset can
+therefore produce translation--rotation coupling. In a step with
+	exttt{NLGEOM}, the supplied orientation is not spatially fixed: it rotates
+with node 1, so that the current local frame is $Q=R_AQ_0$, where $Q_0$ is the
+initial orientation and $R_A$ is the rotation of node 1. The relative
+translation is the current node separation expressed in this frame, minus the
+initial separation expressed in $Q_0$:
+\[
+ \delta=Q^T(x_B-x_A)-Q_0^T(X_B-X_A).
+\]
+The relative rotational deformation is measured by the principal logarithm of
+the relative nodal rotation in the initial local axes. These measures make the
+response objective under superimposed rigid-body motion. The nonlinear tangent
+and noncoincident linear initial tangent are evaluated numerically. UBUSH
+currently supports only the six uncoupled diagonal stiffness constants; it
+does not provide damping or hysteresis.
+
 \bigskip
 Example files: .
 

@@ -82,6 +82,13 @@
      &        reltime,calcul_fn,calcul_qa,calcul_cauchy,nener,
      &        ikin,nal,ne0,thicke,emeini,nelem,ielprop,prop,t0g,t1g)
 !
+       elseif(lakon(nelem)(2:5).eq.'BUSH') then
+!
+!     UBUSH has no integration-point results; it contributes its
+!     objective internal nodal forces when requested.
+!
+          call resultsmech_ubush(co,kon,ipkon,nelem,v,fn,
+     &         ielorien,norien,orab,ielprop,prop,mi,calcul_fn)
        elseif(lakon(nelem)(2:3).eq.'S3') then
 !     
 !     user element us3 flat shell element with 3 nodes (6dof)
