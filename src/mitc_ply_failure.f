@@ -20,6 +20,7 @@
 !
       icrit=0
       if(name.eq.'PUCK') icrit=1
+      if((name.eq.'VONMISES').or.(name.eq.'MISES')) icrit=2
 !
       return
       end
@@ -39,6 +40,7 @@
       if(mode.eq.13) name='PUCK_A'
       if(mode.eq.14) name='PUCK_B'
       if(mode.eq.15) name='PUCK_C'
+      if(mode.eq.21) name='VON_MISES'
 !
       return
       end
@@ -48,7 +50,7 @@
 !     utilization ratio of a ply for the fibres and between the fibres
 !
 !     s(5): stresses s11,s22,s12,s13,s23 in material axes
-!     x(7): Xt,Xc,Yt,Yc,S and two parameters of the criterion
+!     x(7): Puck strengths/parameters, or x(1)=Von Mises allowable
 !     mode: 10*icrit+mode of the criterion, unique for all criteria
 !
       implicit none
@@ -61,8 +63,38 @@
       uiff=-1.d0
       mode=0
       if(icrit.eq.1) call puck_utilization(s,x,uff,uiff,mode)
+      if(icrit.eq.2) call mises_utilization(s,x(1),uff,uiff,mode)
       mode=10*icrit+mode
 !
+      return
+      end
+!
+      subroutine mises_utilization(s,allowable,uff,uiff,mode)
+!
+!     Shell plane stress (s33=0), including both transverse shears.
+!     Normalize before squaring to avoid overflow for large stresses.
+!     There are no fibre/inter-fibre modes: both compatibility components
+!     contain the same utilization ratio, as required by ply_failure.
+!
+      use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+      implicit none
+      integer mode
+      real*8 s(5),allowable,uff,uiff,scale,q(5)
+      if(.not.all(ieee_is_finite(s))) then
+        uff=-1.d0
+        uiff=-1.d0
+        mode=0
+        return
+      endif
+      mode=1
+      scale=maxval(dabs(s))
+      uff=0.d0
+      if(scale.gt.0.d0) then
+        q=s/scale
+        uff=(scale/allowable)*dsqrt(0.5d0*((q(1)-q(2))**2+
+     &       q(1)**2+q(2)**2)+3.d0*sum(q(3:5)**2))
+      endif
+      uiff=uff
       return
       end
 !

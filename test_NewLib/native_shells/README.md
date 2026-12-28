@@ -489,7 +489,39 @@ python test_NewLib/native_shells/run_el_vtu_solid_test.py   --ccx build/mitc3p/C
 the reference node to selected dependent nodes, and that endpoint displacement
 values—including the reference-node `U`—are present in the VTU point data.
 
-To check the utilization ratio of Puck (`*FAIL STRESS`, `UR`, `URMAX`), run:
+### Stress-based utilization ratios
+
+Native S3/S4 shell materials can use `*FAIL STRESS,CRITERION=VONMISES`
+(alias `MISES`) followed by one positive allowable stress. The utilization
+is `sigma_VM / allowable`, including both transverse shear components with
+the shell's thickness-normal stress set to zero. `UR=1` reaches the allowable;
+this is an output check, not a plasticity/damage model or an element-deletion
+criterion. Supply a linear-elastic material; it can be isotropic or orthotropic.
+
+```text
+*FAIL STRESS,CRITERION=VONMISES
+355.
+```
+
+Request `UR` using `*EL PRINT` or `*EL VTU`, and `URMAX` using `*EL VTU`.
+VTU arrays are cell data: `UR_PLY001` etc. contain the element/ply maximum
+over the bottom/top section points; `URMAX`, `URMAX_PLY`, `URMAX_MODE` identify
+the worst ply. Homogeneous isotropic shells are supported as one ply. The
+shared `FIBRE` and `INTERFIBRE` components duplicate the Von Mises ratio;
+they do not imply composite failure modes. Mode 21 is `VON_MISES`. Missing
+strengths produce NaN, not zero utilization. Solids and UBUSH have no UR.
+
+The Von Mises regression checks tension, compression, equal biaxial stress,
+shear, mixed stress and reversal, zero stress, axes invariance, load scaling,
+VTU-only output, mixed Puck/Von Mises laminates with transverse shear, missing
+strengths, restart persistence and invalid input:
+
+```bash
+python test_NewLib/native_shells/run_native_mises_test.py \
+  --ccx C:/path/to/CalculiX.exe --work-dir C:/path/to/new-results
+```
+
+To check the existing Puck criterion (`*FAIL STRESS`, `UR`, `URMAX`), run:
 
 ```bash
 python test_NewLib/native_shells/run_native_puck_test.py   --ccx build/mitc3p/CalculiX.exe

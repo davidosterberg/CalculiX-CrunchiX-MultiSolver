@@ -26,11 +26,13 @@
 !     *FAIL STRESS,CRITERION=PUCK,FIBER=CARBON (or GLASS)
 !     Xt,Xc,Yt,Yc,S
 !     p(perp,par)+,p(perp,par)-      (optional, instead of FIBER)
+!     or *FAIL STRESS,CRITERION=VONMISES followed by one allowable stress
 !
 !     stored behind the elastic constants, in elcon(10..16,1,nmat), and
 !     elcon(17,1,nmat)=number of the criterion (ply_criterion in
 !     mitc_ply_failure.f), and thus part of the restart file
 !
+      use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
       implicit none
 !
       character*1 inpc(*)
@@ -87,13 +89,51 @@
       enddo
       if(icrit.eq.0) then
         write(*,*) '*ERROR reading *FAIL STRESS: CRITERION is missing'
-        write(*,*) '       or unknown; available: CRITERION=PUCK'
+        write(*,*) '       or unknown; available: CRITERION=PUCK,'
+        write(*,*) '       CRITERION=VONMISES (or MISES)'
         call inputerror(inpc,ipoinpc,iline,"*FAIL STRESS%",ier)
         return
       endif
 !
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &     ipoinp,inp,ipoinpc)
+      if(icrit.eq.2) then
+        if((istat.lt.0).or.(key.eq.1).or.(n.ne.1)) then
+          write(*,*) '*ERROR reading *FAIL STRESS: VONMISES needs'
+          write(*,*) '       exactly one positive allowable stress'
+          ier=1
+          return
+        endif
+        read(textpart(1)(1:20),'(f20.0)',iostat=istat) x(1)
+        if(istat.ne.0) then
+          call inputerror(inpc,ipoinpc,iline,"*FAIL STRESS%",ier)
+          return
+        endif
+        if((.not.ieee_is_finite(x(1))).or.(x(1).le.0.d0)) then
+          write(*,*) '*ERROR reading *FAIL STRESS: VONMISES needs'
+          write(*,*) '       a finite, positive allowable stress'
+          ier=1
+          return
+        endif
+        if(x(6).ge.0.d0) then
+          write(*,*) '*ERROR reading *FAIL STRESS: FIBER/FIBRE'
+          write(*,*) '       parameters do not apply to VONMISES'
+          ier=1
+          return
+        endif
+        x(2:7)=0.d0
+        call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+     &       ipoinp,inp,ipoinpc)
+        if((istat.ge.0).and.(key.ne.1)) then
+          write(*,*) '*ERROR reading *FAIL STRESS: VONMISES takes'
+          write(*,*) '       one data line only (the allowable stress)'
+          ier=1
+          return
+        endif
+        elcon(10:16,1,nmat)=x
+        elcon(17,1,nmat)=dble(icrit)
+        return
+      endif
       if((istat.lt.0).or.(key.eq.1).or.(n.lt.5)) then
         write(*,*) '*ERROR reading *FAIL STRESS: five strengths are'
         write(*,*) '       needed: Xt, Xc, Yt, Yc, S'

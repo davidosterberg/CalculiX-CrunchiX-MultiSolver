@@ -197,7 +197,7 @@ def interlaminar(exe: Path, folder: Path, kind: str) -> None:
     legend = raw[raw.index(b'Name="UR_MODES"'):raw.index(b"</Array>")].split(b">")[1].split()
     legend = "".join(chr(int(v)) for v in legend[:-1]).split()
     good &= raw.count(b"<FieldData>") == 1  # VTK reads only the first one
-    good &= legend == [f"{k + 11}={name}" for k, name in enumerate(MODES)]
+    good &= legend == [f"{k + 11}={name}" for k, name in enumerate(MODES)] + ["21=VON_MISES"]
     check(good, f"{kind} *EL VTU: UR per ply, URMAX with its ply and mode, mode names, no value without *FAIL STRESS")
 
     solve(exe, folder, "first", base[:-1] + ["*RESTART,WRITE"] + ["*CLOAD"] + load(10.0) + ["*END STEP"])

@@ -23983,6 +23983,9 @@ selected the center of gravity and the mass moments of inertia about the
 global axes through the center of gravity are calculated too (key=EMAS).
 
 \item the volume (key=EVOL)
+\item for native MITC shells, the utilization ratio per ply (key=UR),
+  using the material's \htmlref{*FAIL STRESS}{failstress} criterion. This is
+  a maximum over section points of the ply, not a nodal result.
 \end{itemize}
 
 \end{itemize}
@@ -24346,6 +24349,82 @@ $100. \times 12. \times 10^{-6}=12. \times 10^{-4}$ if heated from T=273 to T=37
 
 \bigskip
 Example files: beamt, beamt2.
+
+\subsection{\label{failstress}*FAIL STRESS}
+
+Keyword type: model definition, material
+
+This card assigns a stress-based utilization criterion to the current
+material for native MITC S3/S4 shell results. It must follow a *MATERIAL
+card and precede the analysis steps. The material must be linear elastic,
+isotropic or orthotropic; general anisotropic, plastic and creep material
+data cannot share this storage. This card does not alter stiffness, enable
+plasticity or damage, remove elements, or change solver controls.
+
+The required parameter CRITERION selects the criterion. Different materials
+in one laminate may use different criteria. Strengths and allowable stresses
+are temperature independent and use the same stress units as the material
+and stress results. Materials without *FAIL STRESS have no utilization
+value; they are not assigned a zero ratio.
+
+For CRITERION=VONMISES (alias MISES), supply exactly one data line containing
+one finite, strictly positive allowable stress $\sigma_{\rm allow}$.
+FIBER/FIBRE parameters and a second data line do not apply. At each shell
+section point the criterion is
+\begin{equation}
+ UR=\frac{\sigma_{\rm VM}}{\sigma_{\rm allow}},\qquad
+ \sigma_{\rm VM}=\sqrt{\sigma_{11}^2-\sigma_{11}\sigma_{22}+\sigma_{22}^2
+             +3(\tau_{12}^2+\tau_{13}^2+\tau_{23}^2)}.
+\end{equation}
+The shell thickness-normal stress is zero; both transverse shear stresses
+are included. The ratio is independent of the in-plane material axes and
+has the same value after reversing all stress components. UR=1 reaches the
+specified allowable; UR greater than one exceeds it. Choosing a yield
+stress as the allowable makes this an initial-yield check, not a prediction
+of rupture or post-yield behavior.
+
+CRITERION=PUCK retains the unidirectional-ply criterion. Its first data
+line contains the five positive strength magnitudes $X_t,X_c,Y_t,Y_c,S$;
+compressive strengths $X_c,Y_c$ may also be entered with negative signs.
+Use FIBER=CARBON (alias FIBRE=CARBON) for envelope slopes 0.35,0.30,
+FIBER=GLASS for 0.30,0.25, or supply two nonnegative slopes on a second
+data line instead. These fibre parameters belong only to Puck.
+
+Request UR with *EL PRINT,ELSET=... for a table of per-element, per-ply
+ratios. Each ply's value is the maximum over its bottom and top section
+points. With *EL VTU, UR produces cell-data arrays UR\_PLY001, etc.;
+URMAX produces URMAX, URMAX\_PLY and URMAX\_MODE, identifying the maximum
+over the available plies. A homogeneous isotropic shell is treated as one
+ply for utilization output. These arrays are element-associated, not
+interpolated onto structural nodes. No utilization is generated for solid,
+expanded-shell or UBUSH elements, or for eigenmodes.
+
+The four components of UR\_PLYxxx retain the common names UR, FIBRE,
+INTERFIBRE and MODE. Von Mises has no fibre/inter-fibre distinction, so its
+first three components all contain the same ratio. Its mode code is 21
+(VON\_MISES), included in the VTU UR\_MODES legend. Missing utilization is
+NaN in VTU; missing URMAX ply/mode identifiers are zero. Criterion and
+strength data are retained in restart files.
+
+\begin{verbatim}
+*MATERIAL,NAME=STEEL
+*ELASTIC
+210000.,0.3
+*FAIL STRESS,CRITERION=VONMISES
+355.
+...
+*STEP
+*STATIC
+...
+*EL PRINT,ELSET=SHELLS
+UR
+*EL VTU,ELSET=SHELLS
+UR,URMAX
+*END STEP
+\end{verbatim}
+
+For a model using N and mm, this example supplies an allowable of
+355 N/mm$^2$. The material must be assigned to native shell elements.
 
 \subsection{\label{feasibledirection}*FEASIBLE DIRECTION}
 

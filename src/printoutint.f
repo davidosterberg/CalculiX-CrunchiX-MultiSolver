@@ -728,7 +728,7 @@ c     &              (stx(k,j,nelel),k=1,6)
          enddo
       elseif(prlab(1:4).eq.'UR  ') then
 !
-!        utilization ratio of Puck per ply with *FAIL STRESS
+!        utilization ratio per ply using its *FAIL STRESS criterion
 !
          if(nlayer.gt.1) call mitc_layer_recover(nope,stx(1,1,nelel),
      &        co,konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)

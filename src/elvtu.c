@@ -578,7 +578,6 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
 	  FORTRAN(mitc_layer_recover,(&nope,&m->stx[6*mi0*e],m->co,konl,m->mi,
 				      &m->ielmat[e*mi2],orien,m->norien,m->orab,
 				      &m->thicke[mi2*m->ipkon[e]],&label,st,ep));
-	if(!layered) nlayer=0;
 	for(istrain=0;istrain<2;istrain++){
 	  long long n=(long long)nope*ncomp[istrain];
 	  if(!want[istrain]) continue;
@@ -588,11 +587,11 @@ static void write_plies(FILE *f,VtuArray *arrays,int narrays,VtuModel *m,
 				    m->norien,m->orab,&istrain,q));
 	  for(l=0;l<nplies;l++){
 	    float *b=&buffer[istrain][l*size[istrain]+at[i]*ncomp[istrain]];
-	    for(j=0;j<n;j++) b[j]=(l<nlayer)?(float)q[l*n+j]:NAN;
+	    for(j=0;j<n;j++) b[j]=(layered&&(l<nlayer))?(float)q[l*n+j]:NAN;
 	  }
 	}
 	if(want[2]){
-	  if(layered)
+	  if(is_shell(m,e))
 	    FORTRAN(mitc_ur_recover,(&m->stx[6*mi0*e],st,m->co,konl,&nope,
 				     &nlayer,m->mi,&m->ielmat[e*mi2],orien,
 				     m->norien,m->orab,ur));
@@ -802,7 +801,8 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
   int narrays,npoint_arrays,k,ratios,solid_results;
   int32_t *ints=NULL;
   ITG i,j,l,n,e,nelements,*elements=NULL,nbushes,*bushes=NULL;
-  ITG nlayer,nplies,nope,nsection,nshells,*spidernodes=NULL,nspiders,ncells;
+  ITG nlayer,nplies,nurplies,noutput,nope,nsection,nshells,
+    *spidernodes=NULL,nspiders,ncells;
   static int told=0;
   uint64_t npoints,offset,bytes;
   float x[3];
@@ -830,7 +830,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     snprintf(&base[i],sizeof(base)-i,"_%s",
 	     (r->name[0]=='\0')?"elements":r->name);
 
-    npoints=0;nplies=0;nsection=0;nshells=0;
+    npoints=0;nplies=0;nurplies=0;nsection=0;nshells=0;
     for(i=0;i<nelements;i++){
       e=elements[i];
       npoints+=node_count(&m,e);
@@ -839,6 +839,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
       if(is_layered(&m,e,&nlayer)){
 	if(nlayer>nplies) nplies=nlayer;
       }else nsection++;
+      if(nlayer>nurplies) nurplies=nlayer;
     }
 
     /* every element has every array: empty ply values of solids */
@@ -861,7 +862,8 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     ncells=nelements+nspiders+nbushes;
     solid_results=(nshells<nelements)||((nbushes>0)&&(nelements==0));
 
-    NNEW(arrays,VtuArray,22+3*nplies);
+    noutput=(nplies>nurplies)?nplies:nurplies;
+    NNEW(arrays,VtuArray,22+3*noutput);
     narrays=0;
     add_array(arrays,&narrays,"U",A_DISP,0,0,3);
     if((nshells>0)||(nbushes>0))
@@ -902,14 +904,14 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
 
     /* utilization ratios: per element, not for eigenmodes */
 
-    ratios=(*mode<0)&&(nplies>0);
+    ratios=(*mode<0)&&(nurplies>0);
     if((r->labels&VTU_URMAX)&&ratios){
       add_array(arrays,&narrays,"URMAX",C_URMAX,0,0,1);
       add_array(arrays,&narrays,"URMAX_PLY",C_URMAX_PLY,0,0,1);
       add_array(arrays,&narrays,"URMAX_MODE",C_URMAX_MODE,0,0,1);
     }
     if((r->labels&VTU_UR)&&ratios){
-      for(l=1;l<=nplies;l++){
+      for(l=1;l<=nurplies;l++){
 	snprintf(name,sizeof(name),"UR_PLY%03d",(int)l);
 	add_array(arrays,&narrays,name,C_UR,(int)l,0,4);
       }
@@ -1035,8 +1037,8 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
       fputc(3,f); /* VTK line: rigid spider or UBUSH connector */
 
     fprintf(f,"\n  </AppendedData>\n</VTKFile>\n");
-    if(nplies>0)
-      write_plies(f,arrays,narrays,&m,elements,nelements,nplies,nspiders,
+    if((nplies>0)||(ratios&&(r->labels&(VTU_UR|VTU_URMAX))))
+      write_plies(f,arrays,narrays,&m,elements,nelements,noutput,nspiders,
 		  nbushes);
     k=ferror(f);
     if((fclose(f)!=0)||(k!=0)){
