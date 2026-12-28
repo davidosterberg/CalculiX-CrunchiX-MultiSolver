@@ -118,6 +118,10 @@
 !     
         do i=1,ne
           if(ipkon(i).lt.0) cycle
+!         UBUSH is a two-node six-DOF connector, not a 1-D/2-D
+!         continuum element. It has no nodal shell thickness and must not
+!         enter the legacy shell/beam node-thickness catalogue below.
+          if(lakon(i)(2:5).eq.'BUSH') cycle
 !         Native formulations do not have through-thickness expansion
 !         nodes and must not enter the legacy 2-D node catalogue.  Resolve
 !         nodal thickness here because the legacy map pass normally does it.

@@ -114,6 +114,51 @@ U
 *END STEP
 """
 
+MIXED_SHELL_BUSH = """*HEADING
+UBUSH with rigid shell rings
+*NODE,NSET=ALL
+1,0,0,0
+2,0,0,1
+3,0,1,1
+4,0,1,0
+5,1,0,0
+6,1,0,1
+7,1,1,1
+8,1,1,0
+9,0,0,0
+10,0,0,0
+*ELEMENT,TYPE=S4,ELSET=LEFT
+1,1,2,3,4
+*ELEMENT,TYPE=S4,ELSET=RIGHT
+2,5,6,7,8
+*USER ELEMENT,TYPE=UBUSH,NODES=2,INTEGRATIONPOINTS=1,MAXDOF=6
+*ELEMENT,TYPE=UBUSH,ELSET=BUSH
+3,9,10
+*ORIENTATION,NAME=ROT
+1.,0.,0.,0.,1.,0.
+*USER SECTION,ELSET=BUSH,ORIENTATION=ROT,CONSTANTS=6
+1000.,2000.,3000.,4000.,5000.,6000.
+*NSET,NSET=LEFT_RING
+1,2,3,4
+*NSET,NSET=RIGHT_RING
+5,6,7,8
+*RIGID BODY,REF NODE=9,NSET=LEFT_RING
+*RIGID BODY,REF NODE=10,NSET=RIGHT_RING
+*MATERIAL,NAME=MAT
+*ELASTIC
+1000.,0.3
+*SHELL SECTION,ELSET=LEFT,MATERIAL=MAT
+0.1
+*SHELL SECTION,ELSET=RIGHT,MATERIAL=MAT
+0.1
+*STEP
+*STATIC
+*BOUNDARY
+9,1,6,0.
+10,1,6,0.
+*END STEP
+"""
+
 
 def solve(exe: Path, deck: str, prefix: str) -> tuple[str, str]:
     with tempfile.TemporaryDirectory(prefix=prefix) as tmp:
@@ -175,6 +220,11 @@ def main() -> int:
     if len(force_rows) < 2 or max(abs(float(value)) for row in force_rows[-2:] for value in row) > 1e-6:
         raise SystemExit("NLGEOM rigid-body motion produced nonzero translational reactions")
     print("PASS UBUSH NLGEOM objectivity with noncoincident nodes")
+
+    output, _ = solve(exe, MIXED_SHELL_BUSH, "ccx-ubush-shell-joint-")
+    if "Job finished" not in output:
+        raise SystemExit(f"mixed shell/UBUSH run failed:\n{output[-3000:]}")
+    print("PASS UBUSH joint with rigid shell rings")
     return 0
 
 
