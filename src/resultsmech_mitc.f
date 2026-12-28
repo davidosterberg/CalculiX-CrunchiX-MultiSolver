@@ -290,6 +290,7 @@ C       The copied record starts at state_values(1); offsets are zero-based.
       endif
       offset=prop(ielprop(nelem)+1)
       xr=xg
+      call mitc4p_set_context(nelem,-1)
       call mitc4p_csys(xr,tmr,tmg)
       call mitc_midsurface(4,nelem,xr,hn,offset,xg,an)
       do j=1,4

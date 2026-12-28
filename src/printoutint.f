@@ -755,6 +755,7 @@ c     &              (stx(k,j,nelel),k=1,6)
             do i=1,4
                hc(i)=sum(thickn(1:nlayer,i))
             enddo
+            call mitc4p_set_context(nelem,-1)
             call mitc_midsurface(4,nelem,xr4,hc,offset,xg4,an)
             call mitc4p_csys(xg4,tm,tmg4)
          else

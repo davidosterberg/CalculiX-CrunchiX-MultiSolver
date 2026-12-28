@@ -2411,7 +2411,10 @@ C     Same interface and row convention as the US3 us3_csys routine.
       REAL*8, INTENT(IN) :: Xg(4,3)
       REAL*8, INTENT(OUT) :: tm(3,3),tmg(24,24)
       REAL*8 :: gr(3),gs(3),n(3),e1(3),e2(3),nr,n1
-      INTEGER :: i,a,b,io,il,ig
+      INTEGER :: i,j,a,b,io,il,ig
+      INTEGER :: element,orientation
+      COMMON /mitc4p_error_context/ element,orientation
+!$OMP THREADPRIVATE(/mitc4p_error_context/)
       gr=0.25d0*(-Xg(1,:)+Xg(2,:)+Xg(3,:)-Xg(4,:))
       gs=0.25d0*(-Xg(1,:)-Xg(2,:)+Xg(3,:)+Xg(4,:))
       n(1)=gr(2)*gs(3)-gr(3)*gs(2)
@@ -2421,6 +2424,14 @@ C     Same interface and row convention as the US3 us3_csys routine.
       nr=SQRT(DOT_PRODUCT(n,n))
       IF(n1.LE.1.d-14.OR.nr.LE.1.d-14) THEN
         WRITE(*,*) '*ERROR in mitc4p_csys: degenerate element frame'
+        IF(element.GT.0) THEN
+          WRITE(*,*) '  degenerate element:',element
+          IF(orientation.GE.0) THEN
+            WRITE(*,*) '  orientation index:',orientation
+          ENDIF
+        ELSE
+          WRITE(*,*) '  element/orientation context unavailable'
+        ENDIF
         CALL EXIT(201)
       ENDIF
       e1=gr/n1
@@ -2444,6 +2455,25 @@ C     Same interface and row convention as the US3 us3_csys routine.
         ENDDO
       ENDDO
       RETURN
+      END
+
+      SUBROUTINE mitc4p_set_context(element_in,orientation_in)
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: element_in,orientation_in
+      INTEGER :: element,orientation
+      COMMON /mitc4p_error_context/ element,orientation
+!$OMP THREADPRIVATE(/mitc4p_error_context/)
+      element=element_in
+      orientation=orientation_in
+      RETURN
+      END
+
+      BLOCK DATA mitc4p_error_context_init
+      IMPLICIT NONE
+      INTEGER :: element,orientation
+      COMMON /mitc4p_error_context/ element,orientation
+!$OMP THREADPRIVATE(/mitc4p_error_context/)
+      DATA element,orientation /0,0/
       END
       SUBROUTINE mitc4p_drill_gamma(XG,HN,G,GAMMA)
 C     Drilling coefficient G*h*min(1,h**2/A). The membrane value G*h

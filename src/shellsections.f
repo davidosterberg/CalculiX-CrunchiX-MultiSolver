@@ -46,6 +46,66 @@
      &     ielprop(*),nprop,nprop_,npropstart
 !     
       real*8 thicke(mi(3),*),thickness,offset(2,*),offset1,prop(*)
+      integer, allocatable, save :: mat_hash(:),orien_hash(:)
+      integer, save :: mat_hash_count=-1,orien_hash_count=-1
+      integer, save :: mat_hash_size=0,orien_hash_size=0
+      integer hash_stat,hash_slot,hash_probe,hash_entry
+      integer findname80,hashname80
+!
+!     Build name indexes once.  The source arrays remain in their original
+!     order; the hash tables only map names back to those array positions.
+!
+      if(mat_hash_count.ne.nmat) then
+        if(allocated(mat_hash)) deallocate(mat_hash)
+        mat_hash_size=2*nmat+1
+        if(mat_hash_size.lt.1) mat_hash_size=1
+        allocate(mat_hash(mat_hash_size),stat=hash_stat)
+        if(hash_stat.eq.0) then
+          mat_hash=0
+          do i=1,nmat
+            hash_slot=hashname80(matname(i),mat_hash_size)
+            do hash_probe=1,mat_hash_size
+              hash_entry=mat_hash(hash_slot)
+              if(hash_entry.eq.0) then
+                mat_hash(hash_slot)=i
+                exit
+              elseif(matname(hash_entry).eq.matname(i)) then
+                exit
+              endif
+              hash_slot=mod(hash_slot,mat_hash_size)+1
+            enddo
+          enddo
+        else
+          mat_hash_size=0
+        endif
+        mat_hash_count=nmat
+      endif
+!
+      if(orien_hash_count.ne.norien) then
+        if(allocated(orien_hash)) deallocate(orien_hash)
+        orien_hash_size=2*norien+1
+        if(orien_hash_size.lt.1) orien_hash_size=1
+        allocate(orien_hash(orien_hash_size),stat=hash_stat)
+        if(hash_stat.eq.0) then
+          orien_hash=0
+          do i=1,norien
+            hash_slot=hashname80(orname(i),orien_hash_size)
+            do hash_probe=1,orien_hash_size
+              hash_entry=orien_hash(hash_slot)
+              if(hash_entry.eq.0) then
+                orien_hash(hash_slot)=i
+                exit
+              elseif(orname(hash_entry).eq.orname(i)) then
+                exit
+              endif
+              hash_slot=mod(hash_slot,orien_hash_size)+1
+            enddo
+          enddo
+        else
+          orien_hash_size=0
+        endif
+        orien_hash_count=norien
+      endif
 !     
       if((istep.gt.0).and.(irstrt(1).ge.0)) then
         write(*,*) 
@@ -108,26 +168,40 @@
 !     check for the existence of the material (not for composites)
 !     
       if(.not.composite) then
-        do i=1,nmat
-          if(matname(i).eq.material) exit
-        enddo
-        if(i.gt.nmat) then
+        imaterial=0
+        if(mat_hash_size.gt.0) then
+          imaterial=findname80(material,matname,nmat,mat_hash,
+     &        mat_hash_size)
+        else
           do i=1,nmat
-            if(matname(i)(1:11).eq.'ANISO_CREEP') then
-              if(matname(i)(12:20).eq.material(1:9)) exit
-            elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
-              if(matname(i)(12:20).eq.material(1:9)) exit
+            if(matname(i).eq.material) then
+              imaterial=i
+              exit
             endif
           enddo
         endif
-        if(i.gt.nmat) then
+        if(imaterial.eq.0) then
+          do i=1,nmat
+            if(matname(i)(1:11).eq.'ANISO_CREEP') then
+              if(matname(i)(12:20).eq.material(1:9)) then
+                imaterial=i
+                exit
+              endif
+            elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
+              if(matname(i)(12:20).eq.material(1:9)) then
+                imaterial=i
+                exit
+              endif
+            endif
+          enddo
+        endif
+        if(imaterial.eq.0) then
           write(*,*) 
      &         '*ERROR reading *SHELL SECTION: nonexistent material'
           call inputerror(inpc,ipoinpc,iline,
      &         "*SHELL SECTION%",ier)
           return
         endif
-        imaterial=i
       elseif(material(1:1).ne.' ') then
         write(*,*) '*ERROR reading *SHELL SECTION: COMPOSITE and'
         write(*,*) '       MATERIAL are mutually exclusive parameters'
@@ -140,17 +214,25 @@
       if(orientation(1:1).eq.' ') then
         iorientation=0
       else
-        do i=1,norien
-          if(orname(i).eq.orientation) exit
-        enddo
-        if(i.gt.norien) then
+        if(orien_hash_size.gt.0) then
+          iorientation=findname80(orientation,orname,norien,
+     &        orien_hash,orien_hash_size)
+        else
+          iorientation=0
+          do i=1,norien
+            if(orname(i).eq.orientation) then
+              iorientation=i
+              exit
+            endif
+          enddo
+        endif
+        if(iorientation.eq.0) then
           write(*,*)
      &         '*ERROR reading *SHELL SECTION: nonexistent orientation'
           call inputerror(inpc,ipoinpc,iline,
      &         "*SHELL SECTION%",ier)
           return
         endif
-        iorientation=i
       endif
 !     
 !     check for the existence of the element set
@@ -427,26 +509,40 @@ c              offset(1,k)=offset1
 !     
 !     check for the existence of the material
 !     
-          do i=1,nmat
-            if(matname(i).eq.material) exit
-          enddo
-          if(i.gt.nmat) then
+          imaterial=0
+          if(mat_hash_size.gt.0) then
+            imaterial=findname80(material,matname,nmat,mat_hash,
+     &          mat_hash_size)
+          else
             do i=1,nmat
-              if(matname(i)(1:11).eq.'ANISO_CREEP') then
-                if(matname(i)(12:20).eq.material(1:9)) exit
-              elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
-                if(matname(i)(12:20).eq.material(1:9)) exit
+              if(matname(i).eq.material) then
+                imaterial=i
+                exit
               endif
             enddo
           endif
-          if(i.gt.nmat) then
+          if(imaterial.eq.0) then
+            do i=1,nmat
+              if(matname(i)(1:11).eq.'ANISO_CREEP') then
+                if(matname(i)(12:20).eq.material(1:9)) then
+                  imaterial=i
+                  exit
+                endif
+              elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
+                if(matname(i)(12:20).eq.material(1:9)) then
+                  imaterial=i
+                  exit
+                endif
+              endif
+            enddo
+          endif
+          if(imaterial.eq.0) then
             write(*,*) 
      &           '*ERROR reading *SHELL SECTION: nonexistent material'
             call inputerror(inpc,ipoinpc,iline,
      &           "*SHELL SECTION%",ier)
             return
           endif
-          imaterial=i
 !     
 !     reading the orientation, if any
 !     if no orientation is specified, the global orientation defined
@@ -455,10 +551,19 @@ c              offset(1,k)=offset1
           read(textpart(4)(1:80),'(a80)',iostat=istat) orientation
 !     
           if(orientation(1:1).ne.' ') then
-            do i=1,norien
-              if(orname(i).eq.orientation) exit
-            enddo
-            if(i.gt.norien) then
+            if(orien_hash_size.gt.0) then
+              iorientation=findname80(orientation,orname,norien,
+     &            orien_hash,orien_hash_size)
+            else
+              iorientation=0
+              do i=1,norien
+                if(orname(i).eq.orientation) then
+                  iorientation=i
+                  exit
+                endif
+              enddo
+            endif
+            if(iorientation.eq.0) then
               write(*,*)
      &         '*ERROR reading *SHELL SECTION: nonexistent orientation'
               write(*,*) '  '
@@ -466,7 +571,6 @@ c              offset(1,k)=offset1
      &             "*SHELL SECTION%",ier)
               return
             endif
-            iorientation=i
           elseif(nativecomposite) then
             iorientation=iorientation0
           endif
@@ -585,6 +689,43 @@ c              offset(1,k)=offset1
         enddo
       endif
 !     
+      return
+      end
+
+      integer function hashname80(name,hashsize)
+      implicit none
+      character*80 name
+      integer hashsize,j
+      integer*8 hashvalue,hashmod
+
+      hashvalue=0
+      hashmod=int(hashsize,8)
+      do j=1,80
+        hashvalue=mod(131_8*hashvalue+
+     &      int(ichar(name(j:j)),8),hashmod)
+      enddo
+      hashname80=int(hashvalue)+1
+      return
+      end
+
+      integer function findname80(name,names,n,table,hashsize)
+      implicit none
+      character*80 name,names(*)
+      integer n,table(*),hashsize,slot,probe,index
+      integer hashname80
+
+      findname80=0
+      if((n.le.0).or.(hashsize.le.0)) return
+      slot=hashname80(name,hashsize)
+      do probe=1,hashsize
+        index=table(slot)
+        if(index.eq.0) return
+        if(names(index).eq.name) then
+          findname80=index
+          return
+        endif
+        slot=mod(slot,hashsize)+1
+      enddo
       return
       end
       

@@ -717,6 +717,7 @@
      &     gl(2,2,0:mi(3)),xr3(3,3),xr4(4,3),an(3,4),offset,h3(3)
 !
       call mitc_layer_count(mi,ielmat,nlayer)
+      call mitc4p_set_context(nelem,ielorien(1))
       call mitc_corner_normals(nelem,nope,an,offset,i)
 !
 !     S4: strains and deformation gradient follow from the stored
