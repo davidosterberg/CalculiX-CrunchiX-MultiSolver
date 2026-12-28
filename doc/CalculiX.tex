@@ -28521,10 +28521,17 @@ rigid body consisting of the nodes belonging to a node set and ELSET
 for a rigid body
 consisting of the elements belonging to an element set. In the latter case, the rigid body
 really consists of the nodes belonging to the elements. The parameters
-NSET and ELSET are mutually exclusive. The rigid body
-definition ensures that the distance between any pair of nodes
-belonging to the body does not change during deformation. This
-means that the degrees of freedom are reduced to six: three
+NSET and ELSET are mutually exclusive. Solid elements and native MITC
+shell elements are supported. ELSET selects every node in the original
+connectivity of the specified elements; it does not select just an edge or
+surface of those elements.
+
+In a geometrically nonlinear analysis the rigid body definition preserves
+the distance between any pair of member nodes. In a geometrically linear
+analysis it instead enforces the first-order, small-rotation rigid motion
+about the initial geometry; exact distances are not preserved for finite
+values of the linearized rotations. The body has six independent motion
+coordinates: three
 translational and three rotational degrees of freedom. Thus, the motion is reduced
 to a translation of a reference node and a rotation about that
 node. Therefore, the location of the reference node is important since it is
@@ -28559,6 +28566,17 @@ conditions and moments applied to either representation act on the same
 rotational variables. User-defined equations that duplicate this mapping
 should be removed to avoid duplicate dependent degrees of freedom.
 
+Solid member nodes participate through their three translational degrees of
+freedom only; no independent rotations are added to ordinary solid nodes.
+Native MITC shell member nodes participate through all six degrees of freedom:
+their translations follow the rigid-body motion, and their total rotation
+vectors are tied to the reference-node rotation vector. This rotational tie
+applies in both geometrically linear and nonlinear analyses. The rotations
+are expressed in radians. The six coordinates exposed at REF NODE and the
+three rotation coordinates exposed at ROT NODE are two interfaces to the
+same motion, not nine independent degrees of freedom. REF NODE has rotational
+storage even in a model containing only solid elements.
+
 In the absence of any of the parameters REF NODE or ROT NODE, extra
 nodes are generated internally assuming their tasks. The position of the
 default REF NODE is the origin. However, defining
@@ -28569,20 +28587,32 @@ forces) are to be printed using \htmlref{*NODE
 PRINT}{nodeprint}. Notice that a force defined in a rotational node
 has the meaning of a moment. 
 
-Internally, a rigid body is enforced by using nonlinear multiple point
-constraints (MPC).
+Internally, rigid motion is enforced by multiple point constraints (MPC).
+The initial translational equations provide the small-rotation form for a
+linear analysis. With NLGEOM their coefficients and correction terms are
+updated for finite rotations. The shell rotation-vector ties remain linear
+total-value equations in either case. Defining a rigid body does not turn
+on NLGEOM or otherwise change the analysis procedure. Iterations required
+by a nonlinear material law do not change the rigid-body kinematics to
+finite rotations when NLGEOM is off.
 
-If the participating nodes in a rigid body definition lie on a
-straight line, the rigid body rotation about the line is not defined
-and an error will occur. To remove the rotational degree of freedom,
+If the body is connected only through translations at collinear member
+nodes, rotation about that line is not determined by the nodal positions.
+An unconstrained rotation with no associated stiffness can make the system
+singular. This is not a blanket prohibition on collinear native-shell
+members: their rotational degrees of freedom can transmit moments about
+the line. Where an undetermined rotation must be removed,
 specify that the rotation about the axis is zero. If $\mathbf{a}$ is a
 unit normal on the axis and $\mathbf{u}_R$ is the displacement of the
 ROT NODE, this results in a linear MPC of the form $\mathbf{a}.\mathbf{u}_R
 =0$ to be specified by the user by means of a
 \htmlref{*EQUATION}{equation}  card.
 
-Notice that due to nodes belonging to shell or beam elements are not allowed
-to be part of a rigid body definition.
+Nodes belonging to beam elements or to shell elements using the default
+expanded formulation are not allowed to be rigid-body members. Such
+membership is rejected before element expansion, for both NSET and ELSET
+definitions. A node shared with a native shell is still forbidden if it also
+belongs to a beam or expanded shell.
 \bigskip
 
 First and only line:

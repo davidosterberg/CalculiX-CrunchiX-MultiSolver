@@ -108,6 +108,28 @@ void FORTRAN(elvtu_request,(char *elset,ITG *istep,ITG *labels)){
   requests[i].labels|=*labels;
 }
 
+/* Register the buffers needed by active VTU requests with resultsini.
+   Do this after input parsing, since FILE cards can reset filab.  Existing
+   FRD coordinate systems and set selections are left alone. */
+void FORTRAN(elvtu_results,(char *filab)){
+  ITG i,labels=0;
+  for(i=0;i<nrequests;i++) labels|=requests[i].labels;
+  if(!labels) return;
+  if(filab[0]==' '){
+    memcpy(filab,"U ",2);
+    filab[5]='G';
+  }
+  /* Ply utilization also needs the stress recovery buffer. */
+  if((labels&(VTU_STRESS|VTU_UR|VTU_URMAX))&&(filab[174]==' ')){
+    memcpy(&filab[174],"S   ",4);
+    filab[179]='G';
+  }
+  if((labels&VTU_STRAIN)&&(filab[261]==' ')){
+    memcpy(&filab[261],"E   ",4);
+    filab[266]='G';
+  }
+}
+
 /* the arrays of a file are described first, because their positions precede
    the data; then they are written one after the other */
 
@@ -777,7 +799,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
 	   ITG *iinc,ITG *mode){
 
   char base[250],path[300],name[24];
-  int narrays,npoint_arrays,k,ratios;
+  int narrays,npoint_arrays,k,ratios,solid_results;
   int32_t *ints=NULL;
   ITG i,j,l,n,e,nelements,*elements=NULL,nbushes,*bushes=NULL;
   ITG nlayer,nplies,nope,nsection,nshells,*spidernodes=NULL,nspiders,ncells;
@@ -837,6 +859,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     nspiders=rigid_spiders(&m,elements,nelements,&spidernodes);
     npoints+=2*(uint64_t)(nspiders+nbushes);
     ncells=nelements+nspiders+nbushes;
+    solid_results=(nshells<nelements)||((nbushes>0)&&(nelements==0));
 
     NNEW(arrays,VtuArray,22+3*nplies);
     narrays=0;
@@ -844,13 +867,13 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     if((nshells>0)||(nbushes>0))
       add_array(arrays,&narrays,"ROTATION",A_ROT,0,0,3);
     add_array(arrays,&narrays,"NODE",A_NODE,0,0,1);
-    if((r->labels&VTU_STRESS)&&((nshells<nelements)||(nbushes>0))){
+    if((r->labels&VTU_STRESS)&&solid_results){
       add_array(arrays,&narrays,"S",A_SOLID,0,0,6);
       add_array(arrays,&narrays,"S_MISES",A_SOLID_MISES,0,0,1);
       add_array(arrays,&narrays,"S_AVG",A_SOLID,0,1,6);
       add_array(arrays,&narrays,"S_AVG_MISES",A_SOLID_MISES,0,1,1);
     }
-    if((r->labels&VTU_STRAIN)&&((nshells<nelements)||(nbushes>0))){
+    if((r->labels&VTU_STRAIN)&&solid_results){
       add_array(arrays,&narrays,"E",A_SOLID,0,0,6);
       add_array(arrays,&narrays,"E_AVG",A_SOLID,0,1,6);
     }

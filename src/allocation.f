@@ -2104,6 +2104,9 @@ c            nmpc_=nmpc_+3
           endif
         enddo
       elseif(textpart(1)(1:10).eq.'*RIGIDBODY') then
+!       Reference-node DOFs 4-6 expose the rigid-body rotations, even
+!       when all member elements have only translational DOFs.
+        mi(2)=max(mi(2),6)
         noset='
      &'
         elset='
@@ -2130,8 +2133,8 @@ c            nmpc_=nmpc_+3
           if(i.gt.0) then
             if(set(i).eq.noset) then
               nk_=nk_+2+meminset(i)
-              nmpc_=nmpc_+3*meminset(i)+3
-              memmpc_=memmpc_+18*meminset(i)+6
+              nmpc_=nmpc_+6*meminset(i)+3
+              memmpc_=memmpc_+24*meminset(i)+6
               nboun_=nboun_+3*meminset(i)
             endif
           endif
@@ -2140,8 +2143,8 @@ c            nmpc_=nmpc_+3
           if(i.gt.0) then
             if(set(i).eq.elset) then
               nk_=nk_+2+20*meminset(i)
-              nmpc_=nmpc_+60*meminset(i)+3
-              memmpc_=memmpc_+360*meminset(i)+6
+              nmpc_=nmpc_+120*meminset(i)+3
+              memmpc_=memmpc_+480*meminset(i)+6
               nboun_=nboun_+60*meminset(i)
             endif
           endif

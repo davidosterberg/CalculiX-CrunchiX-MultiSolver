@@ -1272,6 +1272,11 @@ c
       endif
 !     
       enddo loop
+!
+!     Apply VTU result requirements after all output cards have been read:
+!     a later *NODE FILE or *EL FILE may reset the ordinary requests.
+!
+      call elvtu_results(filab)
 !     
       if(ier.ge.1) then
         write(*,*) '*ERROR in calinput: at least one fatal'
@@ -1337,6 +1342,8 @@ c
         enddo
       endif
 !     
+      call rigidbodycheck(ne,nk,nmpc,ipompc,nodempc,labmpc,
+     &     ipkon,kon,lakon,ielform)
       call gen3delem(kon,ipkon,lakon,ne,ipompc,nodempc,coefmpc,
      &     nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,
      &     nboun_,nodeboun,ndirboun,xboun,iamboun,nam,
@@ -1348,6 +1355,8 @@ c
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
      &     ielorien,ielform,jobnamec,ne2boun,veold)
+      call rigidbodyshells(ne,nk,nmpc,nmpc_,mpcfree,ipompc,nodempc,
+     &     coefmpc,labmpc,ikmpc,ilmpc,ipkon,kon,lakon,ielform)
 !     
 !     New multistage Routine Call
 !     

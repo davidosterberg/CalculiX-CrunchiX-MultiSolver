@@ -3399,7 +3399,7 @@ void FORTRAN(nonlinmpc,(double *co,double *vold,ITG *ipompc,ITG *nodempc,
 			ITG *ne,double *reltime,ITG *newstep,double *xboun,
 			double *fmpc,ITG *newinc,ITG *idiscon,ITG *ncont,
 			double *trab,ITG *ntrans,ITG *ithermal,ITG *mi,
-			ITG *kchdep));
+			ITG *kchdep,ITG *iperturb));
 
 void FORTRAN(norm,(double *vel,double *velnorm,ITG *nef));
 

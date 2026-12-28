@@ -959,7 +959,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		       nmpc,ikboun,ilboun,nboun,xbounold,aux,iaux,
 		       &maxlenmpc,ikmpc,ilmpc,&icascade,
 		       kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
-		       &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep));
+		       &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep,iperturb));
     if(icascade==2){
       for(k=0;k<3*memmpc_;k++){
 	nodempcref[k]=nodempc[k];}
@@ -2150,7 +2150,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		       nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
 		       &maxlenmpc,ikmpc,ilmpc,&icascade,
 		       kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
-		       &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep));
+		       &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep,iperturb));
       
     if(icascade==2){
       isiz=3*memmpc_;cpyparitg(nodempcref,nodempc,&isiz,&num_cpus);
@@ -2525,7 +2525,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 			   nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
 			   &maxlenmpc,ikmpc,ilmpc,&icascade,
 			   kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,&iit,
-			   &idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep));
+			   &idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep,iperturb));
 
 	if(icascade==2){
 	  isiz=3*memmpc_;cpyparitg(nodempcref,nodempc,&isiz,&num_cpus);

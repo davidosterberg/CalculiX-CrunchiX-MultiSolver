@@ -10,6 +10,35 @@ plane-stress solution. The prescribed rigid motion is infinitesimal and does
 not establish finite-rotation objectivity. These tests do not establish
 nonlinear tangent accuracy, contact compatibility, or shell/solid coupling.
 
+## Solid and native-shell rigid bodies
+
+`run_rigid_body_test.py` checks `*RIGID BODY` using C3D8 solids and native
+MITC S3/S4 shells. It exercises NSET, explicit ELSET, generated ELSET, and
+both REF NODE and ROT NODE controls in linear and NLGEOM static analyses.
+It compares displacements with the analytical first-order or Rodrigues
+rigid motion, checks all three shell rotation components and near-zero
+stress, verifies six-DOF reference storage in solid-only models, and checks
+that expanded-shell members are rejected. Loaded-neighbor cases compare the
+NSET and ELSET responses and require nonzero flexible deformation, detecting
+extra constrained nodes from connectivity overreads. Linear-to-NLGEOM step
+transitions are exercised for each element type. Solid material-iteration
+probes verify that NLGEOM-off kinematics remain first-order even when the
+nonlinear solver is used. No third-party Python
+packages are required; the runner reads the native VTU arrays directly.
+
+```bash
+python test_NewLib/native_shells/run_rigid_body_test.py \
+  --ccx C:/path/to/CalculiX.exe --work-dir C:/path/to/new-results
+```
+
+The default enables nonlinear JSONL recording. For a build without nonlinear
+diagnostics support, pass `--diagnostics unavailable`; the limitation is printed
+and retained in `validation.json`. Such a run checks kinematics and stress,
+not diagnostic instrumentation. `--diagnostics off` explicitly tests disabled
+recording in a diagnostics-capable build. Each case retains its deck and logs;
+its native PVD/VTU files are kept together in `visualizations/`. The report also
+records the explicit executable path and SHA-256.
+
 ## Linear UBUSH user element
 
 The focused `run_ubush_test.py` regression checks a two-node linear six-DOF

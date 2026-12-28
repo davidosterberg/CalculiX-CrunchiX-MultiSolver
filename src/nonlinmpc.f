@@ -19,7 +19,7 @@
       subroutine nonlinmpc(co,vold,ipompc,nodempc,coefmpc,labmpc,
      &     nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,maxlenmpc,ikmpc,
      &     ilmpc,icascade,kon,ipkon,lakon,ne,reltime,newstep,xboun,fmpc,
-     &     iit,idiscon,ncont,trab,ntrans,ithermal,mi,kchdep)
+     &     iit,idiscon,ncont,trab,ntrans,ithermal,mi,kchdep,iperturb)
 !     
 !     updates the coefficients in nonlinear MPC's
 !     
@@ -36,7 +36,7 @@
      &     newstep,iit,idiscon,ncont,iexpnode,indexexp,nmpcdif,ntrans,
      &     nodei,noded,lathyp(3,6),inum,ndir,number,ithermal(*),mi(*),
      &     newknot,indexexp1,indexexp2,indexexp3,idim,nodea,nodeb,
-     &     jmax,idira,kchdep
+     &     jmax,idira,kchdep,iperturb(*)
 !     
       real*8 co(3,*),coefmpc(*),vold(0:mi(2),*),c(3,3),dc(3,3,3),ww,
      &     e(3,3,3),d(3,3),w(3),f(3,3),c1,c2,c3,c4,c5,c6,xbounact(*),
@@ -98,6 +98,19 @@
             w(3)=vold(3,node)
             ww=dsqrt(w(1)*w(1)+w(2)*w(2)+w(3)*w(3))
 !     
+!           Iterations (e.g. plasticity) do not imply finite rotations.
+!           With NLGEOM off, use I+[w]x and its constant derivative.
+            if(iperturb(2).eq.0) then
+               do i=1,3
+                  do j=1,3
+                     c(i,j)=d(i,j)+e(i,1,j)*w(1)+
+     &                    e(i,2,j)*w(2)+e(i,3,j)*w(3)
+                     do k=1,3
+                        dc(i,j,k)=e(i,k,j)
+                     enddo
+                  enddo
+               enddo
+            else
             c1=dcos(ww)
             if(ww.gt.1.d-10) then
                c2=dsin(ww)/ww
@@ -148,6 +161,7 @@
                enddo
             enddo
 !     
+            endif
 !     dummy variable
 !     
             do i=1,3

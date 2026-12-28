@@ -250,11 +250,15 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 
       index=ipompc[i]-1;
       do{
-	if(nodempc[3*index+1]<4){
+	/* Native shells and six-DOF connectors can activate rotations.
+	   Count those as an active side of an MPC too, so a reference
+	   rotation can activate its auxiliary rotational-node translation.
+	   Do not create rotational DOFs on otherwise inactive nodes. */
+	if((nodempc[3*index+1]<4)||(nodempc[3*index+1]<=mi[1])){
 	  idof=mt*(nodempc[3*index]-1)+nodempc[3*index+1];
 	  if(nactdof[idof]==1){
 	    iatleastonenonzero=1;
-	  }else{
+	  }else if(nodempc[3*index+1]<4){
 	    nactdof[idof]=1;
 	  }
 	}
