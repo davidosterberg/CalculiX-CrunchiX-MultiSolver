@@ -38,7 +38,8 @@
      &     nset,nset_,nalset,nalset_,nmpc,nmpc_,mpcfree,nk,nk_,ikmpc(*),
      &     ilmpc(*),ipkon(*),kon(*),inoset,ielset,i,node,ielement,id,
      &     indexe,nope,istep,istat,n,irefnode,irotnode,ne_,
-     &     j,idof,k,nodeboun(*),ndirboun(*),ikboun(*),ilboun(*),
+     &     j,idof,k,l,mpcfreeold,nodeboun(*),ndirboun(*),ikboun(*),
+     &     ilboun(*),
      &     nboun,nboun_,key,iperturb(*),ipos,iline,ipol,inl,ipoinp(2,*),
      &     inp(3,*),ipoinpc(0:*),jmin,jmax,ier
 !     
@@ -232,6 +233,46 @@ c     enddo
         endif
         irotnode=nk
       endif
+!     expose the rigid-body rotations on the rotational dofs of the
+!     reference node.  This is the same mapping used by *KINEMATIC:
+!     reference-node dofs 4-6 are tied to rotational-node dofs 1-3.
+      do k=1,3
+        idof=8*(irefnode-1)+k+3
+        call nident(ikmpc,idof,nmpc,id)
+        if(id.gt.0) then
+          if(ikmpc(id).eq.idof) cycle
+        endif
+        nmpc=nmpc+1
+        if(nmpc.gt.nmpc_) then
+          write(*,*) '*ERROR reading *RIGID BODY: increase nmpc_'
+          ier=1
+          return
+        endif
+        ipompc(nmpc)=mpcfree
+        labmpc(nmpc)='ROTTRACOUPLING      '
+        do l=nmpc,id+2,-1
+          ikmpc(l)=ikmpc(l-1)
+          ilmpc(l)=ilmpc(l-1)
+        enddo
+        ikmpc(id+1)=idof
+        ilmpc(id+1)=nmpc
+!
+!       rotational dof on the reference node
+!
+        nodempc(1,mpcfree)=irefnode
+        nodempc(2,mpcfree)=k+3
+        coefmpc(1,mpcfree)=1.d0
+        mpcfree=nodempc(3,mpcfree)
+!
+!       corresponding translational dof on the rotational node
+!
+        nodempc(1,mpcfree)=irotnode
+        nodempc(2,mpcfree)=k
+        coefmpc(1,mpcfree)=-1.d0
+        mpcfreeold=mpcfree
+        mpcfree=nodempc(3,mpcfree)
+        nodempc(3,mpcfreeold)=0
+      enddo
 !     
 !     check whether other equations apply to the dependent nodes
 !     

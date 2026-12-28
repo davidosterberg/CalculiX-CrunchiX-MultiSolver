@@ -28550,6 +28550,15 @@ NODE. In that case, this node must be assigned coordinates (their value
 is irrelevant) and
 should not belong to any element of the structure.
 
+The rotational degrees of freedom 4 to 6 of the reference node are
+automatically coupled to the translational degrees of freedom 1 to 3 of
+the rotational node. Therefore, a six-degree-of-freedom element can use
+the reference node directly, while the rotational node remains available
+as an alternate way to access the rigid-body rotations. Boundary
+conditions and moments applied to either representation act on the same
+rotational variables. User-defined equations that duplicate this mapping
+should be removed to avoid duplicate dependent degrees of freedom.
+
 In the absence of any of the parameters REF NODE or ROT NODE, extra
 nodes are generated internally assuming their tasks. The position of the
 default REF NODE is the origin. However, defining

@@ -2130,8 +2130,8 @@ c            nmpc_=nmpc_+3
           if(i.gt.0) then
             if(set(i).eq.noset) then
               nk_=nk_+2+meminset(i)
-              nmpc_=nmpc_+3*meminset(i)
-              memmpc_=memmpc_+18*meminset(i)
+              nmpc_=nmpc_+3*meminset(i)+3
+              memmpc_=memmpc_+18*meminset(i)+6
               nboun_=nboun_+3*meminset(i)
             endif
           endif
@@ -2140,8 +2140,8 @@ c            nmpc_=nmpc_+3
           if(i.gt.0) then
             if(set(i).eq.elset) then
               nk_=nk_+2+20*meminset(i)
-              nmpc_=nmpc_+60*meminset(i)
-              memmpc_=memmpc_+360*meminset(i)
+              nmpc_=nmpc_+60*meminset(i)+3
+              memmpc_=memmpc_+360*meminset(i)+6
               nboun_=nboun_+60*meminset(i)
             endif
           endif
