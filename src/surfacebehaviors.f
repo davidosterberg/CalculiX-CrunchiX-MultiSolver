@@ -42,7 +42,7 @@
      &  ichangesurfacebehavior
 !
       real*8 elcon(0:ncmat_,ntmat_,*),plicon(0:2*npmat_,ntmat_,*),
-     &  temperature
+     &  temperature,stickslope
 !
       if((istep.gt.0).and.(irstrt(1).ge.0).and.
      &   (ichangesurfacebehavior.eq.0)) then
@@ -199,6 +199,19 @@ c             return
          if(pressureoverclosure.eq.'L') then
             elcon(3,1,imat)=2.5d0
          else
+!     
+!     without friction no slip is stored in the previous steps: there
+!     is no reference position for the tie
+!     
+            if((ichangesurfacebehavior.eq.1).and.
+     &         (int(elcon(3,1,imat)).ne.4).and.
+     &         (elcon(6,1,imat).le.0.d0)) then
+               write(*,*) '*ERROR reading *SURFACE BEHAVIOR:'
+               write(*,*) '       frictionless contact cannot be'
+               write(*,*) '       changed into tied contact'
+               ier=1
+               return
+            endif
             nstate_=max(nstate_,9)
             elcon(3,1,imat)=4.5d0
          endif
@@ -230,6 +243,34 @@ c             return
             call inputwarning(inpc,ipoinpc,iline,
      &"*SURFACE BEHAVIOR%")
             elcon(2,1,imat)=50.d0*elcon(1,1,1)
+         endif
+!     
+!     tied contact: optional stick slope; if absent, a value from a
+!     *FRICTION card is kept, else a default is assigned when reading
+!     *CONTACT PAIR
+!     
+         if(pressureoverclosure.eq.'D') then
+            nelcon(1,imat)=max(nelcon(1,imat),8)
+            elcon(1,1,imat)=elcon(1,1,1)/70000.d0
+            elcon(4,1,imat)=1.d-3
+            read(textpart(2)(1:20),'(f20.0)',iostat=istat) stickslope
+            if((istat.gt.0).or.(stickslope.lt.0.d0)) then
+               call inputerror(inpc,ipoinpc,iline,
+     &              "*SURFACE BEHAVIOR%",ier)
+               return
+            endif
+            if(stickslope.gt.0.d0) elcon(7,1,imat)=stickslope
+!     
+!     *CHANGE SURFACE BEHAVIOR: *CONTACT PAIR was already read; tied
+!     contact is always face-to-face penalty contact (mortar=1)
+!     
+            if(ichangesurfacebehavior.eq.1) then
+               call defaultstickslope(elcon,ncmat_,ntmat_,imat,1,ier)
+               if(ier.eq.1) return
+            endif
+            call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+     &           ipoinp,inp,ipoinpc)
+            return
          endif
 !     
 !     tension at large clearances

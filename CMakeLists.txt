@@ -1036,5 +1036,8 @@ if(BUILD_TESTING)
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_identity_test.py"
                 --ccx $<TARGET_FILE:CalculiX> --product "${CCX_PRODUCT_NAME}"
                 --version "${CCX_PRODUCT_VERSION}" --executable-name "${CCX_EXECUTABLE_NAME}")
+        add_test(NAME test_contact_stick_slope
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_stick_slope_test.py"
+                --ccx $<TARGET_FILE:CalculiX>)
     endif()
 endif()

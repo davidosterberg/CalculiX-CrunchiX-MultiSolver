@@ -172,6 +172,7 @@ constassembly.f \
 constraints.f \
 contactdampings.f \
 contactpairs.f \
+defaultstickslope.f \
 contactprints.f \
 contingentsurf.f \
 contraction.f \

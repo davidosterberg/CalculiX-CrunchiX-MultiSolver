@@ -28,6 +28,8 @@
 !     
       implicit none
 !     
+      logical nostickslope
+!     
       character*8 lakonl
 !     
       integer i,j,k,imat,ncmat_,ntmat_,nope,iflag,mi(*),
@@ -287,12 +289,15 @@
 !     
 !     Coulomb friction for static calculations
 !     
-      if((int(elcon(3,1,imat)).eq.4).and.(ncmat_.lt.7)) then
-        write(*,*) '*ERROR in springforc_f2f: for contact'
-        write(*,*) '       with pressure-overclosure=tied'
-        write(*,*) '       a stick slope using the *FRICTION'
-        write(*,*) '       card is mandatory'
-        call exit(201)
+      if(int(elcon(3,1,imat)).eq.4) then
+        nostickslope=(ncmat_.lt.7)
+        if(.not.nostickslope) nostickslope=(elcon(7,1,imat).le.0.d0)
+        if(nostickslope) then
+          write(*,*) '*ERROR in springforc_f2f: contact with'
+          write(*,*) '       pressure-overclosure=tied has no'
+          write(*,*) '       stick slope'
+          call exit(201)
+        endif
       endif
 !     
       if(ncmat_.ge.7) then

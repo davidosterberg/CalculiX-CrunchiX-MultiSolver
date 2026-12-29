@@ -2461,6 +2461,11 @@ c            nmpc_=nmpc_+3
         do i=1,n
           if(textpart(i)(1:38).eq.'PRESSURE-OVERCLOSURE=TABULAR') 
      &         tabular=.true.
+!     
+!         the stick slope of tied contact is stored in entry 7
+!     
+          if(textpart(i)(1:25).eq.'PRESSURE-OVERCLOSURE=TIED')
+     &         ncmat_=max(8,ncmat_)
         enddo
         if(tabular) then
           ntmatl=0

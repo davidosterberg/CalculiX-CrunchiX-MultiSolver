@@ -206,6 +206,9 @@
          endif
       endif
 !
+      call defaultstickslope(elcon,ncmat_,ntmat_,i,mortar,ier)
+      if(ier.eq.1) return
+!
       tieset(1,ntie)(81:81)='C'
 !
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,

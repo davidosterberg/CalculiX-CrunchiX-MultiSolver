@@ -24,6 +24,8 @@
 !
       implicit none
 !
+      logical tied
+!
       character*1 inpc(*)
       character*132 textpart(16)
 !
@@ -31,7 +33,7 @@
      &  n,key,i,ncmat_,irstrt(*),iline,ipol,inl,ipoinp(2,*),inp(3,*),
      &  nstate_,ichangefriction,mortar,ier
 !
-      real*8 elcon(0:ncmat_,ntmat_,*)
+      real*8 elcon(0:ncmat_,ntmat_,*),stickslope
 !
       if((istep.gt.0).and.(irstrt(1).ge.0).and.
      &   (ichangefriction.eq.0)) then
@@ -59,6 +61,19 @@ c      if(nelcon(1,imat).gt.0) nelcon(1,imat)=max(nelcon(1,imat),7)
       if(nelcon(1,imat).ne.-51) nelcon(1,imat)=max(nelcon(1,imat),8)
       nelcon(2,imat)=1
 !
+!     tied contact: the friction coefficient is irrelevant
+!
+      tied=(int(elcon(3,1,imat)).eq.4)
+      stickslope=elcon(7,1,imat)
+      if(tied) then
+         write(*,*) '*INFO reading *FRICTION: this card is not needed'
+         write(*,*) '      for tied contact and the friction'
+         write(*,*) '      coefficient is ignored; the stick slope can'
+         write(*,*) '      be specified after the stiffness underneath'
+         write(*,*) '      the *SURFACE BEHAVIOR card'
+         write(*,*)
+      endif
+!
 !     no temperature dependence allowed; last line is decisive
 !
       do
@@ -75,13 +90,19 @@ c         do i=1,3
                return
             endif
          enddo
-         if(elcon(6,1,imat).le.0.d0) then
+         if(tied.and.(elcon(7,1,imat).le.0.d0))
+     &        elcon(7,1,imat)=stickslope
+         if((.not.tied).and.(elcon(6,1,imat).le.0.d0)) then
             write(*,*) '*ERROR reading *FRICTION: friction coefficient'
             write(*,*) '       must be strictly positive'
             call inputerror(inpc,ipoinpc,iline,
      &           "*FRICTION%",ier)
             return
          endif
+!
+!        before the first step the contact type is not known yet: the
+!        default is assigned when reading *CONTACT PAIR
+!
          if((mortar.ge.0).and.(mortar.le.1).and.
      &        (elcon(7,1,imat).le.0.d0)) then
             write(*,*) '*WARNING reading *FRICTION: stick slope'
