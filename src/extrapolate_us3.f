@@ -29,8 +29,9 @@
 !     fields such as U, S or SNEG are stored for these nodes in the
 !     frd-file. 
 !   
-!     In this routine no extrapolation is done. For 'true' shell elements
-!     the extrapolation is done in extrapolateshell_us3.f
+!     Generic element output uses the middle-surface value (integration
+!     point 2) at each shell node. Surface-specific output is handled by
+!     extrapolateshell_us3.f.
 !
 !     INPUT:
 !
@@ -40,6 +41,7 @@
 !                        from all elements treated previously
 !     ipkon(i)           points to the location in field kon preceding
 !                        the topology of element i
+!     yn(nfield,*)       accumulated middle-surface field at each node
 !     inum(i)            < 0: node i is a network node
 !                        > 0: node i is a structural node; its value is
 !                             number of extrapolations performed to this
@@ -105,11 +107,24 @@
       real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),prop(*),
      &  vold(0:mi(2),*),thicke(mi(3),*)
 !
-      integer indexe,j,k,node
+       integer indexe,j,k,node,ngp,iquad
+       real*8 gpthick(mi(1),2),values(mi(1)),midvalue
 !     
       indexe=ipkon(i)
+      ngp=ichar(lakon(i)(6:6))
+      call us3_thickness_quadrature(ngp,gpthick(1:ngp,:),iquad)
+      if(iquad.ne.0) then
+        write(*,*) '*ERROR in extrapolate_us3: invalid US3 point count'
+        call exit(201)
+      endif
       do j=1,3
         node=kon(indexe+j)
+        do k=1,nfield
+          values(1:ngp)=yi(k,1:ngp,i)
+          call us3_thickness_value(ngp,gpthick(1:ngp,:),values(1:ngp),
+     &         0.d0,midvalue)
+          yn(k,node)=yn(k,node)+midvalue
+        enddo
         inum(node)=inum(node)+1
       enddo
 !

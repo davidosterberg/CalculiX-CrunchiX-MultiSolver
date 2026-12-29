@@ -118,6 +118,21 @@ void checkconvergence(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 
   if(qa[2]>0.){idivergence=1;}
 
+  /* Do not let unordered NaN comparisons make a corrupt iteration appear
+     converged. Force the normal cutback path when mechanical convergence
+     measures are non-finite. */
+  if(!isfinite(qa[2])||
+     ((*ithermal!=2)&&(!isfinite(ram[0])||!isfinite(qam[0])||
+                       !isfinite(cam[0])||!isfinite(uam[0])||
+                       !isfinite(qa[0])))||
+     ((*ithermal>1)&&(!isfinite(ram[1])||!isfinite(qam[1])||
+                      !isfinite(cam[1])||!isfinite(cam[2])||
+                      !isfinite(uam[1])||!isfinite(qa[1])))||
+     ((*nmethod==-1)&&!isfinite(qa[3]))){
+    printf(" Non-finite convergence measure; forcing an increment cutback\n\n");
+    idivergence=1;
+  }
+
   if(*ithermal!=2){
     if(qa[0]>ea*qam[0]){
       if(*iit<=ip){c1[0]=ran;}

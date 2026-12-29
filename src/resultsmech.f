@@ -49,7 +49,8 @@
      &     calcul_cauchy,calcul_qa,nopered,mortar,jfaces,igauss,
      &     istrainfree,nlgeom_undo,list,ilist(*),m,j1,mscalmethod,
      &     irowt(*),jqt(*),jqte(21),irowte(96),icmdcpy,length,id,
-     &     islavquadel(*),node1,node2,j2,ii,mortartrafoflag
+     &     islavquadel(*),node1,node2,j2,ii,mortartrafoflag,
+     &     neldummy(2,1),masszero,nloadzero,nbodyzero,kkd,nmethodshell
 !     
       real*8 co(3,*),v(0:mi(2),*),shp(4,20),stiini(6,mi(1),*),
      &     stx(6,mi(1),*),xl(3,20),vl(0:mi(2),20),stre(6),prop(*),
@@ -109,6 +110,40 @@
         if((ipkon(i).lt.0).or.(lakonl(1:1).eq.'F')) cycle
 !     
         if(lakonl(1:7).eq.'DCOUP3D') cycle
+        if(lakonl(1:2).eq.'S3') then
+          if(calcul_qa.eq.1) then
+            indexe=ipkon(i)
+            do m1=1,3
+              node1=kon(indexe+m1)
+              do m2=1,3
+                q(m2,m1)=fn(m2,node1)
+              enddo
+            enddo
+          endif
+!     a failed local bubble solve is reported through a private copy:
+!     nmethod is shared by all threads
+          nmethodshell=nmethod
+          call resultsmech_mitc3p(co,kon,ipkon,i,v,stx,eme,elcon,
+     &         nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
+     &         ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
+     &         plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,
+     &         mi,dtime,matname,thicke,prop,ielprop,fn,calcul_fn,
+     &         nmethodshell)
+          if(nmethodshell.eq.-999) then
+!     request an increment cutback, as the material routines do
+            if((qa(3).lt.0.d0).or.(qa(3).gt.0.5d0)) qa(3)=0.5d0
+          endif
+          if(calcul_qa.eq.1) then
+            do m1=1,3
+              node1=kon(indexe+m1)
+              do m2=1,3
+                qa(1)=qa(1)+dabs(fn(m2,node1)-q(m2,m1))
+              enddo
+            enddo
+            nal=nal+9
+          endif
+          cycle
+        endif
 !     
 !     user elements
 !     
@@ -122,6 +157,36 @@
      &         ncmat_,nstate_,stiini,vini,ener,eei,enerini,istep,iinc,
      &         reltime,calcul_fn,calcul_qa,calcul_cauchy,nener,
      &         ikin,nal,ne0,thicke,emeini,i,ielprop,prop,t0g,t1g)
+          cycle
+        endif
+!     Native MITC4+ is stored as an ordinary S4 but has six global
+!     degrees of freedom. Recover its internal nodal force from the same
+!     element tangent used by assembly so RF can be formed consistently.
+        if(lakonl(1:2).eq.'S4') then
+          if(calcul_qa.eq.1) then
+            indexe=ipkon(i)
+            do m1=1,4
+              node1=kon(indexe+m1)
+              do m2=1,3
+                q(m2,m1)=fn(m2,node1)
+              enddo
+            enddo
+          endif
+          call resultsmech_mitc4p(co,kon,ipkon,i,v,stx,eme,elcon,
+     &         nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
+     &         ielorien,norien,orab,ntmat_,t0,t1,ithermal,iperturb,
+     &         plicon,nplicon,plkcon,nplkcon,npmat_,xstiff,ncmat_,
+     &         mi,dtime,matname,thicke,prop,ielprop,fn,calcul_fn,
+     &         nmethod)
+          if(calcul_qa.eq.1) then
+            do m1=1,4
+              node1=kon(indexe+m1)
+              do m2=1,3
+                qa(1)=qa(1)+dabs(fn(m2,node1)-q(m2,m1))
+              enddo
+            enddo
+            nal=nal+12
+          endif
           cycle
         endif
 !     

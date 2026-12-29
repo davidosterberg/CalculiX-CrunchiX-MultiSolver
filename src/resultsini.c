@@ -358,6 +358,8 @@ void resultsini(ITG *nk,double *v,ITG *ithermal,char *filab,ITG *iperturb,
       for(i=0;i<*nprint;i++){
 	if((strcmp1(&prlab[6*i],"S")==0)||
 	   (strcmp1(&prlab[6*i],"E")==0)||
+	   (strcmp1(&prlab[6*i],"UR")==0)||
+	   (strcmp1(&prlab[6*i],"URALL")==0)||
 	   (strcmp1(&prlab[6*i],"PEEQ")==0)||
 	   (strcmp1(&prlab[6*i],"ENER")==0)||
 	   (strcmp1(&prlab[6*i],"ELKE")==0)||

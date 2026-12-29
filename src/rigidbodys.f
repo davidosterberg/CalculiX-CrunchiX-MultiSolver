@@ -38,11 +38,12 @@
      &     nset,nset_,nalset,nalset_,nmpc,nmpc_,mpcfree,nk,nk_,ikmpc(*),
      &     ilmpc(*),ipkon(*),kon(*),inoset,ielset,i,node,ielement,id,
      &     indexe,nope,istep,istat,n,irefnode,irotnode,ne_,
-     &     j,idof,k,nodeboun(*),ndirboun(*),ikboun(*),ilboun(*),
+     &     j,idof,k,l,mpcfreeold,nodeboun(*),ndirboun(*),ikboun(*),
+     &     ilboun(*),
      &     nboun,nboun_,key,iperturb(*),ipos,iline,ipol,inl,ipoinp(2,*),
      &     inp(3,*),ipoinpc(0:*),jmin,jmax,ier
 !     
-      real*8 coefmpc(3,*),ctrl(*),co(3,*)
+      real*8 coefmpc(*),ctrl(*),co(3,*)
 !     
       jmin=1
       jmax=3
@@ -55,8 +56,7 @@
         return
       endif
 !     
-!     the *RIGID BODY option implies a nonlinear geometric 
-!     calculation
+!     *RIGID BODY does not change the procedure or enable NLGEOM.
 !     
       if(iperturb(1).eq.1) then
         write(*,*) '*ERROR reading *RIGID BODY: the *RIGID BODY option'
@@ -232,6 +232,46 @@ c     enddo
         endif
         irotnode=nk
       endif
+!     expose the rigid-body rotations on the rotational dofs of the
+!     reference node.  This is the same mapping used by *KINEMATIC:
+!     reference-node dofs 4-6 are tied to rotational-node dofs 1-3.
+      do k=1,3
+        idof=8*(irefnode-1)+k+3
+        call nident(ikmpc,idof,nmpc,id)
+        if(id.gt.0) then
+          if(ikmpc(id).eq.idof) cycle
+        endif
+        nmpc=nmpc+1
+        if(nmpc.gt.nmpc_) then
+          write(*,*) '*ERROR reading *RIGID BODY: increase nmpc_'
+          ier=1
+          return
+        endif
+        ipompc(nmpc)=mpcfree
+        labmpc(nmpc)='ROTTRACOUPLING      '
+        do l=nmpc,id+2,-1
+          ikmpc(l)=ikmpc(l-1)
+          ilmpc(l)=ilmpc(l-1)
+        enddo
+        ikmpc(id+1)=idof
+        ilmpc(id+1)=nmpc
+!
+!       rotational dof on the reference node
+!
+        nodempc(1,mpcfree)=irefnode
+        nodempc(2,mpcfree)=k+3
+        coefmpc(mpcfree)=1.d0
+        mpcfree=nodempc(3,mpcfree)
+!
+!       corresponding translational dof on the rotational node
+!
+        nodempc(1,mpcfree)=irotnode
+        nodempc(2,mpcfree)=k
+        coefmpc(mpcfree)=-1.d0
+        mpcfreeold=mpcfree
+        mpcfree=nodempc(3,mpcfree)
+        nodempc(3,mpcfreeold)=0
+      enddo
 !     
 !     check whether other equations apply to the dependent nodes
 !     
@@ -266,6 +306,7 @@ c     enddo
       if(ielset.ne.0) then
         do i=istartset(ielset),iendset(ielset)
           ielement=ialset(i)
+          if(ielement.le.0) cycle
           if(ielement.gt.ne_) then
             write(*,*) '*ERROR reading *RIGID BODY: element ',
      &           ielement
@@ -276,19 +317,7 @@ c     enddo
           endif
           if(ipkon(ielement).lt.0) cycle
           indexe=ipkon(ielement)
-          if(lakon(ielement)(4:4).eq.'2') then
-            nope=20
-          elseif(lakon(ielement)(4:4).eq.'8') then
-            nope=8
-          elseif(lakon(ielement)(4:5).eq.'10') then
-            nope=10
-          elseif(lakon(ielement)(4:4).eq.'4') then
-            nope=4
-          elseif(lakon(ielement)(4:5).eq.'15') then
-            nope=15
-          else
-            nope=6
-          endif
+          call rigidbodynodes(lakon(ielement),nope)
           do k=indexe+1,indexe+nope
             node=kon(k)
             if((node.eq.irefnode).or.(node.eq.irotnode)) cycle
@@ -346,19 +375,7 @@ c     enddo
           if(ielement.gt.0) then
             if(ipkon(ielement).lt.0) cycle
             indexe=ipkon(ielement)
-            if(lakon(ielement)(4:4).eq.'2') then
-              nope=20
-            elseif(lakon(ielement)(4:4).eq.'8') then
-              nope=8
-            elseif(lakon(ielement)(4:5).eq.'10') then
-              nope=10
-            elseif(lakon(ielement)(4:4).eq.'4') then
-              nope=4
-            elseif(lakon(ielement)(4:5).eq.'15') then
-              nope=15
-            else
-              nope=6
-            endif
+            call rigidbodynodes(lakon(ielement),nope)
             do k=indexe+1,indexe+nope
               node=kon(k)
               if((node.eq.irefnode).or.(node.eq.irotnode)) cycle
@@ -374,19 +391,7 @@ c     enddo
               if(ielement.ge.ialset(i-1)) exit
               if(ipkon(ielement).lt.0) cycle
               indexe=ipkon(ielement)
-              if(lakon(ielement)(4:4).eq.'2') then
-                nope=20
-              elseif(lakon(ielement)(4:4).eq.'8') then
-                nope=8
-              elseif(lakon(ielement)(4:5).eq.'10') then
-                nope=10
-              elseif(lakon(ielement)(4:4).eq.'4') then
-                nope=4
-              elseif(lakon(ielement)(4:5).eq.'15') then
-                nope=15
-              else
-                nope=6
-              endif
+              call rigidbodynodes(lakon(ielement),nope)
               do k=indexe+1,indexe+nope
                 node=kon(k)
                 if((node.eq.irefnode).or.(node.eq.irotnode)) cycle
@@ -403,6 +408,183 @@ c     enddo
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &     ipoinp,inp,ipoinpc)
 !     
+      return
+      end
+
+      subroutine rigidbodyshells(ne,nk,nmpc,nmpc_,mpcfree,ipompc,
+     &     nodempc,coefmpc,labmpc,ikmpc,ilmpc,ipkon,kon,lakon,
+     &     ielform)
+!
+!     Native shells use total additive rotation vectors, like the rigid
+!     rotation node. Tie all three components in linear and nonlinear
+!     analyses. Keep the RIGID translation MPCs: their initial coefficients
+!     give small-rotation kinematics and nonlinmpc supplies finite rotations
+!     only when the requested analysis calls for them.
+!
+      implicit none
+      integer ne,nk,nmpc,nmpc_,mpcfree,ielform(*),
+     &     ipompc(*),nodempc(3,*),ikmpc(*),ilmpc(*),ipkon(*),kon(*),
+     &     e,i,j,node,refnode,nope,index,idof,id,l,nadded,mpcfreeold
+      character*8 lakon(*)
+      character*20 labmpc(*)
+      real*8 coefmpc(*)
+      integer,allocatable :: shellnode(:),done(:)
+!
+      allocate(shellnode(nk),done(nk))
+      shellnode=0
+      done=0
+      do e=1,ne
+        if((ipkon(e).lt.0).or.(ielform(e).le.0)) cycle
+        if(lakon(e)(1:1).ne.'S') cycle
+        call rigidbodynodes(lakon(e),nope)
+        do j=1,nope
+          node=kon(ipkon(e)+j)
+          if((node.gt.0).and.(node.le.nk)) shellnode(node)=1
+        enddo
+      enddo
+!
+      nadded=0
+      do i=1,nmpc
+        if(labmpc(i)(1:5).ne.'RIGID') cycle
+        index=ipompc(i)
+        node=nodempc(1,index)
+        if((node.le.0).or.(node.gt.nk)) cycle
+        if(shellnode(node).eq.0) cycle
+        index=nodempc(3,index)
+        if(index.eq.0) cycle
+        refnode=nodempc(1,index)
+        if((refnode.le.0).or.(refnode.gt.nk)) cycle
+        if(done(node).eq.1) cycle
+        done(node)=1
+        do j=4,6
+          idof=8*(node-1)+j
+          call nident(ikmpc,idof,nmpc,id)
+          if(id.gt.0) then
+            if(ikmpc(id).eq.idof) cycle
+          endif
+          nmpc=nmpc+1
+          if(nmpc.gt.nmpc_) then
+            write(*,*) '*ERROR in rigidbodyshells: increase nmpc_'
+            call exit(201)
+          endif
+          ipompc(nmpc)=mpcfree
+!         These are total-value linear equations even in NLGEOM. A blank
+!         label keeps them out of the nonlinear/user-MPC update path.
+          labmpc(nmpc)='                    '
+          do l=nmpc,id+2,-1
+            ikmpc(l)=ikmpc(l-1)
+            ilmpc(l)=ilmpc(l-1)
+          enddo
+          ikmpc(id+1)=idof
+          ilmpc(id+1)=nmpc
+          nodempc(1,mpcfree)=node
+          nodempc(2,mpcfree)=j
+          coefmpc(mpcfree)=1.d0
+          mpcfreeold=mpcfree
+          mpcfree=nodempc(3,mpcfree)
+          nodempc(1,mpcfree)=refnode
+          nodempc(2,mpcfree)=j
+          coefmpc(mpcfree)=-1.d0
+          nodempc(3,mpcfreeold)=mpcfree
+          mpcfreeold=mpcfree
+          mpcfree=nodempc(3,mpcfree)
+          nodempc(3,mpcfreeold)=0
+          nadded=nadded+1
+        enddo
+      enddo
+      if(nadded.gt.0) then
+        write(*,*) '*INFO in rigidbodyshells: added',nadded,
+     &       ' linear shell-rotation MPCs for *RIGID BODY'
+      endif
+      deallocate(shellnode,done)
+      return
+      end
+
+      subroutine rigidbodynodes(lakonl,nope)
+!
+!     Connectivity length before shell/beam expansion. Used for all
+!     explicit and generated ELSET entries and for membership checks.
+!
+      implicit none
+      character*8 lakonl
+      integer nope
+      if(lakonl(1:1).eq.'S') then
+        if(lakonl(2:2).eq.'3') then
+          nope=3
+        elseif(lakonl(2:2).eq.'4') then
+          nope=4
+        elseif(lakonl(2:2).eq.'6') then
+          nope=6
+        elseif(lakonl(2:2).eq.'8') then
+          nope=8
+        else
+          write(*,*) '*ERROR in rigidbodynodes: unsupported shell ',
+     &         lakonl
+          call exit(201)
+        endif
+      elseif(lakonl(1:1).eq.'B') then
+        if(lakonl(3:3).eq.'1') then
+          nope=2
+        else
+          nope=3
+        endif
+      elseif(lakonl(2:5).eq.'BUSH') then
+        nope=2
+      elseif(lakonl(4:4).eq.'2') then
+        nope=20
+      elseif(lakonl(4:4).eq.'8') then
+        nope=8
+      elseif(lakonl(4:5).eq.'10') then
+        nope=10
+      elseif(lakonl(4:4).eq.'4') then
+        nope=4
+      elseif(lakonl(4:5).eq.'15') then
+        nope=15
+      else
+        nope=6
+      endif
+      return
+      end
+
+      subroutine rigidbodycheck(ne,nk,nmpc,ipompc,nodempc,labmpc,
+     &     ipkon,kon,lakon,ielform)
+!
+!     Reject unsupported member formulations before gen3delem changes
+!     their connectivity. A shared node is unsupported if it belongs to
+!     any beam or expanded shell, even if it also has native elements.
+!
+      implicit none
+      integer ne,nk,nmpc,ipompc(*),nodempc(3,*),ipkon(*),kon(*),
+     &     ielform(*),i,e,j,node,nope
+      character*20 labmpc(*)
+      character*8 lakon(*)
+      logical,allocatable :: member(:)
+      allocate(member(nk))
+      member=.false.
+      do i=1,nmpc
+        if(labmpc(i)(1:5).ne.'RIGID') cycle
+        node=nodempc(1,ipompc(i))
+        if((node.gt.0).and.(node.le.nk)) member(node)=.true.
+      enddo
+      do e=1,ne
+        if(ipkon(e).lt.0) cycle
+        if(lakon(e)(1:1).eq.'S') then
+          if(ielform(e).gt.0) cycle
+        elseif(lakon(e)(1:1).ne.'B') then
+          cycle
+        endif
+        call rigidbodynodes(lakon(e),nope)
+        do j=1,nope
+          node=kon(ipkon(e)+j)
+          if((node.le.0).or.(node.gt.nk)) cycle
+          if(.not.member(node)) cycle
+          write(*,*) '*ERROR in rigidbodycheck: *RIGID BODY member',
+     &         node,' belongs to beam or expanded shell element ',e
+          write(*,*) '       use solid or native MITC shell members'
+          call exit(201)
+        enddo
+      enddo
+      deallocate(member)
       return
       end
 

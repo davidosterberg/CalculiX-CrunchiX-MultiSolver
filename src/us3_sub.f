@@ -514,7 +514,98 @@
       enddo
       !
       RETURN
-      END  
+      END
+
+      SUBROUTINE us3_corio(co,konl,axis,omx,rho,h,s)
+      IMPLICIT NONE
+      INTEGER konl(3),i,j,a,b,ii,jj
+      REAL*8 co(3,*),axis(3),omx,rho,h,s(60,60)
+      REAL*8 xg(3,3),xl(3,3),tm(3,3),tmg(18,18)
+      REAL*8 mass(18,18),cl(18,18),cg(18,18),omega(3),factor
+      REAL*8 skew(3,3)
+      DO i=1,3
+        DO j=1,3
+          xg(i,j)=co(j,konl(i))
+        ENDDO
+      ENDDO
+      CALL us3_csys(xg,tm,tmg)
+      DO i=1,3
+        xl(i,:)=MATMUL(tm,xg(i,:))
+      ENDDO
+      CALL us3_M(xl,h,rho,mass)
+      omega=MATMUL(tm,axis)
+      skew(1,1)=0.d0
+      skew(2,2)=0.d0
+      skew(3,3)=0.d0
+      skew(1,2)=-omega(3)
+      skew(1,3)= omega(2)
+      skew(2,1)= omega(3)
+      skew(2,3)=-omega(1)
+      skew(3,1)=-omega(2)
+      skew(3,2)= omega(1)
+      cl(:,:)=0.d0
+      factor=2.d0*DSQRT(omx)
+      DO i=1,3
+        DO j=1,3
+          ii=6*(i-1)+1
+          jj=6*(j-1)+1
+          DO a=1,3
+            DO b=1,3
+              cl(6*(i-1)+a,6*(j-1)+b)=
+     &             factor*mass(ii,jj)*skew(a,b)
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      cg=MATMUL(TRANSPOSE(tmg),MATMUL(cl,tmg))
+      s(:,:)=0.d0
+      s(1:18,1:18)=cg
+      RETURN
+      END
+      !
+      SUBROUTINE us3_follower_pressure(X,P,F,K)
+      IMPLICIT NONE
+      REAL*8 X(3,3),P,F(18),K(18,18),E1(3),E2(3),AV(3)
+      REAL*8 C1(3,3),C2(3,3),JAC(3,3,3)
+      INTEGER I,J,L,M,ROW,COL
+      F(:)=0.D0
+      K(:,:)=0.D0
+      E1(:)=X(2,:)-X(1,:)
+      E2(:)=X(3,:)-X(1,:)
+      AV(1)=0.5D0*(E1(2)*E2(3)-E1(3)*E2(2))
+      AV(2)=0.5D0*(E1(3)*E2(1)-E1(1)*E2(3))
+      AV(3)=0.5D0*(E1(1)*E2(2)-E1(2)*E2(1))
+      C1(:,:)=0.D0
+      C2(:,:)=0.D0
+      C1(1,2)=-E1(3)
+      C1(1,3)= E1(2)
+      C1(2,1)= E1(3)
+      C1(2,3)=-E1(1)
+      C1(3,1)=-E1(2)
+      C1(3,2)= E1(1)
+      C2(1,2)=-E2(3)
+      C2(1,3)= E2(2)
+      C2(2,1)= E2(3)
+      C2(2,3)=-E2(1)
+      C2(3,1)=-E2(2)
+      C2(3,2)= E2(1)
+      JAC(:,:,1)=C2-C1
+      JAC(:,:,2)=-C2
+      JAC(:,:,3)=C1
+      DO I=1,3
+        ROW=6*(I-1)
+        F(ROW+1:ROW+3)=P*AV(:)/3.D0
+        DO J=1,3
+          COL=6*(J-1)
+          DO L=1,3
+            DO M=1,3
+              K(ROW+L,COL+M)=P*JAC(L,M,J)/6.D0
+            ENDDO
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
       !
       SUBROUTINE us3_csys(xg,tm,tmg) 
       IMPLICIT NONE                      
@@ -665,14 +756,17 @@
       RETURN
       END     
       !
-      SUBROUTINE us3_Kp(X,Db,Ds,Kp)
+      SUBROUTINE us3_Kp(X,Db,Ds,penalty,Kp)
       IMPLICIT NONE                      
       REAL*8, INTENT(IN)  :: X(3,3)         
       REAL*8, INTENT(IN)  :: Db(3,3)         
       REAL*8, INTENT(IN)  :: Ds(2,2)         
+      REAL*8, INTENT(IN)  :: penalty
       REAL*8, INTENT(OUT) :: Kp(18,18)   
       !
-      REAL*8 :: Bs(2,18),Bb(3,18),Ae
+      REAL*8 :: Bs(2,18),Bb(3,18),Ae,Kstab
+      REAL*8 :: qnull(6),L2
+      INTEGER :: i,j,rot(6)
       !
        Ae  = 0.5d0*((X(2,1)-X(1,1))*(X(3,2)-X(1,2))
      & -(X(3,1)-X(1,1))*(-(X(1,2)-X(2,2)))) ! area
@@ -680,8 +774,112 @@
       call us3_Bs(X,Bs)
       call us3_Bb(X(:,1),X(:,2),Bb)
       !
-      Kp = (matmul(matmul(transpose(Bs),Ds),Bs) +
+       Kp = (matmul(matmul(transpose(Bs),Ds),Bs) +
      & matmul(matmul(transpose(Bb),Db),Bb))*Ae
+       if(penalty.gt.0.d0) then
+         call us3_nullrot(Bs,Bb,qnull)
+         if(sum(qnull**2).lt.0.5d0) then
+           write(*,*) '*ERROR in us3_Kp: could not form null mode'
+           call exit(201)
+         endif
+         L2=max((X(2,1)-X(1,1))**2+(X(2,2)-X(1,2))**2,
+     &          (X(3,1)-X(2,1))**2+(X(3,2)-X(2,2))**2,
+     &          (X(1,1)-X(3,1))**2+(X(1,2)-X(3,2))**2)
+         Kstab=penalty*(Db(1,1)+Db(2,2)+Db(3,3))*Ae/L2
+         rot=(/4,5,10,11,16,17/)
+         do i=1,6
+           do j=1,6
+             Kp(rot(i),rot(j))=Kp(rot(i),rot(j))+
+     &          Kstab*qnull(i)*qnull(j)
+           enddo
+         enddo
+       endif
+      !
+      RETURN
+      END
+      !
+      SUBROUTINE us3_nullrot(Bs,Bb,qnull)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: Bs(2,18),Bb(3,18)
+      REAL*8, INTENT(OUT) :: qnull(6)
+      REAL*8 :: A(5,6),scale,pivot,tmp
+      INTEGER :: rot(6),perm(6),i,j,k,ip,jp
+      !
+      rot=(/4,5,10,11,16,17/)
+      do i=1,2
+        do j=1,6
+          A(i,j)=Bs(i,rot(j))
+        enddo
+      enddo
+      do i=1,3
+        do j=1,6
+          A(i+2,j)=Bb(i,rot(j))
+        enddo
+      enddo
+      ! Row scaling preserves the nullspace while balancing shear/curvature.
+      do i=1,5
+        scale=sqrt(sum(A(i,1:6)**2))
+        if(scale.gt.0.d0) A(i,1:6)=A(i,1:6)/scale
+      enddo
+      do j=1,6
+        perm(j)=j
+      enddo
+      ! Complete-pivot Gaussian elimination; the sixth coordinate is free.
+      do k=1,5
+        pivot=0.d0
+        ip=k
+        jp=k
+        do i=k,5
+          do j=k,6
+            if(abs(A(i,j)).gt.pivot) then
+              pivot=abs(A(i,j))
+              ip=i
+              jp=j
+            endif
+          enddo
+        enddo
+        if(pivot.lt.1.d-12) then
+          qnull=0.d0
+          return
+        endif
+        if(ip.ne.k) then
+          do j=1,6
+            tmp=A(k,j)
+            A(k,j)=A(ip,j)
+            A(ip,j)=tmp
+          enddo
+        endif
+        if(jp.ne.k) then
+          do i=1,5
+            tmp=A(i,k)
+            A(i,k)=A(i,jp)
+            A(i,jp)=tmp
+          enddo
+          j=perm(k)
+          perm(k)=perm(jp)
+          perm(jp)=j
+        endif
+        do i=k+1,5
+          tmp=A(i,k)/A(k,k)
+          A(i,k)=0.d0
+          do j=k+1,6
+            A(i,j)=A(i,j)-tmp*A(k,j)
+          enddo
+        enddo
+      enddo
+      qnull=0.d0
+      qnull(6)=1.d0
+      do i=5,1,-1
+        qnull(i)=-sum(A(i,i+1:6)*qnull(i+1:6))/A(i,i)
+      enddo
+      ! Undo the column pivoting and normalize the mode to unit Euclidean norm.
+      A(1,1:6)=qnull(1:6)
+      qnull=0.d0
+      do i=1,6
+        qnull(perm(i))=A(1,i)
+      enddo
+      scale=sqrt(sum(qnull**2))
+      if(scale.gt.0.d0) qnull=qnull/scale
       !
       RETURN
       END
@@ -1434,6 +1632,71 @@
       RETURN
       END
       !  
+      SUBROUTINE us3_Kg(X,STRES,H,KG)
+      IMPLICIT NONE
+      REAL*8 X(3,3),STRES(6,3),H,KG(18,18)
+      REAL*8 DX(3),DY(3),ZGP(3),WGP(3),SIG(3,3),G(2,3,18)
+      REAL*8 DET,AE,FAC,VALUE
+      INTEGER GP,NODE,ID,P,Q,I
+      !
+      ! Geometric stiffness from the in-plane prestress resultants.
+      ! The three stress samples are located at z=-h/2,0,+h/2.
+      !
+      KG(:,:)=0.D0
+      ! X is node-major: X(node,local-coordinate), as produced by us3_xu.
+      DET=(X(2,1)-X(1,1))*(X(3,2)-X(1,2))
+     &   -(X(3,1)-X(1,1))*(X(2,2)-X(1,2))
+      AE=0.5D0*DABS(DET)
+      DX(1)=(X(2,2)-X(3,2))/DET
+      DY(1)=(X(3,1)-X(2,1))/DET
+      DX(2)=(X(3,2)-X(1,2))/DET
+      DY(2)=(X(1,1)-X(3,1))/DET
+      DX(3)=(X(1,2)-X(2,2))/DET
+      DY(3)=(X(2,1)-X(1,1))/DET
+      ZGP(1)=-0.5D0*H
+      ZGP(2)=0.D0
+      ZGP(3)=0.5D0*H
+      WGP(1)=2.D0/6.D0
+      WGP(2)=8.D0/6.D0
+      WGP(3)=2.D0/6.D0
+      !
+      DO GP=1,3
+        SIG(:,:)=0.D0
+        SIG(1,1)=STRES(1,GP)
+        SIG(2,2)=STRES(2,GP)
+        SIG(1,2)=STRES(4,GP)
+        SIG(2,1)=STRES(4,GP)
+        G(:,:,:)=0.D0
+        DO NODE=1,3
+          ID=6*(NODE-1)
+          G(1,1,ID+1)=DX(NODE)
+          G(2,1,ID+1)=DY(NODE)
+          G(1,2,ID+2)=DX(NODE)
+          G(2,2,ID+2)=DY(NODE)
+          G(1,3,ID+3)=DX(NODE)
+          G(2,3,ID+3)=DY(NODE)
+          G(1,2,ID+4)=-ZGP(GP)*DX(NODE)
+          G(2,2,ID+4)=-ZGP(GP)*DY(NODE)
+          G(1,1,ID+5)=ZGP(GP)*DX(NODE)
+          G(2,1,ID+5)=ZGP(GP)*DY(NODE)
+        ENDDO
+        FAC=AE*0.5D0*H*WGP(GP)
+        DO P=1,18
+          DO Q=1,18
+            VALUE=0.D0
+            DO I=1,3
+              VALUE=VALUE+SIG(1,1)*G(1,I,P)*G(1,I,Q)
+     &             +SIG(2,2)*G(2,I,P)*G(2,I,Q)
+     &             +SIG(1,2)*(G(1,I,P)*G(2,I,Q)
+     &             +G(2,I,P)*G(1,I,Q))
+            ENDDO
+            KG(P,Q)=KG(P,Q)-FAC*VALUE
+          ENDDO
+        ENDDO
+      ENDDO
+      RETURN
+      END
+      !
       SUBROUTINE us3_xu(x,ushell,ueg,xg,tm,vl)   
       IMPLICIT NONE  
       REAL*8, INTENT(IN)  :: xg(3,3),tm(3,3),vl(6,3)            
@@ -1462,6 +1725,48 @@
       RETURN
       END
       !
+      ! Corotational coordinates and degrees of freedom for NLGEOM.
+      ! The local linear shell operators are evaluated in the reference
+      ! element frame; rigid translation and rotation are removed from the
+      ! nodal state before those operators are applied.
+      SUBROUTINE us3_corot_dofs(xg,vl,x,tm,tmg,uecorot,ueglobal)
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: xg(3,3),vl(6,3)
+      REAL*8, INTENT(OUT) :: x(3,3),tm(3,3),tmg(18,18),
+     &     uecorot(18),ueglobal(18)
+      REAL*8 :: xcur(3,3),tm0(3,3),tmg0(18,18),rnode(3,3),
+     &     rrel(3,3),rv(3),xref(3),xnow(3),shift(3)
+      INTEGER :: i,j,k,id
+      !
+      CALL us3_csys_cr(xg,tm0,tmg0)
+      DO i=1,3
+        xcur(i,:)=xg(i,:)+vl(1:3,i)
+      ENDDO
+      CALL us3_csys_cr(xcur,tm,tmg)
+      !
+      DO i=1,3
+        x(i,:)=MATMUL(tm0,xg(i,:))
+      ENDDO
+      ! Remove the rigid translation using node 1 as the origin.
+      xref=MATMUL(tm0,xg(1,:))
+      xnow=MATMUL(tm,xcur(1,:))
+      shift=xnow-xref
+      uecorot(:)=0.D0
+      DO i=1,3
+        id=6*(i-1)
+        xref=MATMUL(tm0,xg(i,:))
+        xnow=MATMUL(tm,xcur(i,:))
+        uecorot(id+1:id+3)=xnow-xref-shift
+        CALL rotationvectorinv(rnode,vl(4:6,i))
+        rrel=MATMUL(MATMUL(tm,rnode),TRANSPOSE(tm0))
+        CALL rotationvector(rrel,rv)
+        uecorot(id+4:id+6)=rv
+      ENDDO
+      ! Map the corotational generalized displacement back to global axes.
+      ueglobal=MATMUL(TRANSPOSE(tmg),uecorot)
+      RETURN
+      END
+      !
       SUBROUTINE us3_linel_Qi(e,un,Qin,Qs) 
       IMPLICIT NONE  
       REAL*8, INTENT(IN)  :: e,un
@@ -1484,6 +1789,326 @@
       q1 = e/(2.d0*(1.d0+un))
       Qs(1,1)  = q1*kap
       Qs(2,2)  = q1*kap  
+      RETURN
+      END
+
+      SUBROUTINE us3_j2_plane_stress(e,un,plconloc,estrain,
+     &     epold,epfold,elastic,stress,ctan,epnew,epfnew,ierror)
+      IMPLICIT NONE
+      REAL*8 e,un,plconloc(802),estrain(3),epold,epfold(4),
+     &     stress(3),ctan(3,3),epnew,epfnew(4)
+      REAL*8 d(3,3),sigtr(3),sig(3),g(3),hess(3,3),hard,
+     &     sy,epbar,lam,r(4),jac(4,4),rhs(4),delta(4),
+     &     a(3),q,denom,alpha,flow(3),dlam,work(4,7),tmp,
+     &     y0,y1,x0,x1,sigc(3),rc(4),ac(3),gc(3),qc,syc,
+     &     hardc,normr,normc
+      INTEGER i,j,k,it,npts,ierror,ilo,elastic,iline
+      ierror=0
+      epnew=epold
+      epfnew(:)=epfold(:)
+      d(:,:)=0.d0
+      d(1,1)=e/(1.d0-un*un)
+      d(1,2)=un*d(1,1)
+      d(2,1)=d(1,2)
+      d(2,2)=d(1,1)
+      d(3,3)=e/(2.d0*(1.d0+un))
+      sigtr(1)=d(1,1)*(estrain(1)-epfold(1))+
+     &     d(1,2)*(estrain(2)-epfold(2))
+      sigtr(2)=d(2,1)*(estrain(1)-epfold(1))+
+     &     d(2,2)*(estrain(2)-epfold(2))
+      sigtr(3)=d(3,3)*(estrain(3)-2.d0*epfold(4))
+      sig(:)=sigtr(:)
+      npts=int(plconloc(801))
+      if(npts.lt.1) then
+        ierror=1
+        return
+      endif
+      epbar=epold
+      call us3_j2_hardening(plconloc,npts,epbar,sy,hard)
+      q=dsqrt(max(0.d0,sig(1)**2-sig(1)*sig(2)+
+     &     sig(2)**2+3.d0*sig(3)**2))
+      if(q.le.sy*(1.d0+1.d-12).or.elastic.eq.1) then
+        ctan(:,:)=d(:,:)
+        stress(:)=sig(:)
+        return
+      endif
+      lam=0.d0
+      do it=1,30
+        q=dsqrt(max(1.d-60,sig(1)**2-sig(1)*sig(2)+
+     &       sig(2)**2+3.d0*sig(3)**2))
+        a(1)=sig(1)-0.5d0*sig(2)
+        a(2)=sig(2)-0.5d0*sig(1)
+        a(3)=3.d0*sig(3)
+        g(:)=a(:)/q
+        hess(1,1)=1.d0/q-g(1)*g(1)/q
+        hess(1,2)=-0.5d0/q-g(1)*g(2)/q
+        hess(1,3)=-g(1)*g(3)/q
+        hess(2,1)=hess(1,2)
+        hess(2,2)=1.d0/q-g(2)*g(2)/q
+        hess(2,3)=-g(2)*g(3)/q
+        hess(3,1)=hess(1,3)
+        hess(3,2)=hess(2,3)
+        hess(3,3)=3.d0/q-g(3)*g(3)/q
+        epbar=epold+lam
+        call us3_j2_hardening(plconloc,npts,epbar,sy,hard)
+        do i=1,3
+          r(i)=sig(i)-sigtr(i)
+          do j=1,3
+            r(i)=r(i)+lam*d(i,j)*g(j)
+          enddo
+        enddo
+        r(4)=q-sy
+        if(maxval(dabs(r(1:3))).le.1.d-10*max(1.d0,
+     &       maxval(dabs(sigtr))).and.dabs(r(4)).le.1.d-10*
+     &       max(1.d0,sy)) exit
+        jac(:,:)=0.d0
+        do i=1,3
+          do j=1,3
+            jac(i,j)=lam*sum(d(i,1:3)*hess(1:3,j))
+          enddo
+          jac(i,i)=jac(i,i)+1.d0
+          jac(i,4)=sum(d(i,1:3)*g(1:3))
+          jac(4,i)=g(i)
+        enddo
+        jac(4,4)=-hard
+        rhs(:)=-r(:)
+        call us3_solve4(jac,rhs,delta,ierror)
+        if(ierror.ne.0) return
+        normr=maxval(dabs(r(:)))
+        alpha=1.d0
+        do iline=1,20
+          sigc(:)=sig(:)+alpha*delta(1:3)
+          tmp=lam+alpha*delta(4)
+          if(tmp.ge.0.d0) then
+            qc=dsqrt(max(1.d-60,sigc(1)**2-sigc(1)*sigc(2)+
+     &           sigc(2)**2+3.d0*sigc(3)**2))
+            ac(1)=sigc(1)-0.5d0*sigc(2)
+            ac(2)=sigc(2)-0.5d0*sigc(1)
+            ac(3)=3.d0*sigc(3)
+            gc(:)=ac(:)/qc
+            epbar=epold+tmp
+            call us3_j2_hardening(plconloc,npts,epbar,syc,hardc)
+            do i=1,3
+              rc(i)=sigc(i)-sigtr(i)+tmp*
+     &             sum(d(i,1:3)*gc(1:3))
+            enddo
+            rc(4)=qc-syc
+            normc=maxval(dabs(rc(:)))
+            if(normc.lt.normr) exit
+          endif
+          alpha=0.5d0*alpha
+        enddo
+        if(iline.gt.20) then
+          ierror=2
+          return
+        endif
+        sig(:)=sigc(:)
+        lam=tmp
+      enddo
+      if(it.gt.30) then
+        ierror=3
+        return
+      endif
+      q=dsqrt(max(1.d-60,sig(1)**2-sig(1)*sig(2)+
+     &     sig(2)**2+3.d0*sig(3)**2))
+      a(1)=sig(1)-0.5d0*sig(2)
+      a(2)=sig(2)-0.5d0*sig(1)
+      a(3)=3.d0*sig(3)
+      g(:)=a(:)/q
+      do i=1,3
+        do j=1,3
+          hess(i,j)=0.d0
+        enddo
+      enddo
+      hess(1,1)=1.d0/q-g(1)*g(1)/q
+      hess(1,2)=-0.5d0/q-g(1)*g(2)/q
+      hess(1,3)=-g(1)*g(3)/q
+      hess(2,1)=hess(1,2)
+      hess(2,2)=1.d0/q-g(2)*g(2)/q
+      hess(2,3)=-g(2)*g(3)/q
+      hess(3,1)=hess(1,3)
+      hess(3,2)=hess(2,3)
+      hess(3,3)=3.d0/q-g(3)*g(3)/q
+      epbar=epold+lam
+      call us3_j2_hardening(plconloc,npts,epbar,sy,hard)
+      do i=1,3
+        do j=1,3
+          jac(i,j)=lam*sum(d(i,1:3)*hess(1:3,j))
+        enddo
+        jac(i,i)=jac(i,i)+1.d0
+        jac(i,4)=sum(d(i,1:3)*g(1:3))
+        jac(4,i)=g(i)
+      enddo
+      jac(4,4)=-hard
+      do k=1,3
+        rhs(:)=0.d0
+        rhs(1:3)=d(1:3,k)
+        call us3_solve4(jac,rhs,delta,ierror)
+        if(ierror.ne.0) return
+        ctan(1:3,k)=delta(1:3)
+      enddo
+      epnew=epold+lam
+      epfnew(1)=epfold(1)+lam*g(1)
+      epfnew(2)=epfold(2)+lam*g(2)
+      epfnew(3)=epfold(3)-lam*(g(1)+g(2))
+      epfnew(4)=epfold(4)+0.5d0*lam*g(3)
+      stress(:)=sig(:)
+      RETURN
+      END
+
+      SUBROUTINE us3_j2_hardening(plconloc,npts,epbar,sy,hard)
+      IMPLICIT NONE
+      REAL*8 plconloc(802),epbar,sy,hard,x0,x1,y0,y1
+      INTEGER npts,i
+      sy=plconloc(2)
+      hard=0.d0
+      if(npts.le.1) return
+      if(epbar.le.plconloc(1)) return
+      do i=1,npts-1
+        x0=plconloc(2*i-1)
+        x1=plconloc(2*i+1)
+        y0=plconloc(2*i)
+        y1=plconloc(2*i+2)
+        if(epbar.le.x1) then
+          hard=(y1-y0)/(x1-x0)
+          sy=y0+hard*(epbar-x0)
+          return
+        endif
+      enddo
+      sy=plconloc(2*npts)
+      RETURN
+      END
+
+      SUBROUTINE us3_solve4(a,b,x,ierror)
+      IMPLICIT NONE
+      REAL*8 a(4,4),b(4),x(4),w(4,5),pivot,factor,tmp
+      INTEGER i,j,k,ip,ierror
+      ierror=0
+      w(:,1:4)=a(:,:)
+      w(:,5)=b(:)
+      do k=1,4
+        ip=k
+        do i=k+1,4
+          if(dabs(w(i,k)).gt.dabs(w(ip,k))) ip=i
+        enddo
+        if(dabs(w(ip,k)).le.1.d-30) then
+          ierror=1
+          return
+        endif
+        if(ip.ne.k) then
+          do j=k,5
+            tmp=w(k,j)
+            w(k,j)=w(ip,j)
+            w(ip,j)=tmp
+          enddo
+        endif
+        pivot=w(k,k)
+        do j=k,5
+          w(k,j)=w(k,j)/pivot
+        enddo
+        do i=1,4
+          if(i.ne.k) then
+            factor=w(i,k)
+            do j=k,5
+              w(i,j)=w(i,j)-factor*w(k,j)
+            enddo
+          endif
+        enddo
+      enddo
+      x(:)=w(:,5)
+      RETURN
+      END
+
+      SUBROUTINE us3_thickness_value(ngp,gpthick,values,target,value)
+      IMPLICIT NONE
+      INTEGER ngp,i,j
+      REAL*8 gpthick(ngp,2),values(ngp),target,value,weight,denom
+      value=0.d0
+      do i=1,ngp
+        weight=1.d0
+        do j=1,ngp
+          if(j.ne.i) then
+            denom=gpthick(i,1)-gpthick(j,1)
+            if(abs(denom).gt.1.d-14) then
+              weight=weight*(target-gpthick(j,1))/denom
+            endif
+          endif
+        enddo
+        value=value+weight*values(i)
+      enddo
+      RETURN
+      END
+
+      SUBROUTINE us3_j2_shell_terms(Bm,Bb,Q,Cgp,Dsgp,h,area,
+     &     Fcor,Kcor,ngp,gpthick)
+      IMPLICIT NONE
+      REAL*8 Bm(3,18),Bb(3,18),Q(3,3),Cgp(3,3,*),Dsgp(3,*),
+     &     h,area,Fcor(18),Kcor(18,18),B(3,18),z,w,gpthick(ngp,2)
+      INTEGER i,j,k,l,m,ngp
+      Fcor(:)=0.d0
+      Kcor(:,:)=0.d0
+      do k=1,ngp
+        z=0.5d0*h*gpthick(k,1)
+        w=0.5d0*h*gpthick(k,2)
+        B=Bm+z*Bb
+        do i=1,18
+          do j=1,3
+            Fcor(i)=Fcor(i)+area*w*B(j,i)*Dsgp(j,k)
+          enddo
+          do l=1,18
+            do j=1,3
+              do m=1,3
+                Kcor(i,l)=Kcor(i,l)+area*w*B(j,i)*
+     &              (Cgp(j,m,k)-Q(j,m))*B(m,l)
+              enddo
+            enddo
+          enddo
+        enddo
+      enddo
+      RETURN
+      END
+
+      SUBROUTINE us3_thickness_quadrature(ngp,gpthick,ierr)
+      IMPLICIT NONE
+      INTEGER ngp,ierr,i,j,maxiter
+      REAL*8 gpthick(ngp,2),z,zold,p1,p2,p3,pp,pi,weight
+      ierr=0
+      if((ngp.lt.3).or.(ngp.gt.20)) then
+        ierr=1
+        return
+      endif
+      if(ngp.eq.3) then
+        gpthick(1,1)=-1.d0
+        gpthick(2,1)=0.d0
+        gpthick(3,1)=1.d0
+        gpthick(1,2)=1.d0/3.d0
+        gpthick(2,2)=4.d0/3.d0
+        gpthick(3,2)=1.d0/3.d0
+        return
+      endif
+      pi=4.d0*atan(1.d0)
+      do i=1,(ngp+1)/2
+        z=cos(pi*(dble(i)-0.25d0)/(dble(ngp)+0.5d0))
+        do maxiter=1,100
+          p1=1.d0
+          p2=0.d0
+          do j=1,ngp
+            p3=p2
+            p2=p1
+            p1=((2.d0*dble(j)-1.d0)*z*p2-
+     &          (dble(j)-1.d0)*p3)/dble(j)
+          enddo
+          pp=dble(ngp)*(z*p1-p2)/(z*z-1.d0)
+          zold=z
+          z=zold-p1/pp
+          if(abs(z-zold).lt.1.d-14) exit
+        enddo
+        weight=2.d0/((1.d0-z*z)*pp*pp)
+        gpthick(i,1)=-z
+        gpthick(ngp+1-i,1)=z
+        gpthick(i,2)=weight
+        gpthick(ngp+1-i,2)=weight
+      enddo
       RETURN
       END
       !      

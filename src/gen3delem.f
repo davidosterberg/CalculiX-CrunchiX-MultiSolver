@@ -26,7 +26,7 @@
      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
-     &     ielorien,jobnamec,ne2boun,veold)
+     &     ielorien,ielform,jobnamec,ne2boun,veold)
 !     
 !     generates three-dimensional elements:
 !     for plane stress
@@ -55,6 +55,7 @@
      &     ielprop(*),mi(*),nope,ilen,
      &     ielmat(mi(3),*),iponor(2,*),knor(*),ixfree,ikfree,icomposite,
      &     idefforc(*),idim,iamt1(*),norien,norien_,ielorien(mi(3),*),
+     &     ielform(*),
      &     ne2boun(2,*)
 !     
       real*8 coefmpc(*),thicke(mi(3),*),xnor(*),thickn(2,*),tinc,
@@ -117,6 +118,38 @@
 !     
         do i=1,ne
           if(ipkon(i).lt.0) cycle
+!         UBUSH is a two-node six-DOF connector, not a 1-D/2-D
+!         continuum element. It has no nodal shell thickness and must not
+!         enter the legacy shell/beam node-thickness catalogue below.
+          if(lakon(i)(2:5).eq.'BUSH') cycle
+!         Native formulations do not have through-thickness expansion
+!         nodes and must not enter the legacy 2-D node catalogue.  Resolve
+!         nodal thickness here because the legacy map pass normally does it.
+          if(ielform(i).gt.0) then
+            indexe=ipkon(i)
+            if(lakon(i)(1:2).eq.'S3') then
+              numnod=3
+            elseif(lakon(i)(1:2).eq.'S4') then
+              numnod=4
+            else
+              write(*,*) '*ERROR in gen3delem: unsupported native shell'
+              write(*,*) '       element ',i,' has label ',lakon(i)
+              call exit(201)
+            endif
+            do j=1,numnod
+              node=kon(indexe+j)
+              if(thicke(1,indexe+j).lt.-0.5d0) then
+                if(thickn(1,node).le.0.d0) then
+                  write(*,*) '*ERROR in gen3delem:'
+                  write(*,*) '       first thickness in node',node
+                  write(*,*) '       is nonpositive'
+                  call exit(201)
+                endif
+                thicke(1,indexe+j)=thickn(1,node)
+              endif
+            enddo
+            cycle
+          endif
           if((lakon(i)(1:2).ne.'C3').and.(lakon(i)(1:1).ne.'D').and.
      &         (lakon(i)(1:1).ne.'G').and.(lakon(i)(1:1).ne.'E').and.
      &         (lakon(i)(1:4).ne.'MASS')) then
@@ -224,6 +257,7 @@
 !     
         nmpcold=nmpc
 !     
+        if(inoel2dfree.gt.1) then
         call gen3dnor(nk,nk_,co,iponoel2d,inoel2d,iponoel2dmax,kon,
      &       ipkon,lakon,ne,thicke,offset,iponor,xnor,knor,rig,iperturb,
      &       tinc,tper,tmin,tmax,ctrl,ipompc,nodempc,coefmpc,nmpc,nmpc_,
@@ -231,6 +265,7 @@
      &       nodeboun,ndirboun,xboun,iamboun,typeboun,nam,ntrans,inotr,
      &       trab,ikfree,ixfree,nmethod,ithermal,istep,mi,icomposite,
      &       ielmat,vold,iflagpl)
+        endif
 !     
       endif
 !     
@@ -239,9 +274,10 @@
 !     if there is any plane stress, plane strain or axisymmetric
 !     element the structure should lie in the z=0 plane
 !     
-        if(inoel2dfree.ne.0) then
+        if(inoel2dfree.gt.1) then
           do i=1,ne
             if(ipkon(i).lt.0) cycle
+            if(ielform(i).gt.0) cycle
             if((lakon(i)(1:2).eq.'CP').or.
      &           (lakon(i)(1:2).eq.'CA')) then
               indexe=ipkon(i)
@@ -265,9 +301,10 @@
 !     
 !     1D and 2D elements
 !     
-        if(inoel2dfree.ne.0) then
+        if(inoel2dfree.gt.1) then
           do i=1,ne
             if(ipkon(i).lt.0) cycle
+            if(ielform(i).gt.0) cycle
             if((lakon(i)(1:2).eq.'CP').or.
      &           (lakon(i)(1:1).eq.'S').or.
      &           (lakon(i)(1:2).eq.'M3').or.
@@ -416,7 +453,7 @@ c     Bernhardi end
 !     filling the new KNOT MPC's (needs the coordinates
 !     of the expanded nodes)
 !     
-        if(inoel2dfree.ne.0) then
+        if(inoel2dfree.gt.1) then
           call fillknotmpc(co,ipompc,nodempc,coefmpc,labmpc,
      &         nmpc,nmpcold,mpcfree,idim,e1,e2,xt1)
         endif
@@ -426,7 +463,7 @@ c     Bernhardi end
 !     generating MPC's to connect shells and beams with solid
 !     elements or spring elements or mass elements
 !     
-      if((inoel2dfree.ne.0).and.(istep.eq.1)) then
+      if((inoel2dfree.gt.1).and.(istep.eq.1)) then
         call gen3dconnect(kon,ipkon,lakon,ne,iponoel2d,inoel2d,
      &       iponoel2dmax,
      &       rig,iponor,xnor,knor,ipompc,nodempc,coefmpc,nmpc,
@@ -435,7 +472,7 @@ c     Bernhardi end
      &       mi,trab,ntrans,nmethod,nk,nk_,nam,inotr,iperturb,co)
       endif
 !     
-      if(inoel2dfree.ne.0) then
+      if(inoel2dfree.gt.1) then
 !     
 !     multiplying existing boundary conditions
 !     

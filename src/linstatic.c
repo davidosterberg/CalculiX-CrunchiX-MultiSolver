@@ -43,6 +43,7 @@
 #endif
 
 void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+	       ITG *ielform,
 	       ITG *ne,
 	       ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
 	       ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
@@ -301,7 +302,7 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		   labmpc,nk,&memmpc_,&icascade,&maxlenmpc,
 		   kon,ipkon,lakon,ne,nactdof,icol,jq,&irow,isolver,
 		   neq,nzs,nmethod,ithermal,iperturb,mass,mi,ics,cs,
-		   mcs,mortar,typeboun,&iit,&network,iexpl,ielmat,matname);
+		   mcs,mortar,typeboun,&iit,&network,iexpl,ielmat,matname,ielform);
     }
 
     /* field for initial values of state variables (needed for contact */
@@ -435,7 +436,8 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  
   }
 
-  mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xbounact,nboun,
+  mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,
+	       xbounact,nboun,
 	       ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 	       nforc,nelemload,sideload,xloadact,nload,xbodyact,ipobody,
 	       nbody,cgr,ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -453,7 +455,7 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	       pmastsurf,mortar,clearini,ielprop,prop,&ne0,fnext,&kscale,
 	       iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,&mscalmethod,
 	       set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-	       imastload,pmastload);
+	       imastload,pmastload,NULL);
 
   /* check for negative Jacobians */
 
@@ -891,7 +893,6 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	    islavquadel,aut,irowt,jqt,&mortartrafoflag,
 	    &intscheme,physcon,dam,damn,iponoel);
 
-    SFREE(eei);
     if(*nener==1){
       SFREE(stiini);SFREE(emeini);SFREE(enerini);}
 
@@ -925,8 +926,13 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  cs,set,nset,istartset,iendset,ialset,eenmax,fnr,fni,emn,
 	  thicke,jobnamec,output,qfx,cdn,mortar,cdnr,cdni,nmat,ielprop,
 	  prop,sti,damn,&errn,accold);
+
+    elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
+	  thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,&iinc,
+	  &mode);
       if(strcmp1(&filab[1044],"ZZS")==0){SFREE(ipneigh);SFREE(neigh);}
     }
+    SFREE(eei);
 
     /* mesh refinement */
   

@@ -1,0 +1,27 @@
+*HEADING
+S4 single-element constant membrane-strain patch probe
+*NODE,NSET=ALLNODES
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+*ELEMENT,TYPE=S4,ELSET=SHELL
+1, 1, 2, 3, 4
+*SHELL SECTION,ELSET=SHELL,MATERIAL=MAT
+0.1
+*MATERIAL,NAME=MAT
+*ELASTIC
+210000., 0.3
+*STEP
+*STATIC
+1., 1., 1.e-6, 1.
+*BOUNDARY
+1, 1, 6, 0.
+2, 1, 1, 1.e-3
+2, 2, 6, 0.
+3, 1, 1, 1.e-3
+3, 2, 6, 0.
+4, 1, 6, 0.
+*NODE PRINT,NSET=ALLNODES
+RF
+*END STEP

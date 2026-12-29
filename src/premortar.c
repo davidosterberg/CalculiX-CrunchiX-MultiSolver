@@ -251,7 +251,8 @@ void premortar(ITG *nzs,ITG *nzsc2,
     /* calculating the external forces fext and stiffness matrix au/ad using
        modified shape functions for quadratic elements */
   
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,NULL,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 		 nforc,nelemload,sideload,xloadact,nload,xbodyact,ipobody,
 		 nbody,cgr,ad,au,fext,nactdof,icol,jq,irow,
@@ -270,7 +271,7 @@ void premortar(ITG *nzs,ITG *nzsc2,
 		 pmastsurf,mortar,clearini,ielprop,prop,ne0,fnext,kscale,
 		 iponoeln,inoeln,network,ntrans,inotr,trab,smscale,
 		 mscalmethod,set,nset,islavquadel,aut,irowt,jqt,
-		 &mortartrafoflag,imastload,pmastload);
+		 &mortartrafoflag,imastload,pmastload,NULL);
 
     /* calculating the residual b */
   

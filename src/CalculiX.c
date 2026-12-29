@@ -25,7 +25,11 @@
 #include <string.h>
 #include <locale.h>
 #include "CalculiX.h"
+#include "element_state_registry.h"
 #include "json_export.h"
+#ifdef MUMPS
+#include "mumps.h"
+#endif
 
 #ifndef CCX_EDITION
 #define CCX_EDITION "v2.24-multisolver-0.2"
@@ -67,7 +71,7 @@ int main(int argc,char *argv[])
     *iamt1=NULL,*namta=NULL,*ipkon=NULL,*iamboun=NULL,*ndmcon=NULL,
     *nplicon=NULL,*nplkcon=NULL,*inotr=NULL,*iponor=NULL,*knor=NULL,
     *ikforc=NULL,*ilforc=NULL,*iponoel2d=NULL,*inoel2d=NULL,*nshcon=NULL,
-    *ncocon=NULL,*ibody=NULL,*ielprop=NULL,*islavsurf=NULL,
+    *ncocon=NULL,*ibody=NULL,*ielprop=NULL,*ielform=NULL,*islavsurf=NULL,
     *ipoinpc=NULL,mt,nxstate,nload0,iload,*iuel=NULL,*ne2boun=NULL,
     *irandomtype=NULL,irobustdesign[3],*iparentel=NULL,ifreebody,
     *ipobody=NULL,inewton=0,*iprfn=NULL,*konrfn=NULL,*imastload=NULL;
@@ -114,6 +118,7 @@ int main(int argc,char *argv[])
   double fei[4],*xmodal=NULL,timepar[5],alpha[2],ttime,qaold[2],physcon[14];
 
   double totalCalculixTime;
+  CcxElementState *element_state=NULL;
 
 #ifdef CALCULIX_MPI
   MPI_Init(&argc, &argv) ;
@@ -283,6 +288,8 @@ int main(int argc,char *argv[])
       NNEW(kon,ITG,nkon_);
       NNEW(ipkon,ITG,ne_);
       NNEW(lakon,char,8*ne_);
+      NNEW(ielform,ITG,ne_);
+      for(i=0;i<ne_;i++) ielform[i]=0;
 
       /* property cards */
 
@@ -667,13 +674,14 @@ int main(int argc,char *argv[])
     nmpcold=nmpc;
 
     /* reading the input file */
+    int element_state_restart_read = irstrt[0] < 0;
 
     FORTRAN(calinput,(co,&nk,kon,ipkon,lakon,&nkon,&ne,nodeboun,ndirboun,xboun,
 		      &nboun,ipompc,nodempc,coefmpc,&nmpc,&nmpc_,nodeforc,
 		      ndirforc,xforc,&nforc,&nforc_,nelemload,sideload,xload,
 		      &nload,&nload_,&nprint,prlab,prset,&mpcfree,&nboun_,mei,
 		      set,istartset,iendset,ialset,&nset,&nalset,elcon,nelcon,
-		      rhcon,nrhcon,alcon,nalcon,alzero,t0,t1,matname,ielmat,
+		      rhcon,nrhcon,alcon,nalcon,alzero,t0,t1,matname,ielmat,ielform,
 		      orname,orab,ielorien,amname,amta,namta,&nam,&nmethod,
 		      iamforc,iamload,iamt1,ithermal,iperturb,&istat,&istep,
 		      &nmat,&ntmat_,&norien,prestr,&iprestr,&isolver,fei,veold,
@@ -697,11 +705,42 @@ int main(int argc,char *argv[])
 		      dacon,vel,&nef,velo,veloo,ne2boun,itempuser,
 		      irobustdesign,irandomtype,randomval,&nfc,&nfc_,coeffc,
 		      ikdc,&ndc,&ndc_,edc,coini,&ndmat_,ndmcon,dmcon,dam,
-		      &irefineloop,&interfaceload));
+	      &irefineloop,&interfaceload));
+
+    /* the restart file does not contain the shell formulation. Shells that are
+       still S3 or S4 are native, all others were expanded into solids. Marking
+       them here stops a restart without .elstate file: it would drop them */
+
+    if(element_state_restart_read){
+      for(i=0;i<ne;i++){
+        if(strcmp1(&lakon[8*i],"S4 ")==0){ielform[i]=1;}
+        else if(strcmp1(&lakon[8*i],"S3 ")==0){ielform[i]=2;}
+      }
+    }
+
+    {
+      int state_error = element_state_restart_read ?
+          ccx_element_state_restore_for_model(&element_state,(size_t)ne,
+              ielform,co,kon,ipkon,jobnamec) :
+          ccx_element_state_create_for_model(&element_state,(size_t)ne,
+              ielform,co,kon,ipkon);
+      if(state_error!=0){
+        printf(" *ERROR in CalculiX: could not initialize element state\n");
+        if(element_state_restart_read){
+          printf("        a restart with native S3 or S4 shells needs, next to\n");
+          printf("        <job>.rin, the file <job>.elstate of the previous job\n");
+        }
+        exit(201);
+      }
+    }
     
     SFREE(idefforc);SFREE(idefload);SFREE(idefbody);
 
     if(istat<0) break;
+
+    /* shared normals of native shells with OFFSET */
+
+    mitc_normals_create(co,&nk,kon,ipkon,lakon,ielform,&ne,ielprop,prop);
   
     /* assigning the body forces to the elements */ 
 
@@ -1251,7 +1290,7 @@ int main(int argc,char *argv[])
       
       if(((icascade==0)&&((nmethod<8)||(nmethod>10)))||(nmethod==12)){
 	if((nmethod==11)||(nmethod==13)){nmethodl=2;}else{nmethodl=nmethod;}
-	mastruct(&nk,kon,ipkon,lakon,&ne,nodeboun,ndirboun,&nboun,ipompc,
+	mastruct(&nk,kon,ipkon,lakon,ielform,&ne,nodeboun,ndirboun,&nboun,ipompc,
 		 nodempc,&nmpc,nactdof,icol,jq,&mast1,&irow,&isolver,neq,
 		 ikmpc,ilmpc,ipointer,nzs,&nmethodl,ithermal,
 		 ikboun,ilboun,iperturb,mi,&mortar,typeboun,labmpc,
@@ -1266,6 +1305,13 @@ int main(int argc,char *argv[])
       NNEW(ipointer,ITG,8*nk);
       
       if(nmethod==13){nmethodl=2;}else{nmethodl=nmethod;}
+      /* the matrix structure for nodal diameters has no native shells */
+      for(i=0;i<ne;i++){
+	if(ielform[i]>0){
+	  printf(" *ERROR: cyclic symmetry modes are not supported for native S3/S4 shells\n");
+	  FORTRAN(stop,());
+	}
+      }
       mastructcs(&nk,kon,ipkon,lakon,&ne,nodeboun,ndirboun,&nboun,
 		 ipompc,nodempc,&nmpc,nactdof,icol,jq,&mast1,&irow,&isolver,
 		 neq,ikmpc,ilmpc,ipointer,nzs,&nmethodl,
@@ -1319,7 +1365,9 @@ int main(int argc,char *argv[])
 	    FORTRAN(stop,());
 	  }
 
-	  linstatic(co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,xboun,
+	  if(nmethod==1) ccx_element_state_set_linear(element_state);
+	  linstatic(co,&nk,&kon,&ipkon,&lakon,ielform,&ne,nodeboun,ndirboun,
+		    xboun,
 		    &nboun,
 		    ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 		    &nforc,nelemload,sideload,xload,&nload,
@@ -1351,7 +1399,8 @@ int main(int argc,char *argv[])
 	  mpcinfo[0]=memmpc_;mpcinfo[1]=mpcfree;mpcinfo[2]=icascade;
 	  mpcinfo[3]=maxlenmpc;
 
-	  nonlingeo(&co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,xboun,
+	  nonlingeo(&co,&nk,&kon,&ipkon,&lakon,ielform,&ne,nodeboun,ndirboun,
+		    xboun,
 		    &nboun,&ipompc,&nodempc,&coefmpc,&labmpc,&nmpc,nodeforc,
 		    ndirforc,xforc,&nforc,&nelemload,&sideload,xload,&nload,
 		    nactdof,&icol,jq,&irow,neq,&nzl,&nmethod,&ikmpc,&ilmpc,
@@ -1361,7 +1410,7 @@ int main(int argc,char *argv[])
 		    filab,&idrct,jmax,jout,timepar,eme,xbounold,xforcold,
 		    xloadold,veold,accold,amname,amta,namta,&nam,iamforc,
 		    &iamload,iamt1,alpha,&iexpl,iamboun,plicon,nplicon,plkcon,
-		    nplkcon,&xstate,&npmat_,&istep,&ttime,matname,qaold,mi,
+		    nplkcon,&xstate,element_state,&npmat_,&istep,&ttime,matname,qaold,mi,
 		    &isolver,&ncmat_,&nstate_,cs,&mcs,&nkon,&ener,
 		    mpcinfo,output,shcon,nshcon,cocon,ncocon,physcon,&nflow,
 		    ctrl,set,&nset,istartset,iendset,ialset,&nprint,prlab,
@@ -1390,7 +1439,8 @@ int main(int argc,char *argv[])
 	mpcinfo[0]=memmpc_;mpcinfo[1]=mpcfree;mpcinfo[2]=icascade;
 	mpcinfo[3]=maxlenmpc;
 	  
-	arpack(co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,xboun,&nboun,
+	  arpack(co,&nk,&kon,&ipkon,&lakon,ielform,&ne,nodeboun,ndirboun,xboun,
+	         &nboun,
 	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 	       &nforc,nelemload,sideload,xload,&nload,
 	       nactdof,icol,jq,&irow,neq,&nzl,&nmethod,ikmpc,
@@ -1406,7 +1456,8 @@ int main(int argc,char *argv[])
 	       ibody,xbody,&nbody,thicke,&nslavs,tietol,&nkon,mpcinfo,
 	       &ntie,&istep,&mcs,ics,tieset,cs,&nintpoint,&mortar,&ifacecount,
 	       &islavsurf,&pslavsurf,&clearini,&nmat,typeboun,ielprop,prop,
-	       orname,&inewton,t0g,t1g,alpha,imastload,pmastload);
+	       orname,&inewton,t0g,t1g,alpha,imastload,pmastload,
+	       element_state);
 
 	memmpc_=mpcinfo[0];mpcfree=mpcinfo[1];icascade=mpcinfo[2];
 	maxlenmpc=mpcinfo[3];
@@ -1458,7 +1509,8 @@ int main(int argc,char *argv[])
     }else if(nmethod==3){
     
 #ifdef ARPACK
-      arpackbu(co,&nk,kon,ipkon,lakon,&ne,nodeboun,ndirboun,xboun,&nboun,
+      arpackbu(co,&nk,kon,ipkon,lakon,ielform,&ne,nodeboun,ndirboun,xboun,
+	       &nboun,
 	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 	       &nforc,
 	       nelemload,sideload,xload,&nload,
@@ -1472,7 +1524,8 @@ int main(int argc,char *argv[])
 	       set,&nset,istartset,iendset,ialset,&nprint,prlab,
 	       prset,&nener,&isolver,trab,inotr,&ntrans,&ttime,fmpc,ipobody,
 	       ibody,xbody,&nbody,thicke,jobnamec,&nmat,ielprop,prop,
-	       orname,typeboun,t0g,t1g,&mcs,&istep,imastload,pmastload);
+	       orname,typeboun,t0g,t1g,&mcs,&istep,imastload,pmastload,
+	       element_state);
 #else
       printf(" *ERROR in CalculiX: the ARPACK library is not linked\n\n");
       FORTRAN(stop,());
@@ -1972,11 +2025,23 @@ int main(int argc,char *argv[])
 			      pslavsurf,clearini,irstrt,vel,&nef,velo,veloo,
 			      ne2boun,&memmpc_,heading,&nheading_,&network,
 			      &nfc,&ndc,coeffc,ikdc,edc,xmodal,&ndmat_,ndmcon,
-			      dmcon,dam));
+		      dmcon,dam));
+	if(ccx_element_state_has_records(element_state) &&
+	   ccx_element_state_write_restart(element_state,jobnamec)!=0){
+	  printf(" *ERROR in CalculiX: could not write element-state restart\n");
+	  exit(201);
+	}
       }
     } 
 	  
   }
+
+#ifdef MUMPS
+  {
+    ITG mumps_cleanup_symmetry = 0, mumps_cleanup_format = 0;
+    mumps_cleanup(&neq[0],&mumps_cleanup_symmetry,&mumps_cleanup_format);
+  }
+#endif
 
   FORTRAN(closefile,());
 
@@ -2043,6 +2108,7 @@ int main(int argc,char *argv[])
     json_finalize(0, totalCalculixTime);
   }
 
+  ccx_element_state_destroy(element_state);
   return 0;
       
 }

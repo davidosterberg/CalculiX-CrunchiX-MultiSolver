@@ -415,6 +415,80 @@
      &         ne,mi,ndim,orab,ielorien,co,iorienloc,cflag,
      &         vold,iforce,ielmat,thicke,ielprop,prop,i)
           cycle
+         elseif(lakonl(1:2).eq.'S3') then
+!     Native MITC3+ has three shell nodes and six section values
+!     (three points on each face). Composite shells have no nodal
+!     stresses and strains (see elvtu.c).
+          nope=3
+          if(nfield.eq.6) then
+            call mitc_layer_count(mi,ielmat(1,i),nlayer)
+            if(nlayer.gt.1) cycle
+          endif
+          do j=1,nope
+            do k=1,nfield
+              field(k,j)=0.d0
+              do l=1,6
+                field(k,j)=field(k,j)+yi(k,l,i)/6.d0
+              enddo
+            enddo
+          enddo
+          if((iorienloc.ne.0).and.(nfield.eq.6)) then
+            do k=1,nfield
+              do j=1,nope
+                field(k,j)=0.d0
+              enddo
+            enddo
+            iorien=max(0,ielorien(1,i))
+            do l=1,6
+              yiloc(1:6,1)=yi(1:6,9+(l+1)/2,i)
+              call mitc_output_axes(nope,co,kon(ipkon(i)+1),iorien,
+     &             orab,yiloc(1,1),a)
+              call mitc_rotate_tensor(yi(1,l,i),a,yiloc(1,1))
+              do j=1,nope
+                do k=1,nfield
+                  field(k,j)=field(k,j)+yiloc(k,1)/6.d0
+                enddo
+              enddo
+            enddo
+          endif
+          goto 1020
+         elseif(lakonl(1:2).eq.'S4') then
+!     Native MITC4+ stores four midsurface nodes and eight surface
+!     integration-point values (four Gauss points on each face). Average
+!     these to the four shell nodes for standard nodal FRD output.
+          nope=4
+          if(nfield.eq.6) then
+            call mitc_layer_count(mi,ielmat(1,i),nlayer)
+            if(nlayer.gt.1) cycle
+          endif
+          do j=1,nope
+            do k=1,nfield
+              field(k,j)=0.d0
+              do l=1,8
+                field(k,j)=field(k,j)+yi(k,l,i)/8.d0
+              enddo
+            enddo
+          enddo
+          if((iorienloc.ne.0).and.(nfield.eq.6)) then
+            do k=1,nfield
+              do j=1,nope
+                field(k,j)=0.d0
+              enddo
+            enddo
+            iorien=max(0,ielorien(1,i))
+            do l=1,8
+              yiloc(1:6,1)=yi(1:6,12+(l+1)/2,i)
+              call mitc_output_axes(nope,co,kon(ipkon(i)+1),iorien,
+     &             orab,yiloc(1,1),a)
+              call mitc_rotate_tensor(yi(1,l,i),a,yiloc(1,1))
+              do j=1,nope
+                do k=1,nfield
+                  field(k,j)=field(k,j)+yiloc(k,1)/8.d0
+                enddo
+              enddo
+            enddo
+          endif
+          goto 1020
         else
           cycle
         endif
@@ -1020,6 +1094,7 @@ c     Bernhardi end
         endif
 !     
 !     transferring the field values into yn
+ 1020   continue
 !     
         if(lakonl(7:8).ne.'LC') then
           do j=1,nope
@@ -1063,6 +1138,23 @@ c     Bernhardi end
           enddo
         endif
       enddo
+!     
+!     nodes of native composite shells only: no value, but the node is
+!     active for the other output
+!     
+      if(nfield.eq.6) then
+        do i=1,ne
+          if(ipkon(i).lt.0) cycle
+          if((lakon(i)(1:2).ne.'S3').and.(lakon(i)(1:2).ne.'S4')) cycle
+          call mitc_layer_count(mi,ielmat(1,i),nlayer)
+          if(nlayer.eq.1) cycle
+          nope=3
+          if(lakon(i)(2:2).eq.'4') nope=4
+          do j=1,nope
+            if(inum(kon(ipkon(i)+j)).eq.0) inum(kon(ipkon(i)+j))=1
+          enddo
+        enddo
+      endif
 !     
 !     for 1d and 2d elements only:
 !     finding the solution in the original nodes

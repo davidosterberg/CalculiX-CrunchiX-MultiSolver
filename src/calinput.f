@@ -25,7 +25,8 @@
      &     mei,set,istartset,iendset,ialset,nset,nalset,elcon,nelcon,
      &     rhcon,
      &     nrhcon,alcon,nalcon,alzero,t0,t1,
-     &     matname,ielmat,orname,orab,ielorien,amname,amta,namta,nam,
+     &     matname,ielmat,ielform,orname,orab,ielorien,amname,amta,
+     &     namta,nam,
      &     nmethod,iamforc,iamload,iamt1,
      &     ithermal,iperturb,istat,istep,nmat,ntmat_,norien,
      &     prestr,iprestr,isolver,fei,veold,timepar,
@@ -100,7 +101,8 @@
       integer kon(*),nodeboun(*),ndirboun(*),ipompc(*),nodempc(3,*),
      &     nodeforc(2,*),ndirforc(*),nelemload(2,*),iaxial,j,mi(*),
      &     istartset(*),iendset(*),ialset(*),ipkon(*),ics(*),nodedep,
-     &     nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),nodeind,
+     &     nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),
+     &     ielform(*),nodeind,
      &     ielorien(mi(3),*),icomposite,nsubmodel,mortar,ndmcon(2,*),
      &     namta(3,*),iamforc(*),iamload(2,*),iamt1(*),ipoinpc(0:*),
      &     iamboun(*),inotr(2,*),ikboun(*),ilboun(*),ikmpc(*),ilmpc(*),
@@ -608,7 +610,7 @@ c
      &       (textpart(1)(1:7).eq.'*DSLOAD')) then
         call dloads(inpc,textpart,set,istartset,iendset,
      &       ialset,nset,nelemload,sideload,xload,nload,nload_,
-     &       ielmat,iamload,
+     &       ielmat,ielform,iamload,
      &       amname,nam,lakon,ne,dload_flag,istep,istat,n,
      &       iline,ipol,inl,ipoinp,inp,cbody,ibody,xbody,nbody,nbody_,
      &       xbodyold,iperturb,physcon,nam_,namtot_,namta,amta,nmethod,
@@ -621,6 +623,11 @@ c
      &       tmin,tmax,idrct,alpha,iexpl,isolver,istep,
      &       istat,n,iline,ipol,inl,ipoinp,inp,ithermal,ipoinpc,nef,
      &       ctrl,tincf,nener,ier,mortar)
+!     
+      elseif(textpart(1)(1:11).eq.'*FAILSTRESS') then
+        call failstresss(inpc,textpart,elcon,nelcon,imat,ntmat_,
+     &       ncmat_,irstrt,istep,istat,n,iline,ipol,inl,ipoinp,inp,
+     &       ipoinpc,ier)
 !     
       elseif(textpart(1)(1:8).eq.'*ELASTIC') then
         call elastics(inpc,textpart,elcon,nelcon,
@@ -660,6 +667,10 @@ c
      &       amname,nam,itpamp,idrct,ipoinpc,nef,contactfile_flag,
      &       set,nset,xmodal,ier,physcon,output,ndmat_,mortar)
         elfile_flag=.true.
+!     
+      elseif(textpart(1)(1:6).eq.'*ELVTU') then
+        call elvtus(inpc,textpart,set,nset,jout,nmethod,istep,istat,n,
+     &       iline,ipol,inl,ipoinp,inp,itpamp,ipoinpc,ier)
 !     
       elseif(textpart(1)(1:8).eq.'*ELPRINT') then
         call elprints(inpc,textpart,set,
@@ -1062,10 +1073,10 @@ c
 !     
       elseif(textpart(1)(1:13).eq.'*SHELLSECTION') then
         call shellsections(inpc,textpart,set,istartset,iendset,
-     &       ialset,nset,ielmat,matname,nmat,ielorien,orname,
+     &       ialset,nset,ielmat,ielform,matname,nmat,ielorien,orname,
      &       norien,thicke,kon,ipkon,offset,irstrt,istep,istat,n,
      &       iline,ipol,inl,ipoinp,inp,lakon,iaxial,ipoinpc,mi,
-     &       icomposite,nelcon,ier)
+     &       icomposite,nelcon,ielprop,nprop,nprop_,prop,ier)
 !     
       elseif(textpart(1)(1:13).eq.'*SOLIDSECTION') then
         call solidsections(inpc,textpart,set,istartset,iendset,
@@ -1217,7 +1228,8 @@ c
 !     
       elseif(textpart(1)(1:12).eq.'*USERSECTION') then
         call usersections(inpc,textpart,set,istartset,iendset,
-     &       ialset,nset,ielmat,matname,nmat,irstrt,istep,istat,n,
+     &       ialset,nset,ielmat,matname,nmat,ielorien,orname,norien,
+     &       irstrt,istep,istat,n,
      &       iline,ipol,inl,ipoinp,inp,lakon,ielprop,nprop,
      &       nprop_,prop,ipoinpc,mi,ier)
 !     
@@ -1260,6 +1272,11 @@ c
       endif
 !     
       enddo loop
+!
+!     Apply VTU result requirements after all output cards have been read:
+!     a later *NODE FILE or *EL FILE may reset the ordinary requests.
+!
+      call elvtu_results(filab)
 !     
       if(ier.ge.1) then
         write(*,*) '*ERROR in calinput: at least one fatal'
@@ -1325,6 +1342,8 @@ c
         enddo
       endif
 !     
+      call rigidbodycheck(ne,nk,nmpc,ipompc,nodempc,labmpc,
+     &     ipkon,kon,lakon,ielform)
       call gen3delem(kon,ipkon,lakon,ne,ipompc,nodempc,coefmpc,
      &     nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,
      &     nboun_,nodeboun,ndirboun,xboun,iamboun,nam,
@@ -1335,7 +1354,9 @@ c
      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
-     &     ielorien,jobnamec,ne2boun,veold)
+     &     ielorien,ielform,jobnamec,ne2boun,veold)
+      call rigidbodyshells(ne,nk,nmpc,nmpc_,mpcfree,ipompc,nodempc,
+     &     coefmpc,labmpc,ikmpc,ilmpc,ipkon,kon,lakon,ielform)
 !     
 !     New multistage Routine Call
 !     
@@ -1622,6 +1643,7 @@ c         endif
 !     
         if(lakon(i)(1:1).eq.'G') cycle
         if(lakon(i)(1:7).eq.'DCOUP3D') cycle
+        if(lakon(i)(2:5).eq.'BUSH') cycle
         if(ielmat(1,i).eq.0) then
           ierror=1
           write(*,*) '*ERROR in calinput: no material was assigned'

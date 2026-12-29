@@ -265,6 +265,8 @@ e_c3d_cs_se.f \
 e_c3d_duds.f \
 e_c3d_em.f \
 e_c3d.f \
+e_c3d_mitc3p.f \
+e_c3d_mitc4p.f \
 e_c3d_plhs.f \
 e_c3d_prhs.f \
 e_c3d_rhs.f \
@@ -272,6 +274,7 @@ e_c3d_rhs_th.f \
 e_c3d_se.f \
 e_c3d_th.f \
 e_c3d_u1.f \
+e_c3d_ubush.f \
 e_c3d_us3.f \
 e_c3d_us45.f \
 e_c3d_u.f \
@@ -293,6 +296,8 @@ elements.f \
 elemperdesi.f \
 elemperorien.f \
 elprints.f \
+elvtus.f \
+failstresss.f \
 envtemp.f \
 eplane.f \
 eqspacednodes.f \
@@ -553,6 +558,8 @@ modelchanges.f \
 modf.f \
 modifympc.f \
 modifystressstiff.f \
+mitc4p_sub.f \
+mitc3p_sub.f \
 moehring.f \
 mohrcoulomb.f \
 mohrcoulombhardenings.f \
@@ -750,6 +757,11 @@ resultsini_em.f \
 resultsini_mortar.f \
 resultsk.f \
 resultsmech.f \
+resultsmech_mitc.f \
+mitc_shell_section.f \
+mitc_puck.f \
+mitc_iso_section.f \
+mitc_ply_failure.f \
 resultsmech_matrix.f \
 resultsmech_se.f \
 resultsmech_u1.f \
@@ -986,9 +998,12 @@ zeta_calc.f \
 zienzhu.f 
 
 SCCXC = \
-accelerate_solver.c \
-add_rect.c \
-arpack.c \
+ accelerate_solver.c \
+ add_rect.c \
+ element_state.c \
+ element_state_registry.c \
+ mitc3p_element_state.c \
+ arpack.c \
 arpackbu.c \
 arpackcs.c \
 bdfill.c \
@@ -1041,6 +1056,8 @@ frdgeneralvector.c \
 frdheader.c \
 frdselect.c \
 frd_sen.c \
+elvtu.c \
+mitc_normals.c \
 frdset.c \
 frdvector.c \
 frecord.c \

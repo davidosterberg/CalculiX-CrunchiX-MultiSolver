@@ -27,7 +27,8 @@
 
 static ITG *neq1,*irow1,*mast11,*jq1,kflag1,num_cpus;
 
-void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
+void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+              ITG *ielform, ITG *ne,
 	      ITG *nodeboun, ITG *ndirboun, ITG *nboun, ITG *ipompc,
 	      ITG *nodempc, ITG *nmpc, ITG *nactdof, ITG *icol,
 	      ITG *jq, ITG **mast1p, ITG **irowp, ITG *isolver, ITG *neq,
@@ -125,10 +126,15 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
 	if(ipkon[i]<0) continue;
 	if(strcmp1(&lakon[8*i],"F")==0)continue;
 	indexe=ipkon[i];
-	if(strcmp1(&lakon[8*i],"U")==0){
+	if((ielform!=NULL)&&(strcmp1(&lakon[8*i],"S4")==0)&&
+	   (ielform[i]==1)){nope=4;ndof=6;}
+	else if((ielform!=NULL)&&(strcmp1(&lakon[8*i],"S3")==0)&&
+		(ielform[i]==2)){nope=3;ndof=6;}
+	else if(strcmp1(&lakon[8*i],"U")==0){
 	  if((strcmp1(&lakon[8*i+1],"1")==0)||
 	     (strcmp1(&lakon[8*i+1],"S45")==0)||
-	     (strcmp1(&lakon[8*i+1],"S3")==0)){
+	     (strcmp1(&lakon[8*i+1],"S3")==0)||
+	     (strcmp1(&lakon[8*i+1],"BUSH")==0)){
 	  
 	    /* user element
 	       number of dofs: 7th entry of label
@@ -244,11 +250,15 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
 
       index=ipompc[i]-1;
       do{
-	if(nodempc[3*index+1]<4){
+	/* Native shells and six-DOF connectors can activate rotations.
+	   Count those as an active side of an MPC too, so a reference
+	   rotation can activate its auxiliary rotational-node translation.
+	   Do not create rotational DOFs on otherwise inactive nodes. */
+	if((nodempc[3*index+1]<4)||(nodempc[3*index+1]<=mi[1])){
 	  idof=mt*(nodempc[3*index]-1)+nodempc[3*index+1];
 	  if(nactdof[idof]==1){
 	    iatleastonenonzero=1;
-	  }else{
+	  }else if(nodempc[3*index+1]<4){
 	    nactdof[idof]=1;
 	  }
 	}
@@ -356,10 +366,15 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
       if(ipkon[i]<0) continue;
       if(strcmp1(&lakon[8*i],"F")==0)continue;
       indexe=ipkon[i];
-      if(strcmp1(&lakon[8*i],"U")==0){
+	if((ielform!=NULL)&&(strcmp1(&lakon[8*i],"S4")==0)&&
+	   (ielform[i]==1)){nope=4;ndof=6;}
+	else if((ielform!=NULL)&&(strcmp1(&lakon[8*i],"S3")==0)&&
+		(ielform[i]==2)){nope=3;ndof=6;}
+      else if(strcmp1(&lakon[8*i],"U")==0){
 	if((strcmp1(&lakon[8*i+1],"1")==0)||
 	   (strcmp1(&lakon[8*i+1],"S45")==0)||
-	   (strcmp1(&lakon[8*i+1],"S3")==0)){
+	   (strcmp1(&lakon[8*i+1],"S3")==0)||
+	   (strcmp1(&lakon[8*i+1],"BUSH")==0)){
 	  
 	  /* user element
 	     number of dofs: 7th entry of label

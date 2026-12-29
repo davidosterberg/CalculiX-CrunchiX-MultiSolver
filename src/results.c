@@ -25,6 +25,15 @@
 #include "json_export.h"
 
 static char *lakon1,*matname1,*sideload1;
+static ITG results_nlgeom_output=0;
+
+void ccx_results_set_nlgeom(ITG value){
+  results_nlgeom_output=value;
+}
+
+void FORTRAN(ccx_results_get_nlgeom,(ITG *value)){
+  *value=results_nlgeom_output;
+}
 
 static ITG *kon1,*ipkon1,*ne1,*nelcon1,*nrhcon1,*nalcon1,*ielmat1,*ielorien1,
   *norien1,*ntmat1_,*ithermal1,*iprestr1,*iperturb1,*iout1,*nmethod1,
@@ -458,6 +467,7 @@ void results(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne,
      interpolation of 3d results for 1d/2d elements */
 
   if(*mortartrafoflag==0){
+    mitc_set_material(elcon,nelcon,ncmat_,ntmat_);
     FORTRAN(resultsprint,(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,ielorien,
 			  norien,orab,t1,ithermal,filab,een,iperturb,fn,nactdof,
 			  iout,vold,nodeboun,ndirboun,nboun,nmethod,ttime,

@@ -1750,7 +1750,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
 			 &maxlenmpc,ikmpc,ilmpc,&icascade,
 			 kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
 			 &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,
-			 &kchdep));
+			 &kchdep,iperturb));
     }
       
     /* calculating displacements/temperatures */
@@ -1921,7 +1921,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
 			 &maxlenmpc,ikmpc,ilmpc,&icascade,
 			 kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
 			 &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,
-			 &kchdep));
+			 &kchdep,iperturb));
     }
       
     /* calculating displacements/temperatures */

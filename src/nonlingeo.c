@@ -46,6 +46,7 @@
 #define max(a,b) ((a) >= (b) ? (a) : (b))
 
 void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+	       ITG *ielform,
 	       ITG *ne,
 	       ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
 	       ITG **ipompcp,ITG **nodempcp,double **coefmpcp,char **labmpcp,
@@ -72,7 +73,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	       ITG *iamt1,double *alpha,ITG *iexpl,
 	       ITG *iamboun,double *plicon,ITG *nplicon,double *plkcon,
 	       ITG *nplkcon,
-	       double **xstatep,ITG *npmat_,ITG *istep,double *ttime,
+	       double **xstatep,CcxElementState *element_state,
+	       ITG *npmat_,ITG *istep,double *ttime,
 	       char *matname,double *qaold,ITG *mi,
 	       ITG *isolver,ITG *ncmat_,ITG *nstate_,
 	       double *cs,ITG *mcs,ITG *nkon,double **enerp,ITG *mpcinfo,
@@ -957,7 +959,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		       nmpc,ikboun,ilboun,nboun,xbounold,aux,iaux,
 		       &maxlenmpc,ikmpc,ilmpc,&icascade,
 		       kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
-		       &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep));
+		       &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep,iperturb));
     if(icascade==2){
       for(k=0;k<3*memmpc_;k++){
 	nodempcref[k]=nodempc[k];}
@@ -976,7 +978,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		 &adb,&aub,ithermal,iperturb,mass,mi,iexpl,mortar,
 		 typeboun,&cv,&cvini,&iit,network,itiefac,&ne0,&nkon0,
 		 nintpoint,islavsurf,pmastsurf,tieset,ntie,&num_cpus,
-		 ielmat,matname);
+		 ielmat,matname,ielform);
     }
 
     /* invert nactdof */
@@ -1091,7 +1093,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     
     if((*iexpl<=1)||(*mortar==-1)){intscheme=1;}
 
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xbounact,nboun,
+    ccx_element_state_set_active(element_state,1);
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xbounact,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 		 nforc,nelemload,sideload,xloadact,nload,xbodyact,ipobody,
 		 nbody,cgr,ad,au,fext,nactdof,icol,jq,irow,neq,nzl,
@@ -1109,7 +1113,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		 pmastsurf,mortar,clearini,ielprop,prop,&ne0,fnext,&kscale,
 		 iponoeln,inoeln,network,ntrans,inotr,trab,smscale,&mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-	         imastload,pmastload);
+	         imastload,pmastload,element_state);
+    ccx_element_state_set_active(NULL,0);
     
     intscheme=0;
     
@@ -1724,6 +1729,11 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  cpypardou(xstateini,xstate,&isiz,&num_cpus);
 	}
       }
+
+      if(ccx_element_state_begin(element_state)!=0){
+        printf(" *ERROR in nonlingeo: element-state increment already open\n");
+        exit(201);
+      }
 	
       if(*mortar>1){
 	for (i=0;i<*ntie;i++){
@@ -2140,7 +2150,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		       nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
 		       &maxlenmpc,ikmpc,ilmpc,&icascade,
 		       kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
-		       &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep));
+		       &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep,iperturb));
       
     if(icascade==2){
       isiz=3*memmpc_;cpyparitg(nodempcref,nodempc,&isiz,&num_cpus);
@@ -2162,7 +2172,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		 &adb,&aub,ithermal,iperturb,mass,mi,iexpl,mortar,
 		 typeboun,&cv,&cvini,&iit,network,itiefac,&ne0,&nkon0,
 		 nintpoint,islavsurf,pmastsurf,tieset,ntie,&num_cpus,
-		 ielmat,matname);
+		 ielmat,matname,ielform);
 
     /* invert nactdof (not for dynamic explicit calculations) */
 
@@ -2295,6 +2305,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 
       if(*mortar!=-1){
 	if(ne1d2d==1)NNEW(inum,ITG,*nk);
+	/* The first Newton force must use the same nonlinear MITC3+ recovery
+	   as the tangent assembled at the predicted increment state. */
+	ccx_element_state_set_active(element_state,1);
 	results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 		elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 		ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -2316,6 +2329,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 		islavquadel,aut,irowt,jqt,&mortartrafoflag,
 		&intscheme,physcon,dam,damn,iponoel);
+	ccx_element_state_set_active(NULL,0);
 	if(ne1d2d==1)SFREE(inum);
 	  
 	isiz=mt**nk;cpypardou(vold,v,&isiz,&num_cpus);
@@ -2511,7 +2525,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 			   nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
 			   &maxlenmpc,ikmpc,ilmpc,&icascade,
 			   kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,&iit,
-			   &idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep));
+			   &idiscon,&ncont,trab,ntrans,ithermal,mi,&kchdep,iperturb));
 
 	if(icascade==2){
 	  isiz=3*memmpc_;cpyparitg(nodempcref,nodempc,&isiz,&num_cpus);
@@ -2533,7 +2547,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		       &adb,&aub,ithermal,iperturb,mass,mi,iexpl,mortar,
 		       typeboun,&cv,&cvini,&iit,network,itiefac,&ne0,&nkon0,
 		       nintpoint,islavsurf,pmastsurf,tieset,ntie,&num_cpus,
-		       ielmat,matname);
+		       ielmat,matname,ielform);
 	  }
 
 	  /* invert nactdof */
@@ -2553,6 +2567,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  iout=-1;
 	      
 	  if(ne1d2d==1)NNEW(inum,ITG,*nk);
+	  ccx_element_state_set_active(element_state,1);
 	  results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 		  elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 		  ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -2574,6 +2589,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		  itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 		  islavquadel,aut,irowt,jqt,&mortartrafoflag,
 		  &intscheme,physcon,dam,damn,iponoel);
+	  ccx_element_state_set_active(NULL,0);
 	  
 	  isiz=mt**nk;cpypardou(vold,v,&isiz,&num_cpus);
 	      
@@ -2630,7 +2646,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  DOUMEMSET(fnext,0,mt**nk,0.);
 	}
 
-	mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xbounact,nboun,
+	ccx_element_state_set_active(element_state,1);
+	mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xbounact,
+	             nboun,
 		     ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 		     nforc,nelemload,sideload,xloadact,nload,xbodyact,ipobody,
 		     nbody,cgr,ad,au,fext,nactdof,icol,jq,irow,neq,nzl,
@@ -2648,7 +2666,27 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		     pmastsurf,mortar,clearini,ielprop,prop,&ne0,fnext,&kscale,
 		     iponoeln,inoeln,network,ntrans,inotr,trab,smscale,
 		     &mscalmethod,set,nset,islavquadel,aut,irowt,jqt,
-		     &mortartrafoflag,imastload,pmastload);
+		     &mortartrafoflag,imastload,pmastload,element_state);
+	ccx_element_state_set_active(NULL,0);
+
+	/* A local MITC3+ bubble failure rejects this Newton attempt. The
+	   worker assembly has already been discarded; force the established
+	   pnewdt/divergence cutback path without factoring an incomplete matrix. */
+	if(*nmethod==-999){
+	  printf(" MITC3+ bubble equilibrium failed; rejecting increment attempt\n\n");
+	  *nmethod=1;
+	  SFREE(ad);SFREE(au);
+	  iperturb[0]=iperturb_sav[0];
+	  iperturb[1]=iperturb_sav[1];
+	  qa[0]=qa[1]=0.;
+	  qa[2]=0.5;
+	  qa[3]=0.;
+	  qam[0]=qam[1]=1.;
+	  ram[0]=ram[1]=ram1[0]=ram1[1]=ram2[0]=ram2[1]=0.;
+	  cam[0]=cam[1]=cam[2]=0.;
+	  uam[0]=uam[1]=0.;
+	  goto mitc3p_bubble_cutback;
+	}
 
 	if(nasym==1){
 	  RENEW(au,double,2*nzs[1]);
@@ -3431,6 +3469,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		   network);
       }else{
 	if(ne1d2d==1)NNEW(inum,ITG,*nk);
+	/* Newton recovery for native nonlinear MITC shells must use the active
+	   trial state assembled for this increment. */
+	ccx_element_state_set_active(element_state,1);
 	results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 		elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 		ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -3452,6 +3493,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 		islavquadel,aut,irowt,jqt,&mortartrafoflag,
 		&intscheme,physcon,dam,damn,iponoel);
+	ccx_element_state_set_active(NULL,0);
 	if(ne1d2d==1)SFREE(inum);
       }
 
@@ -3527,6 +3569,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	MNEW(fn,double,mt**nk);
 	  
 	if(ne1d2d==1)NNEW(inum,ITG,*nk);
+	ccx_element_state_set_active(element_state,1);
 	results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 		elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 		ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -3548,6 +3591,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 		islavquadel,aut,irowt,jqt,&mortartrafoflag,
 		&intscheme,physcon,dam,damn,iponoel);
+	ccx_element_state_set_active(NULL,0);
 	if(ne1d2d==1)SFREE(inum);
       }
       
@@ -3709,6 +3753,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	FORTRAN(writecvg,(istep,&iinc,&icutb,&iit,ne,&ne0,ram,qam,cam,uam,
 			  ithermal));
 
+mitc3p_bubble_cutback:
 	checkconvergence(co,nk,kon,ipkon,lakon,ne,stn,nmethod, 
 			 kode,filab,een,t1act,&time,epn,ielmat,matname,enern, 
 			 xstaten,nstate_,istep,&iinc,iperturb,ener,mi,output,
@@ -3800,6 +3845,12 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     iit=0;
 
     if(icutb!=0){
+      /* A cutback retries this increment; restore its trial baseline but
+         keep the state increment open until the retry is accepted. */
+      if(ccx_element_state_reset_trial(element_state)!=0){
+        printf(" *ERROR in nonlingeo: cannot reset element-state trial\n");
+        exit(201);
+      }
       isiz=mt**nk;cpypardou(vold,vini,&isiz,&num_cpus);
 
       isiz=*nboun;cpypardou(xbounact,xbounini,&isiz,&num_cpus);
@@ -3849,6 +3900,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  }    
 	} 
       }
+    }else if(ccx_element_state_accept(element_state)!=0){
+      printf(" *ERROR in nonlingeo: cannot accept element-state increment\n");
+      exit(201);
     }
     
     /* face-to-face penalty */
@@ -3935,6 +3989,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 #ifdef COMPANY
 	FORTRAN(uinit,());
 #endif
+	ccx_results_set_nlgeom(1);
+	ccx_element_state_set_active(element_state,1);
 	results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 		elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 		ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -3956,6 +4012,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 		islavquadel,aut,irowt,jqt,&mortartrafoflag,
 		&intscheme,physcon,dam,damn,iponoel);
+	ccx_element_state_set_active(NULL,0);
+	ccx_results_set_nlgeom(0);
       
 	isiz=mt**nk;cpypardou(vold,v,&isiz,&num_cpus);
 
@@ -4005,6 +4063,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	    cs,set,nset,istartset,iendset,ialset,eenmax,fnr,fni,emn,
 	    thicke,jobnamec,output,qfx,cdn,mortar,cdnr,cdni,nmat,ielprop,
 	    prop,sti,damn,&errn,accold);
+	elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,&ne0,mi,ielmat,ielorien,norien,orab,
+	      thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,
+	      &iinc,&mode);
 	if(*mortar>1){
 	  mortar_postfrd(ne,nslavs,mi,nk,nkon,fn,cfs,cfm);      
 	}
@@ -4084,6 +4145,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 #ifdef COMPANY
     FORTRAN(uinit,());
 #endif
+    ccx_results_set_nlgeom(1);
+    ccx_element_state_set_active(element_state,1);
     results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 	    elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
 	    ielorien,norien,orab,ntmat_,t0,t1act,ithermal,
@@ -4105,6 +4168,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	    itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 	    islavquadel,aut,irowt,jqt,&mortartrafoflag,
 	    &intscheme,physcon,dam,damn,iponoel);
+    ccx_element_state_set_active(NULL,0);
+    ccx_results_set_nlgeom(0);
     
     isiz=mt**nk;cpypardou(vold,v,&isiz,&num_cpus);
 
@@ -4148,6 +4213,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  cs,set,nset,istartset,iendset,ialset,eenmax,fnr,fni,emn,
 	  thicke,jobnamec,output,qfx,cdn,mortar,cdnr,cdni,nmat,ielprop,
 	  prop,sti,damn,&errn,accold);
+	elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,&ne0,mi,ielmat,ielorien,norien,orab,
+	      thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,
+	      &iinc,&mode);
       if(*mortar>1){
 	mortar_postfrd(ne,nslavs,mi,nk,nkon,fn,cfs,cfm);      
       }

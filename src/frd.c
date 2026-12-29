@@ -61,13 +61,16 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
     material[59]="                                                          ",
     text[2]=" ";
 
-  static ITG icounter=0,nkcoords,iaxial;
+  static ITG icounter=0,nkcoords,iaxial,iplywarning=0;
+
+  ITG *inumc=NULL,nplies,noutc,nshellc;
 
   ITG null,one,i,j,k,indexe,nemax,nlayer,noutloc,iset,iselect,ncomp,nope,
     nodes,ifield[7],nfield[2],icomp[7],ifieldstate[*nstate_],two,three,
     icompstate[*nstate_],ip0=0,ip1=1,ip2=2,ip3=3,ip4=4,ip5=5,ip6=6,ip7=7,
-    ip8=8,ip9=9,ip10=10,ip11=11,ip12=12,imat,nelout,ioutall=0,*inumshell=NULL,
-    nterms,nout,noutplus,noutmin,mt=mi[1]+1,iflag,numfield,iorienloc;
+    ip8=8,ip9=9,ip10=10,ip11=11,ip12=12,imat,nelout,ioutall=0,
+    nterms,nout,noutplus,noutmin,mt=mi[1]+1,iflag,numfield,iorienloc,
+    iforce,*inumshell=NULL;
 
   ITG ncompscalar=1,ifieldscalar[1]={1},icompscalar[1]={0},
     nfieldscalar[2]={1,0};
@@ -357,7 +360,41 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 	indexe=ipkon[i];
       }
       imat=ielmat[i*mi[2]];
-      if(strcmp1(&lakon[8*i+3],"2")==0){
+      if(strcmp1(&lakon[8*i],"S3")==0){
+
+        /* native three-node shell: connectivity is stored directly */
+
+        if(strcmp1(output,"asc")==0){
+          fprintf(f1,"%3s%10" ITGFORMAT "%5s%5s%5" ITGFORMAT "\n%3s",
+                  m1,i+1,p7,p0,imat,m2);
+          for(j=0;j<3;j++)fprintf(f1,"%10" ITGFORMAT "",kon[indexe+j]);
+          fprintf(f1,"\n");
+        }else{
+          iw=(int)(i+1);fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)ip7;fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)ip0;fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)imat;fwrite(&iw,sizeof(int),1,f1);
+          for(j=0;j<3;j++){iw=(int)kon[indexe+j];
+            fwrite(&iw,sizeof(int),1,f1);}
+        }
+      }else if(strcmp1(&lakon[8*i],"S4")==0){
+
+        /* native four-node shell: connectivity is stored directly */
+
+        if(strcmp1(output,"asc")==0){
+          fprintf(f1,"%3s%10" ITGFORMAT "%5s%5s%5" ITGFORMAT "\n%3s",
+                  m1,i+1,p9,p0,imat,m2);
+          for(j=0;j<4;j++)fprintf(f1,"%10" ITGFORMAT "",kon[indexe+j]);
+          fprintf(f1,"\n");
+        }else{
+          iw=(int)(i+1);fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)ip9;fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)ip0;fwrite(&iw,sizeof(int),1,f1);
+          iw=(int)imat;fwrite(&iw,sizeof(int),1,f1);
+          for(j=0;j<4;j++){iw=(int)kon[indexe+j];
+            fwrite(&iw,sizeof(int),1,f1);}
+        }
+      }else if(strcmp1(&lakon[8*i+3],"2")==0){
 
 	/* 20-node brick element */
 
@@ -1025,14 +1062,30 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 	      nfieldvector0,&iselect,m2,f1,output,m3);
   }
 
+  /* no stresses and strains for native composite shells: a nodal mean would
+     mix different plies. They are written with *EL VTU */
+
+  NNEW(inumc,ITG,*nk);
+  FORTRAN(mitc_composite_mask,(inum,inumc,ipkon,kon,lakon,nk,ne0,mi,ielmat,
+			       &nplies,&noutc,&nshellc));
+  if(nplies==0) noutc=noutplus;
+  if((nplies>0)&&(iplywarning==0)&&
+     ((strcmp1(&filab[174],"S   ")==0)||(strcmp1(&filab[261],"E   ")==0)||
+      (strcmp1(&filab[2697],"ME  ")==0)||(strcmp1(&filab[4350],"SNEG")==0)||
+      (strcmp1(&filab[4437],"SMID")==0)||(strcmp1(&filab[4524],"SPOS")==0))){
+    printf(" *WARNING: stresses and strains of COMPOSITE native shells are\n");
+    printf("          not stored in the .frd file; use *EL VTU\n\n");
+    iplywarning=1;
+  }
+
   /* storing the stresses in the nodes */
   
   if((*nmethod!=5)||(*mode==-1)){
-    if((strcmp1(&filab[174],"S   ")==0)&&(*ithermal!=2)){
+    if((strcmp1(&filab[174],"S   ")==0)&&(*ithermal!=2)&&((nplies==0)||(noutc>0))){
       iselect=1;
-  
+
       frdset(&filab[174],set,&iset,istartset,iendset,ialset,
-	     inum,&noutloc,&nout,nset,&noutmin,&noutplus,&iselect,
+	     inumc,&noutloc,&nout,nset,&noutmin,&noutc,&iselect,
 	     ngraph);
   
       frdheader(&icounter,&oner,time,&pi,noddiam,cs,&null,mode,
@@ -1045,20 +1098,20 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
       fprintf(f1," -5  SXY         1    4    1    2\n");
       fprintf(f1," -5  SYZ         1    4    2    3\n");
       fprintf(f1," -5  SZX         1    4    3    1\n");
-  
-      frdselect(stn,stn,&iset,&nkcoords,inum,m1,istartset,iendset,
-		ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
-		nfieldtensor,&iselect,m2,f1,output,m3);
-  
+
+      frdselect(stn,stn,&iset,&nkcoords,inumc,m1,
+                istartset,iendset,
+                ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
+                nfieldtensor,&iselect,m2,f1,output,m3);
     }
   }
   
   if((*nmethod!=5)||(*mode==-1)){
-    if((strcmp1(&filab[4350],"SNEG")==0)&&(*ithermal!=2)){
+    if((strcmp1(&filab[4350],"SNEG")==0)&&(*ithermal!=2)&&((nplies==0)||(nshellc>0))){
       iselect=1;
   
       frdset(&filab[4350],set,&iset,istartset,iendset,ialset,
-	     inum,&noutloc,&nout,nset,&noutmin,&noutplus,&iselect,
+	     inumc,&noutloc,&nout,nset,&noutmin,&noutc,&iselect,
 	     ngraph);
   
       frdheader(&icounter,&oner,time,&pi,noddiam,cs,&null,mode,
@@ -1086,7 +1139,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 				thicke,ielprop,prop,&iflag));
       SFREE(inumshell);
       
-      frdselect(stn,stn,&iset,&nkcoords,inum,m1,istartset,iendset,
+      frdselect(stn,stn,&iset,&nkcoords,inumc,m1,istartset,iendset,
 		ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
 		nfieldtensor,&iselect,m2,f1,output,m3);
   
@@ -1094,11 +1147,11 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
   }
   
   if((*nmethod!=5)||(*mode==-1)){
-    if((strcmp1(&filab[4437],"SMID")==0)&&(*ithermal!=2)){
+    if((strcmp1(&filab[4437],"SMID")==0)&&(*ithermal!=2)&&((nplies==0)||(nshellc>0))){
       iselect=1;
   
       frdset(&filab[4437],set,&iset,istartset,iendset,ialset,
-	     inum,&noutloc,&nout,nset,&noutmin,&noutplus,&iselect,
+	     inumc,&noutloc,&nout,nset,&noutmin,&noutc,&iselect,
 	     ngraph);
   
       frdheader(&icounter,&oner,time,&pi,noddiam,cs,&null,mode,
@@ -1126,7 +1179,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 				thicke,ielprop,prop,&iflag));
       SFREE(inumshell);
       
-      frdselect(stn,stn,&iset,&nkcoords,inum,m1,istartset,iendset,
+      frdselect(stn,stn,&iset,&nkcoords,inumc,m1,istartset,iendset,
 		ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
 		nfieldtensor,&iselect,m2,f1,output,m3);
   
@@ -1134,11 +1187,11 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
   }
   
   if((*nmethod!=5)||(*mode==-1)){
-    if((strcmp1(&filab[4524],"SPOS")==0)&&(*ithermal!=2)){
+    if((strcmp1(&filab[4524],"SPOS")==0)&&(*ithermal!=2)&&((nplies==0)||(nshellc>0))){
       iselect=1;
   
       frdset(&filab[4524],set,&iset,istartset,iendset,ialset,
-	     inum,&noutloc,&nout,nset,&noutmin,&noutplus,&iselect,
+	     inumc,&noutloc,&nout,nset,&noutmin,&noutc,&iselect,
 	     ngraph);
   
       frdheader(&icounter,&oner,time,&pi,noddiam,cs,&null,mode,
@@ -1166,7 +1219,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 				thicke,ielprop,prop,&iflag));
       SFREE(inumshell);
       
-      frdselect(stn,stn,&iset,&nkcoords,inum,m1,istartset,iendset,
+      frdselect(stn,stn,&iset,&nkcoords,inumc,m1,istartset,iendset,
 		ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
 		nfieldtensor,&iselect,m2,f1,output,m3);
   
@@ -1318,11 +1371,11 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
   /* storing the total strains in the nodes */
   
   if((*nmethod!=5)||(*mode==-1)){
-    if((strcmp1(&filab[261],"E   ")==0)&&(*ithermal!=2)){
+    if((strcmp1(&filab[261],"E   ")==0)&&(*ithermal!=2)&&((nplies==0)||(noutc>0))){
       iselect=1;
   
       frdset(&filab[261],set,&iset,istartset,iendset,ialset,
-	     inum,&noutloc,&nout,nset,&noutmin,&noutplus,&iselect,
+	     inumc,&noutloc,&nout,nset,&noutmin,&noutc,&iselect,
 	     ngraph);
   
       frdheader(&icounter,&oner,time,&pi,noddiam,cs,&null,mode,
@@ -1336,10 +1389,9 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
       fprintf(f1," -5  EYZ         1    4    2    3\n");
       fprintf(f1," -5  EZX         1    4    3    1\n");
   
-      frdselect(een,een,&iset,&nkcoords,inum,m1,istartset,iendset,
+      frdselect(een,een,&iset,&nkcoords,inumc,m1,istartset,iendset,
 		ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
 		nfieldtensor,&iselect,m2,f1,output,m3);
-  
     }
   }
 
@@ -1399,11 +1451,11 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
   /* storing the mechanical strains in the nodes */
   
   if((*nmethod!=5)||(*mode==-1)){
-    if((strcmp1(&filab[2697],"ME  ")==0)&&(*ithermal!=2)){
+    if((strcmp1(&filab[2697],"ME  ")==0)&&(*ithermal!=2)&&((nplies==0)||(noutc>0))){
       iselect=1;
   
       frdset(&filab[2697],set,&iset,istartset,iendset,ialset,
-	     inum,&noutloc,&nout,nset,&noutmin,&noutplus,&iselect,
+	     inumc,&noutloc,&nout,nset,&noutmin,&noutc,&iselect,
 	     ngraph);
   
       frdheader(&icounter,&oner,time,&pi,noddiam,cs,&null,mode,
@@ -1418,7 +1470,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
       fprintf(f1," -5  MEZX        1    4    3    1\n");
   
   
-      frdselect(emn,emn,&iset,&nkcoords,inum,m1,istartset,iendset,
+      frdselect(emn,emn,&iset,&nkcoords,inumc,m1,istartset,iendset,
 		ialset,ngraph,&ncomptensor,ifieldtensor,icomptensor,
 		nfieldtensor,&iselect,m2,f1,output,m3);
   
@@ -1976,7 +2028,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
   /* storing the error estimator in the nodes */
   
   if((*nmethod!=5)||(*mode==-1)){
-    if((strcmp1(&filab[1044],"ERR")==0)&&(*ithermal!=2)){
+    if((strcmp1(&filab[1044],"ERR")==0)&&(*ithermal!=2)&&((nplies==0)||(noutc>0))){
 
       NNEW(errn,double,6**nk);
   
@@ -1988,7 +2040,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
       iselect=1;
   
       frdset(&filab[1044],set,&iset,istartset,iendset,ialset,
-	     inum,&noutloc,&nout,nset,&noutmin,&noutplus,&iselect,
+	     inumc,&noutloc,&nout,nset,&noutmin,&noutc,&iselect,
 	     ngraph);
   
       frdheader(&icounter,&oner,time,&pi,noddiam,cs,&null,mode,
@@ -2001,7 +2053,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
       ifield[0]=1;
       icomp[0]=0;
   
-      frdselect(errn,errn,&iset,&nkcoords,inum,m1,istartset,iendset,
+      frdselect(errn,errn,&iset,&nkcoords,inumc,m1,istartset,iendset,
 		ialset,ngraph,&ncomp,ifield,icomp,
 		nfieldtensor,&iselect,m2,f1,output,m3);
   
@@ -2275,8 +2327,8 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
   /*  the remaining lines only apply to frequency calculations
       with cyclic symmetry, complex frequency and steady state calculations */
 
-  if((*nmethod!=2)&&(*nmethod!=13)&&(*nmethod!=5)&&(*nmethod!=6)&&(*nmethod!=7)){fclose(f1);return;}
-  if((*nmethod==5)&&(*mode==-1)){fclose(f1);return;}
+  if((*nmethod!=2)&&(*nmethod!=13)&&(*nmethod!=5)&&(*nmethod!=6)&&(*nmethod!=7)){SFREE(inumc);fclose(f1);return;}
+  if((*nmethod==5)&&(*mode==-1)){SFREE(inumc);fclose(f1);return;}
 
   /* storing the displacements in the nodes (magnitude, phase) */
   
@@ -2420,7 +2472,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 
   /* the remaining parts are for frequency calculations with cyclic symmetry only */
 
-  if((*nmethod!=2)&&(*nmethod!=13)){fclose(f1);return;}
+  if((*nmethod!=2)&&(*nmethod!=13)){SFREE(inumc);fclose(f1);return;}
 
   /* storing the maximum displacements of the nodes in the base sector
      (components, magnitude) */
@@ -2538,6 +2590,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 
   }
   
+  SFREE(inumc);
   fclose(f1);
   
   return;

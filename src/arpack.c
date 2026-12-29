@@ -49,6 +49,7 @@
 #endif
 
 void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+	    ITG *ielform,
 	    ITG *ne, 
 	    ITG *nodeboun, ITG *ndirboun, double *xboun, ITG *nboun, 
 	    ITG *ipompc, ITG *nodempc, double *coefmpc, char *labmpc, 
@@ -83,7 +84,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 	    double **clearinip,ITG *nmat,char *typeboun,
 	    ITG *ielprop,double *prop,char *orname,ITG *inewton,
 	    double *t0g,double *t1g,double *alpha,ITG *imastload,
-	    double *pmastload){
+	    double *pmastload,CcxElementState *element_state){
 
   /* calls the Arnoldi Package (ARPACK) */
   
@@ -92,6 +93,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 
   ITG *inum=NULL,k,ido,ldz,iparam[11],ipntr[14],lworkl,ngraph=1,im,
     info,rvec=1,*select=NULL,lfin,j,lint,iout,ielas=1,icmd=0,mt=mi[1]+1,
+    retry_count=0,retry_ncv=0,
     iinc=1,nev,ncv,mxiter,jrow,iprestrsav=0,nramp=-1,inoelsize,*inoel=NULL,
     mass[2]={1,1}, stiffness=1, buckling=0, rhsi=0, intscheme=0,noddiam=-1,
     coriolis=0,symmetryflag=0,inputformat=0,*ipneigh=NULL,*neigh=NULL,ne0,
@@ -122,7 +124,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     *au=NULL,*ad=NULL,*b=NULL,*aub=NULL,*adb=NULL,*pslavsurf=NULL,
     *pmastsurf=NULL,*cdn=NULL,*energyini=NULL,*energy=NULL,
     *cdnr=NULL,*cdni=NULL,*eme=NULL,alea=0.1,*smscale=NULL,*auw=NULL,
-    *aut=NULL,dtvol,wavespeed[*nmat],*dam=NULL,*damn=NULL,*errn=NULL;
+    *aut=NULL,dtvol,*wavespeed=NULL,*dam=NULL,*damn=NULL,*errn=NULL;
 
   FILE *f1;
 
@@ -367,7 +369,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 		   labmpc,nk,&memmpc_,&icascade,&maxlenmpc,
 		   kon,ipkon,lakon,ne,nactdof,icol,jq,&irow,isolver,
 		   neq,nzs,nmethod,ithermal,iperturb,mass,mi,ics,cs,
-		   mcs,mortar,typeboun,&iit,&network,iexpl,ielmat,matname);
+		   mcs,mortar,typeboun,&iit,&network,iexpl,ielmat,matname,ielform);
     }
   }
 
@@ -481,6 +483,10 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     dtset=fei[3];
     /* Allocate with ne0 (total elements including contact elements) to avoid out-of-bounds in calcstabletimeincvol */
     NNEW(smscale,double,ne0);
+    /* Keep this potentially large per-material scratch array off the stack.
+       Material counts can be large in generated models, and this array is
+       needed only for the explicit stable-time-increment calculation. */
+    NNEW(wavespeed,double,*nmat);
 	  
     FORTRAN(calcstabletimeincvol,(&ne0,elcon,nelcon,rhcon,nrhcon,alcon,
 				  nalcon,orab,ntmat_,ithermal,alzero,plicon,
@@ -489,6 +495,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 				  lakon,wavespeed,nmat,ipkon,co,kon,&dtvol,
 				  alpha,smscale,&dtset,&mscalmethod,mortar,
 				  jobnamef,iperturb));
+    SFREE(wavespeed);
 
       printf(" Explicit time integration: Volumetric COURANT initial stable time increment:%e\n\n",dtvol);
       if(dtset<dtvol){dtset=dtvol;}
@@ -512,7 +519,8 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
   NNEW(fext,double,neq[1]);
 
   if(*iperturb==0){
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -531,10 +539,11 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,NULL);
   }
   else{
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -553,7 +562,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,element_state);
 
     if(nasym==1){
       RENEW(au,double,nzs[2]+nzs[1]);
@@ -729,9 +738,11 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     NNEW(resid,double,neq[1]);
     NNEW(z,double,(long long)ncv*neq[1]);
     NNEW(workd,double,3*neq[1]);
+    NNEW(temp_array,double,neq[1]);
 
     /* for the limits: look for "ierr = -3" in dsaupd.f and dnaupd.f */
     
+arpack_restart:
     if(nasym==1){
 
       /* nev+2 <= ncv <= n */
@@ -769,8 +780,6 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
       FORTRAN(dsaupd,(&ido,bmat,&neq[1],which,&nev,&tol,resid,&ncv,z,&ldz,iparam,ipntr,workd,
 		      workl,&lworkl,&info));
     }
-    
-    NNEW(temp_array,double,neq[1]);
     
     while((ido==-1)||(ido==1)||(ido==2)){
       if(ido==-1){
@@ -895,11 +904,46 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 			iparam,ipntr,workd,workl,&lworkl,&info));
       }
     }
+
+    if((info==-9999)&&(nasym==0)&&(retry_count==0)){
+      retry_ncv=iparam[4];
+      if((retry_ncv>nev)&&(retry_ncv<ncv)&&(retry_ncv<=neq[1])){
+        printf(" *INFO in arpack: dsaupd could not extend the factorization; "
+               "restarting once with ncv=%" ITGFORMAT
+               " (from %" ITGFORMAT ")\n\n",retry_ncv,ncv);
+        ncv=retry_ncv;
+        lworkl=ncv*(8+ncv);
+        ido=0;
+        info=0;
+        for(j=0;j<11;j++){iparam[j]=0;}
+        for(j=0;j<14;j++){ipntr[j]=0;}
+        iparam[0]=1;
+        iparam[2]=mei[2];
+        iparam[3]=1;
+        iparam[6]=3;
+        retry_count++;
+        goto arpack_restart;
+      }
+    }
     
     if(info!=0){
       printf(" *ERROR in d[n,s]aupd: info=%" ITGFORMAT "\n",info);
-      printf("       # of converged eigenvalues=%" ITGFORMAT "\n\n",iparam[4]);
-    }         
+      if(info==-9999){
+        printf("       size of partial factorization=%" ITGFORMAT "\n\n",
+               iparam[4]);
+      }else{
+        printf("       # of converged eigenvalues=%" ITGFORMAT "\n\n",
+               iparam[4]);
+      }
+    }
+
+    if((info<0)||(iparam[4]<0)||(iparam[4]>nev)){
+      printf(" *ERROR in arpack: refusing eigenvalue extraction "
+             "(info=%" ITGFORMAT ", values=%" ITGFORMAT
+             ", requested=%" ITGFORMAT ")\n\n",
+             info,iparam[4],nev);
+      FORTRAN(stop,());
+    }
     
     NNEW(select,ITG,ncv);
     
@@ -1233,7 +1277,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 	      islavquadel,aut,irowt,jqt,&mortartrafoflag,
 	      &intscheme,physcon,dam,damn,iponoel);
     }
-    SFREE(eei);SFREE(stiini);SFREE(emeini);SFREE(vini);
+    SFREE(stiini);SFREE(emeini);SFREE(vini);
     if(*nener==1) SFREE(enerini);
 
     ++*kode;
@@ -1271,6 +1315,11 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 	  thicke,jobnamec,output,qfx,cdn,mortar,cdnr,cdni,nmat,
 	  ielprop,prop,sti,damn,&errn,accold);
     }
+
+    elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
+	  thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&freq,istep,&iinc,
+	  &j);
+    SFREE(eei);
 
     if(strcmp1(&filab[1044],"ZZS")==0){SFREE(ipneigh);SFREE(neigh);}
 

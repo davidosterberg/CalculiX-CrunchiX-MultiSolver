@@ -229,7 +229,7 @@
      &     ncmat_,intscheme,istep,iinc,ipompc(*),nodempc(3,*),
      &     nmpc,ikmpc(*),ilmpc(*),ne0,ndof,istartset(*),iendset(*),
      &     ialset(*),ntie,integerglob(*),nasym,nplicon(0:ntmat_,*),
-     &     nplkcon(0:ntmat_,*),npmat_,jjj,id,ig
+     &     nplkcon(0:ntmat_,*),npmat_,jjj,id,ig,ngp,iquad
 !     
       real*8 co(3,*),xl(3,20),veold(0:mi(2),*),rho,s(60,60),bodyfx(3),
      &     ff(60),elconloc(ncmat_),coords(3),p1(3),
@@ -242,15 +242,23 @@
      &     xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,xg(3,3),
      &     x(3,3),Ds(2,2),Qs(2,2),Qin(3,3),Dm(3,3),Db(3,3),Dc(3,3),
      &     Kp(18,18),Km(18,18),tmg(18,18),Kshell(18,18),dett,dettt,
-     &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),di,gpthick(3,2),
-     &     pres,fpres(18),Ae,elcon(0:ncmat_,ntmat_,*)
+     &     Mshell(18,18),Dmi(3,3),Dbi(3,3),Dsi(2,2),
+     &     ctangp(3,3,mi(1)),dsgp(3,mi(1)),fcor(18),kcor(18,18),
+     &     di,gpthick(mi(1),2),
+     &     Kgeo(18,18),Kpres(18,18),
+     &     pres,Ae,fpres(18),xcur(3,3),
+     &     elcon(0:ncmat_,ntmat_,*),penalty,
+     &     xcor(3,3),tmcor(3,3),tmgcor(18,18),vlcor(6,3),
+     &     qcor(18),qglob(18),Bm(3,18),Bb(3,18),area,
+     &     accnod(18),q(3),const
 !      
-      gpthick(1,1)=+1.d0
-      gpthick(2,1)= 0.d0
-      gpthick(3,1)=-1.d0
-      gpthick(1,2)=2.d0/6.d0
-      gpthick(2,2)=8.d0/6.d0
-      gpthick(3,2)=2.d0/6.d0 
+       ngp=ichar(lakonl(6:6))
+       call us3_thickness_quadrature(ngp,gpthick(1:ngp,:),iquad)
+       if(iquad.ne.0) then
+         write(*,*) '*ERROR in e_c3d_us3: US3 integration points must'
+         write(*,*) '       be between 3 and 20; received ',ngp
+         call exit(201)
+       endif
 !
       di=1.d0/3.d0
 !
@@ -261,7 +269,12 @@
 !     
 !     properties of the cross section
 !     
-      h    =prop(index+1)       ! user section porp.
+       h    =prop(index+1)       ! user section porp.
+       penalty=prop(index+2)     ! optional null-mode penalty factor
+       if(penalty.lt.0.d0) then
+         write(*,*) '*ERROR in e_c3d_US3: negative penalty factor'
+         call exit(201)
+       endif
       dett =h/2.d0
       dettt=h**3/8.d0
 !
@@ -275,30 +288,46 @@
         enddo
       enddo  
 !
-      call us3_csys(xg,tm,tmg)  ! e0-frame
-!call us3_csys_cr(xg,tm,tmg) !e0-frame
+      if(iperturb(2).eq.1) then
+        do i=1,nope
+          do j=1,3
+            vlcor(j,i)=vold(j,konl(i))
+            vlcor(j+3,i)=vold(j+3,konl(i))
+          enddo
+        enddo
+        call us3_corot_dofs(xg,vlcor,xcor,tmcor,tmgcor,qcor,qglob)
+        tm=tmcor
+        tmg=tmgcor
+      else
+        call us3_csys(xg,tm,tmg)  ! e0-frame
+      endif
 !
 ! nodal coordinates in e0-frame
 !
-      x(:,:)=0.d0
-      x(1,:)=matmul(tm,xg(1,:))
-      x(2,:)=matmul(tm,xg(2,:))
-      x(3,:)=matmul(tm,xg(3,:))
+      if(iperturb(2).eq.1) then
+        x=xcor
+      else
+        x(:,:)=0.d0
+        x(1,:)=matmul(tm,xg(1,:))
+        x(2,:)=matmul(tm,xg(2,:))
+        x(3,:)=matmul(tm,xg(3,:))
+      endif
 !
 !     displacements for 2nd order static and modal theory
 !
-      if(((iperturb(1).eq.1).or.(iperturb(2).eq.1)).and.
-     &     (stiffness.eq.1).and.(buckling.eq.0)) then
-        write(*,*) '*ERROR in e_c3d_US3: no second order'
-        write(*,*) '       calculation for this type of element'
-        call exit(201)
+!
+      if(buckling.eq.1) then
+        s(:,:)=0.d0
+        sm(:,:)=0.d0
+        call us3_Kg(x,stx(1,1,nelem),h,Kgeo)
+        do i=1,18
+          do j=1,18
+            sm(i,j)=Kgeo(i,j)
+          enddo
+        enddo
+        return
       endif
 !
-      if((buckling.eq.1).or.(coriolis.eq.1)) then
-        write(*,*) '*ERROR in e_c3d_US3: no buckling'
-        write(*,*) '       calculation for this type of element'
-        call exit(201)
-      endif      
 !
 !     material and orientation
 !
@@ -318,17 +347,39 @@
 !
       kode=nelcon(1,imat)
 !
-      if(kode.eq.2) then
+      if((kode.eq.2).or.(kode.eq.-51)) then
         mattyp=1
       else
         mattyp=0
+      endif
+      if((kode.eq.-50).or.(kode.eq.-52)) then
+        write(*,*) '*ERROR in e_c3d_us3: unsupported material law'
+        write(*,*) '       US3 supports elastic or rate-independent J2'
+        write(*,*) '       isotropic plasticity only (not -50/-52)'
+        call exit(201)
+      endif
+      if(kode.eq.-51) then
+        if(nplkcon(1,imat).gt.0) then
+          write(*,*) '*ERROR in e_c3d_us3: US3 J2 does not support'
+          write(*,*) '       kinematic hardening'
+          call exit(201)
+        endif
+        if(ithermal(1).ne.0) then
+          write(*,*) '*ERROR in e_c3d_us3: thermal J2 is not'
+          write(*,*) '       supported for US3'
+          call exit(201)
+        endif
       endif
 !
       Dm(:,:)=0.d0
       Db(:,:)=0.d0
       Ds(:,:)=0.d0
-      do jjj=1,3                ! workaround for thermals
-        istiff=1
+       do jjj=1,ngp              ! material data at each thickness point
+        if(kode.eq.-51) then
+          istiff=0
+        else
+          istiff=1
+        endif
 !     
 !     in materialdata_me the following data are calculated:
 !     - the tangent stiffness, taken from resultsmech.f
@@ -347,25 +398,85 @@
      &       plconloc,mi(1),dtime,jjj,
      &       xstiff,ncmat_,iperturb)
 !
-        e=stiff(1)
-        un=stiff(2)
-!
-        call us3_linel_Qi(e,un,Qin,Qs) 
-        Dm=Dm+Qin*gpthick(jjj,2)*dett
-        Db=Db+Qin*((gpthick(jjj,1))**2)*gpthick(jjj,2)*dettt 
-        Ds=Ds+Qs*gpthick(jjj,2)*dett 
+        if(kode.eq.-51) then
+          e=elconloc(1)
+          un=elconloc(2)
+          call us3_linel_Qi(e,un,Qin,Qs)
+          Dmi(1,1)=xstiff(1,jjj,nelem)
+          Dmi(1,2)=xstiff(2,jjj,nelem)
+          Dmi(2,1)=Dmi(1,2)
+          Dmi(2,2)=xstiff(3,jjj,nelem)
+          Dmi(1,3)=xstiff(4,jjj,nelem)
+          Dmi(3,1)=Dmi(1,3)
+          Dmi(2,3)=xstiff(5,jjj,nelem)
+          Dmi(3,2)=Dmi(2,3)
+          Dmi(3,3)=xstiff(6,jjj,nelem)
+          ctangp(:,:,jjj)=Dmi(:,:)
+        else
+          e=stiff(1)
+          un=stiff(2)
+          call us3_linel_Qi(e,un,Qin,Qs)
+          Dmi(:,:)=Qin(:,:)
+        endif
+        Dm=Dm+Dmi*gpthick(jjj,2)*dett
+        Db=Db+Dmi*((gpthick(jjj,1))**2)*gpthick(jjj,2)*dettt
+        Ds=Ds+Qs*gpthick(jjj,2)*dett
       enddo   
 !
 !   stiffness matrix (6 dofs 3 nodes -> 18x18)  
 !
-      call us3_Kp(x,Db,Ds,Kp)   ! plate part (CS-DSG)   - in e0-frame
-      call us3_Km(x,Km,Qin,h)   ! membrane part (ANDES) - in e0-frame
-      Kshell=Km + Kp
+       call us3_Kp(x,Db,Ds,penalty,Kp)
+        if(kode.eq.-51) then
+          call bm_ANDES(x,Bm,Qin,h,di,di)
+          call us3_Bb(x(:,1),x(:,2),Bb)
+          call us3_ae(x,area)
+!         Match the elastic stabilization used by the internal force.
+          call us3_Kp(x,Qin*h**3/12.d0,Ds,penalty,Kp)
+          call us3_Km(x,Km,Qin,h)
+          dsgp(:,:)=0.d0
+          call us3_j2_shell_terms(Bm,Bb,Qin,ctangp,dsgp,h,area,
+     &         fcor,kcor,ngp,gpthick(1:ngp,:))
+          Km=Km+kcor
+       else
+         call us3_Km(x,Km,Qin,h)
+       endif
+       Kshell=Km + Kp
 !
       call us3_M(x,h,rho,Mshell)
 !
       Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+c       Add the initial-stress contribution to perturbation and
+c       NLGEOM tangents. us3_Kg returns the negative geometric
+c       stiffness used by the linear buckling eigenproblem.
+c       Subtracting it adds the internal-force geometric tangent.
+c       Use sti, the persistent stress field; stx is freed before
+c       tangent assembly.
+        call us3_Kg(x,sti(1,1,nelem),h,Kgeo)
+        Kgeo=matmul(matmul(transpose(tmg),Kgeo),tmg)
+        Kshell=Kshell-Kgeo
+      endif
       Mshell=matmul(matmul(transpose(tmg),Mshell),tmg)
+!
+!     centrifugal-load stiffness, matching the continuum-element
+!     tangent: rho*N_i*N_j*omega**2*(axis*axis^T-I).
+!
+      if((stiffness.eq.1).and.(mass.eq.1).and.(omx.gt.0.d0)) then
+        do i=1,3
+          do j=1,3
+            do k=1,3
+              do kk=1,3
+                i1=(i-1)*6+k
+                id=(j-1)*6+kk
+                const=p2(k)*p2(kk)
+                if(k.eq.kk) const=const-1.d0
+                Kshell(i1,id)=Kshell(i1,id)+
+     &               omx*Mshell(i1,id)*const
+              enddo
+            enddo
+          enddo
+        enddo
+      endif
 !
       do i=1,18
         do j=1,18
@@ -374,32 +485,67 @@
         enddo
       enddo 
 !     
-!     pressure loads defined y/n
+!     initialize the distributed-load right hand side before adding
+!     body and pressure contributions.
 !     
-      if(rhsi.eq.1) then
-        if(idist.ne.0) then
-          ff(:)=0.d0
-        endif
+      if((rhsi.eq.1).and.(idist.ne.0)) ff(:)=0.d0
+!
+!     body forces: apply the consistent shell mass matrix to the
+!     translational acceleration field. Centrifugal acceleration is
+!     linear in position, so nodal interpolation is exact for US3.
+!
+      if((rhsi.eq.1).and.(nbody.ne.0)) then
+        accnod(:)=0.d0
+        do i=1,3
+          q(:)=co(:,konl(i))
+          if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+            q(:)=q(:)+vold(1:3,konl(i))
+          endif
+          do j=1,3
+            accnod((i-1)*6+j)=bodyfx(j)
+          enddo
+          if(omx.gt.0.d0) then
+            q(:)=q(:)-p1(:)
+            const=q(1)*p2(1)+q(2)*p2(2)+q(3)*p2(3)
+            do j=1,3
+              accnod((i-1)*6+j)=accnod((i-1)*6+j)+
+     &             omx*(q(j)-const*p2(j))
+            enddo
+          endif
+        enddo
+        do i=1,18
+          do j=1,18
+            ff(i)=ff(i)+Mshell(i,j)*accnod(j)
+          enddo
+        enddo
       endif
 !     
-      if(nload.gt.0) then       ! idlist=1 distributed loads defined
-!
+      if(nload.gt.0) then
         call nident2(nelemload,nelem,nload,id)
-! 
-! *SURFACE arg (sideload 1 NEG, 2 POS):
-!
-c     ff(:)=0.d0
-        if(sideload(id)(1:2).eq.'P2') then
-          pres=-xload(1,id)
-        elseif(sideload(id)(1:2).eq.'P1') then
-          pres=+xload(1,id) 
+        if((id.gt.0).and.(nelemload(1,id).eq.nelem)) then
+          pres=0.d0
+          if(sideload(id)(1:2).eq.'P2') then
+            pres=-xload(1,id)
+          elseif((sideload(id)(1:2).eq.'P1').or.
+     &           (sideload(id)(1:2).eq.'P ')) then
+            pres=xload(1,id)
+          endif
+          if(pres.ne.0.d0) then
+            do i=1,3
+              do j=1,3
+                xcur(i,j)=co(j,konl(i))+vold(j,konl(i))
+              enddo
+            enddo
+            call us3_follower_pressure(xcur,pres,fpres,Kpres)
+            if(rhsi.eq.1) then
+              ff(1:18)=ff(1:18)+fpres
+            endif
+            if(stiffness.eq.1) then
+              Kpres=0.5d0*(Kpres+transpose(Kpres))
+              s(1:18,1:18)=s(1:18,1:18)-Kpres
+            endif
+          endif
         endif
-!
-        call us3_ae(x,Ae)       ! element area
-        ff(3)=di*Ae*pres
-        ff(9)=di*Ae*pres
-        ff(15)=di*Ae*pres
-!
       endif
 !
       return

@@ -29,7 +29,10 @@
      &     integerglob,doubleglob,tieset,istartset,iendset,ialset,ntie,
      &     nasym,pslavsurf,pmastsurf,mortar,clearini,ielprop,prop,
      &     kscale,smscalel,mscalmethod,set,nset,islavquadel,aute,
-     &     irowte,jqte,mortartrafoflag,imastload,pmastload)
+     &     irowte,jqte,mortartrafoflag,imastload,pmastload,
+     &     element_state_values,element_state_offset,
+     &     element_state_length,element_state_schema,
+     &     element_state_enabled)
 !     
 !     computation of the element matrix and rhs for the element with
 !     the topology in konl
@@ -53,6 +56,10 @@
       implicit none
 !     
       integer mass,stiffness,buckling,rhsi,coriolis
+      integer*8 element_state_offset(*),element_state_length(*),
+     &     element_state_schema(*)
+      integer element_state_enabled
+      integer*8 state_offset_local,state_length_local,state_schema_local
 !     
       logical interfaceload,faceident
 !     
@@ -79,7 +86,8 @@
      &     node1,node2,irowtf(16),jqtf(9),j2,mortartrafoflag,jface,
      &     indexs,igs,ids,imastload(2,*)
 !     
-      real*8 co(3,*),xl(3,20),shp(4,20),xs2(3,7),veold(0:mi(2),*),
+      real*8 co(3,*),element_state_values(*),xl(3,20),shp(4,20),
+     &     xs2(3,7),veold(0:mi(2),*),
      &     s(60,60),w(3,3),p1(3),p2(3),bodyf(3),bodyfx(3),ff(60),
      &     bf(3),q(3),shpj(4,20),elcon(0:ncmat_,ntmat_,*),t(3),
      &     rhcon(0:1,ntmat_,*),xkl(3,3),eknlsign,reltime,prop(*),
@@ -132,6 +140,46 @@
       summass=0.d0
 !     
       indexe=ipkon(nelem)
+      if(lakonl(1:2).eq.'S3') then
+         state_offset_local=0
+         state_length_local=0
+         state_schema_local=0
+         if(element_state_enabled.ne.0) then
+           state_offset_local=element_state_offset(nelem)
+           state_length_local=element_state_length(nelem)
+           state_schema_local=element_state_schema(nelem)
+         endif
+         call e_c3d_mitc3p(co,vold,kon,indexe,nelem,s,sm,ff,elcon,
+     &       nelcon,
+     &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
+     &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
+     &       mass,nmethod,buckling,rhsi,stx,sti,
+     &       prop(ielprop(nelem)+1),nload,nelemload,sideload,xload,
+     &       nbody,p1,omx,p2,coriolis,bodyfx,element_state_values,
+     &       state_offset_local,state_length_local,state_schema_local)
+        return
+      endif
+      if(lakonl(1:2).eq.'S4') then
+        state_offset_local=0
+        state_length_local=0
+        state_schema_local=0
+        if(element_state_enabled.ne.0) then
+          state_offset_local=element_state_offset(nelem)
+          state_length_local=element_state_length(nelem)
+          state_schema_local=element_state_schema(nelem)
+        endif
+        call e_c3d_mitc4p(co,vold,kon,indexe,nelem,s,sm,ff,elcon,nelcon,
+     &       rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,
+     &       orab,ntmat_,t0,t1,ithermal,iperturb,plicon,nplicon,plkcon,
+     &       nplkcon,npmat_,xstiff,ncmat_,mi,dtime,matname,thicke,
+     &       mass,nmethod,buckling,rhsi,stx,sti,
+     &       prop(ielprop(nelem)+1),
+     &       nload,nelemload,sideload,xload,nbody,p1,
+     &       omx,p2,coriolis,bodyfx,element_state_values,
+     &       state_offset_local,state_length_local,state_schema_local)
+        return
+      endif
 c     Bernhardi start
       if(lakonl(1:5).eq.'C3D8I') then
         nope=11

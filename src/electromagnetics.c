@@ -469,7 +469,7 @@ void electromagnetics(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,
 	     &adb,&aub,ithermalact,iperturb,mass,mi,iexpl,&mortar,
              typeboun,&cv,&cvini,&iit,network,itiefac,&ne0,&nkon0,
 	     nintpoint,islavsurf,pmastsurf,tieset,ntie,&num_cpus,
-	     ielmat,matname);
+	     ielmat,matname,NULL);
   
   /* invert nactdof */
   
@@ -514,7 +514,8 @@ void electromagnetics(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,
   NNEW(ad,double,neq[1]);
   NNEW(au,double,nzs[1]);
   
-  mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xbounold,nboun,
+  mafillsmmain(co,nk,kon,ipkon,lakon,NULL,ne,nodeboun,ndirboun,xbounold,
+               nboun,
 	       ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforcact,
 	       &null,nelemload,sideload,xloadact,&null,xbodyact,ipobody,
 	       &null,cgr,ad,au,fext,nactdof,icol,jq,irow,neq,nzl,
@@ -532,7 +533,7 @@ void electromagnetics(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,
 	       pmastsurf,&mortar,clearini,ielprop,prop,&ne0,fnext,&kscale,
 	       iponoeln,inoeln,network,ntrans,inotr,trab,smscale,&mscalmethod,
 	       set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-	       imastload,pmastload);
+	       imastload,pmastload,NULL);
   
   if(nmethodact==0){
       

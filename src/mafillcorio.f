@@ -26,7 +26,8 @@
      &  t0,t1,ithermal,prestr,
      &  iprestr,vold,iperturb,sti,nzs,stx,adb,aub,iexpl,plicon,
      &  nplicon,plkcon,nplkcon,xstiff,npmat_,dtime,
-     &  matname,mi,ncmat_,ttime,time,istep,iinc,ibody,ielprop,prop)
+     &  matname,thicke,mi,ncmat_,ttime,time,istep,iinc,ibody,ielprop,
+     &  prop)
 !
 !     filling the damping matrix in spare matrix format (sm)
 !
@@ -41,10 +42,11 @@
      &  ilmpc(*),ikboun(*),ilboun(*),mi(*),nactdof(0:mi(2),*),konl(20),
      &  irow(*),nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),
      &  ielorien(mi(3),*),ipkon(*),ipobody(2,*),nbody,ibody(3,*),
-     &  nk,ne,nboun,nmpc,nforc,nload,neq(2),nzl,nmethod,icolumn,
-     &  ithermal(*),iprestr,iperturb(*),nzs(3),i,j,k,l,m,idist,jj,
-     &  ll,id,id1,id2,ist,ist1,ist2,index,jdof1,jdof2,idof1,idof2,
-     &  mpc1,mpc2,index1,index2,node1,node2,ielprop(*),kk,
+     &  nk,ne,nboun,nmpc,nforc,nload,neq(2),nzl,nmethod,
+     &  icolumn,ithermal(*),iprestr,iperturb(*),nzs(3),i,j,k,l,m,
+     &  idist,jj,ll,id,id1,id2,ist,ist1,ist2,index,jdof1,jdof2,
+     &  idof1,idof2,mpc1,mpc2,index1,index2,node1,node2,ielprop(*),
+     &  kk,ndpn,ndof,ius3,imat,
      &  ntmat_,indexe,nope,norien,iexpl,i0,ncmat_,istep,iinc,
      &  nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_
 !
@@ -53,7 +55,10 @@
      &  vold(0:mi(2),*),s(60,60),ff(60),prop(*),dd,
      &  sti(6,mi(1),*),sm(60,60),stx(6,mi(1),*),adb(*),aub(*),
      &  elcon(0:ncmat_,ntmat_,*),rhcon(0:1,ntmat_,*),
-     &  alcon(0:6,ntmat_,*),alzero(*),orab(7,*),xbody(7,*),cgr(4,*)
+     &  alcon(0:6,ntmat_,*),alzero(*),orab(7,*),xbody(7,*),cgr(4,*),
+     &  xgmitc(4,3),xgmitc3(3,3),rho,h,cm(24,24),
+     &  cm3(18,18),thicke(mi(3),*),hnmitc(4),zcg,rrot,
+     &  xrmitc(4,3),xrmitc3(3,3),anmitc(3,4)
 !
       real*8 plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &  xstiff(27,mi(1),*)
@@ -87,22 +92,52 @@
 !
         if(ipkon(i).lt.0) cycle
         indexe=ipkon(i)
+        ius3=0
 c     Bernhardi start
-        if(lakon(i)(1:5).eq.'C3D8I') then
+         if(lakon(i)(1:3).eq.'US3') then
+            nope=3
+            ndpn=6
+            ndof=18
+            ius3=1
+         elseif(lakon(i)(1:2).eq.'S4') then
+            nope=4
+            ndpn=6
+            ndof=24
+            ius3=2
+         elseif(lakon(i)(1:2).eq.'S3') then
+            nope=3
+            ndpn=6
+            ndof=18
+            ius3=3
+        elseif(lakon(i)(1:5).eq.'C3D8I') then
            nope=11
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:4).eq.'2') then
 c     Bernhardi end
            nope=20
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:4).eq.'8') then
            nope=8
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:5).eq.'10') then
            nope=10
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:4).eq.'4') then
            nope=4
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:5).eq.'15') then
            nope=15
+           ndpn=3
+           ndof=3*nope
         elseif(lakon(i)(4:4).eq.'6') then
            nope=6
+           ndpn=3
+           ndof=3*nope
         else
            cycle
         endif
@@ -131,27 +166,73 @@ c     Bernhardi end
            if(index.eq.0) cycle loop
         enddo
 !     
-        call e_corio(co,nk,konl,lakon(i),p1,p2,om,bodyf,nbody,s,sm,ff,i,
-     &          elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
+          if(ius3.eq.1) then
+             imat=ielmat(1,i)
+             call us3_corio(co,konl,p2,om,
+     &           rhcon(1,1,imat),prop(ielprop(i)+1),s)
+           elseif(ius3.eq.2) then
+             imat=ielmat(1,i)
+             do j=1,4
+                xgmitc(j,:)=co(:,konl(j))
+             enddo
+             call mitc_section_mass(rhcon,ntmat_,mi,ielmat(1,i),
+     &            thicke(1,ipkon(i)+1),4,hnmitc,rho,zcg,rrot)
+             h=0.25d0*sum(hnmitc(1:4))
+             xrmitc=xgmitc
+             call mitc_midsurface(4,i,xrmitc,hnmitc,
+     &            prop(ielprop(i)+1),xgmitc,anmitc)
+             do j=1,4
+               anmitc(:,j)=(zcg-prop(ielprop(i)+1))*hnmitc(j)*
+     &              anmitc(:,j)
+             enddo
+             cm=0.d0
+             call mitc4p_coriolis(xgmitc,rho,h,om,p2,0.d0,cm)
+             call mitc_arm_transform(4,anmitc,cm)
+              s=0.d0
+              s(1:24,1:24)=cm
+           elseif(ius3.eq.3) then
+              imat=ielmat(1,i)
+              do j=1,3
+                 xgmitc3(j,:)=co(:,konl(j))
+              enddo
+              call mitc_section_mass(rhcon,ntmat_,mi,ielmat(1,i),
+     &             thicke(1,ipkon(i)+1),3,hnmitc,rho,zcg,rrot)
+              h=sum(hnmitc(1:3))/3.d0
+              xrmitc3=xgmitc3
+              call mitc_midsurface(3,i,xrmitc3,hnmitc,
+     &             prop(ielprop(i)+1),xgmitc3,anmitc)
+              do j=1,3
+                anmitc(:,j)=(zcg-prop(ielprop(i)+1))*hnmitc(j)*
+     &               anmitc(:,j)
+              enddo
+              cm3=0.d0
+              call mitc3p_coriolis(xgmitc3,rho,h,om,p2,0.d0,cm3)
+              call mitc_arm_transform(3,anmitc,cm3)
+              s=0.d0
+              s(1:18,1:18)=cm3
+           else
+         call e_corio(co,nk,konl,lakon(i),p1,p2,om,bodyf,nbody,s,sm,
+     &          ff,i,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
      &          alzero,ielmat,ielorien,norien,orab,ntmat_,
      &          t0,t1,ithermal,vold,iperturb,
      &          nelemload,sideload,xload,nload,idist,sti,stx,
      &          iexpl,plicon,nplicon,plkcon,nplkcon,xstiff,npmat_,
      &          dtime,matname,mi(1),ncmat_,ttime,time,istep,iinc,
      &          nmethod,ielprop,prop)
+         endif
 !
-        do jj=1,3*nope
+         do jj=1,ndof
 !
-          j=(jj-1)/3+1
-          k=jj-3*(j-1)
+           j=(jj-1)/ndpn+1
+           k=jj-ndpn*(j-1)
 !
           node1=kon(indexe+j)
           jdof1=nactdof(k,node1)
 !
-          do ll=jj,3*nope
+           do ll=jj,ndof
 !
-            l=(ll-1)/3+1
-            m=ll-3*(l-1)
+             l=(ll-1)/ndpn+1
+             m=ll-ndpn*(l-1)
 !
             node2=kon(indexe+l)
             jdof2=nactdof(m,node2)

@@ -35,7 +35,7 @@ void remastruct(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 		char *typeboun,double **cvp,double **cvinip,ITG *iit,
 		ITG *network,ITG *itiefac,ITG *ne0,ITG *nkon0,ITG *nintpoint,
 		ITG *islavsurf,double *pmastsurf,char*tieset,ITG *ntie,
-		ITG *num_cpus,ITG *ielmat,char *matname){
+		ITG *num_cpus,ITG *ielmat,char *matname,ITG *ielform){
 
   /* reconstructs the nonzero locations in the stiffness and mass
      matrix after a change in MPC's */
@@ -97,7 +97,7 @@ void remastruct(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
     //   printf(" Maximal possible contact elements = %d\n\n",netot-*ne0);
     
-    mastruct(nk,kontot,ipkontot,lakontot,&netot,nodeboun,ndirboun,nboun,
+    mastruct(nk,kontot,ipkontot,lakontot,ielform,&netot,nodeboun,ndirboun,nboun,
 	     ipompc,nodempc,nmpc,nactdof,icol,jq,&mast1,&irow,isolver,neq,
 	     ikmpc,ilmpc,ipointer,nzs,nmethod,ithermal,
 	     ikboun,ilboun,iperturb,mi,mortar,typeboun,labmpc,
@@ -109,7 +109,7 @@ void remastruct(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
     /* take actual contact elements into account */
       
-    mastruct(nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,nboun,ipompc,
+    mastruct(nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,nboun,ipompc,
 	     nodempc,nmpc,nactdof,icol,jq,&mast1,&irow,isolver,neq,
 	     ikmpc,ilmpc,ipointer,nzs,nmethod,ithermal,
 	     ikboun,ilboun,iperturb,mi,mortar,typeboun,labmpc,

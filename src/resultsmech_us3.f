@@ -218,7 +218,7 @@
      &     nal,icmd,ihyper,nmethod,kode,imat,iorien,ielas,
      &     istiff,ncmat_,nstate_,ikin,ielprop(*),
      &     nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,calcul_fn,
-     &     calcul_cauchy,calcul_qa,index,node,jjj,j1,j2
+     &     calcul_cauchy,calcul_qa,index,node,jjj,j1,j2,ngp,iquad
      !     
       real*8 co(3,*),v(0:mi(2),*),stiini(6,mi(1),*),
      &     stx(6,mi(1),*),xl(3,20),vl(0:mi(2),20),stre(6),prop(*),
@@ -239,9 +239,13 @@
      &     Ds(2,2),Qs(2,2),Qin(3,3),Dm(3,3),Db(3,3),temp_grad0,
      &     Kp(18,18),Km(18,18),tmg(18,18),Kshell(18,18),
      &     alp(3),temp_grad,thick_gp(2),ftherm(18),beta(6),
-     &     d3,Ae,tmt(3,3),Ys(2),Emf(3),gpthick(3,2),
+     &     d3,Ae,tmt(3,3),Ys(2),Emf(3),gpthick(mi(1),2),
      &     Ethm(3),Ethf(3),Em(3),Ef(3),alph6(6),t0g(2,*),t1g(2,*),
-     &     Dsi(2,2),Dmi(3,3),Dbi(3,3),di,dett,dettt
+     &     Dsi(2,2),Dmi(3,3),Dbi(3,3),di,dett,dettt,penalty
+      real*8 ctan(3,3),epfold(4),epfnew(4),epold,epnew,
+     &     fintlocal(18),stress2d(3),dsig(3,mi(1)),dbelastic(3,3),
+     &     ctangp(3,3,mi(1)),fcor(18),kcor(18,18)
+      integer iplast,ierrj2,istate
 !
       nope=3 
 !
@@ -250,12 +254,13 @@
       Bm(:,:)=0.d0
       beta(:)=0.d0
 !
-      gpthick(1,1)=+1.d0
-      gpthick(2,1)= 0.d0
-      gpthick(3,1)=-1.d0
-      gpthick(1,2)=2.d0/6.d0
-      gpthick(2,2)=8.d0/6.d0
-      gpthick(3,2)=2.d0/6.d0   
+       ngp=ichar(lakon(i)(6:6))
+       call us3_thickness_quadrature(ngp,gpthick(1:ngp,:),iquad)
+       if(iquad.ne.0) then
+         write(*,*) '*ERROR in resultsmech_us3: US3 integration points'
+         write(*,*) '       must be between 3 and 20; received ',ngp
+         call exit(201)
+       endif
 !
       di=1.d0/3.d0
 !
@@ -263,8 +268,9 @@
 !
 ! properties of the shell section
 !
-      index=ielprop(i)
-      h=prop(index+1)
+       index=ielprop(i)
+       h=prop(index+1)
+       penalty=prop(index+2)
       dett=h/2.d0
       dettt=h**3/8.d0
 !
@@ -287,10 +293,28 @@
 !
       kode=nelcon(1,imat)
 !
-      if(kode.eq.2) then
+      if((kode.eq.2).or.(kode.eq.-51)) then
         mattyp=1
       else
         mattyp=0
+      endif
+      if((kode.eq.-50).or.(kode.eq.-52)) then
+        write(*,*) '*ERROR in resultsmech_us3: unsupported material law'
+        write(*,*) '       US3 supports elastic or rate-independent J2'
+        write(*,*) '       isotropic plasticity only (not -50/-52)'
+        call exit(201)
+      endif
+      if(kode.eq.-51) then
+        if(nplkcon(1,imat).gt.0) then
+          write(*,*) '*ERROR: unsupported US3 J2 option'
+          write(*,*) '       kinematic hardening'
+          call exit(201)
+        endif
+        if(ithermal(1).ne.0) then
+          write(*,*) '*ERROR in resultsmech_us3: thermal J2 is not'
+          write(*,*) '       supported for US3'
+          call exit(201)
+        endif
       endif
 !
 !     computation of the coordinates and displacements of the local nodes
@@ -312,8 +336,22 @@
       endif
 !
 ! e0-frame base tm (3x3) -> tmg (18x18)
-      call us3_csys(xg,tm,tmg)  ! | call us3_csys_cr(xg,tm,tmg)
-      call us3_xu(x,ushell,ueg,xg,tm,vl(1:6,1:3)) ! coords,displ in e0-frame & global displ
+      if(iperturb(2).eq.1) then
+        call us3_corot_dofs(xg,vl(1:6,1:3),x,tm,tmg,ushell,ueg)
+      else
+        call us3_csys(xg,tm,tmg)
+        call us3_xu(x,ushell,ueg,xg,tm,vl(1:6,1:3))
+      endif
+!     q contains the nodal forces per element; initialization of q
+!
+      if((iperturb(1).ge.2).or.((iperturb(1).le.0).and.(iout.lt.1)))
+     &     then
+        do m1=1,nope
+          do m2=0,mi(2)
+            q(m2,m1)=fn(m2,konl(m1))
+          enddo
+        enddo
+      endif
 !
 !  stress and strains
 !
@@ -323,18 +361,13 @@
       Dm(:,:)=0.d0
       Db(:,:)=0.d0
       Ds(:,:)=0.d0
+      dsig(:,:)=0.d0
 !
-      do jjj=1,3              ! ----  start loop gauss points ----
+       do jjj=1,ngp            ! ----  start thickness points ----
 !
 ! natural coordinates z-dirc. -1,0,1
 !
-        if(jjj.eq.1) then
-          aa=-0.5d0*h
-        elseif(jjj.eq.2) then
-          aa=0.d0
-        else
-          aa=0.5d0*h
-        endif
+        aa=0.5d0*h*gpthick(jjj,1)
 !
         if(ithermal(1).ne.0) then
           t0l=(t0(konl(1))+t0(konl(2))+t0(konl(3)))/3.d0
@@ -343,6 +376,7 @@
      &         +temp_grad*aa
         endif
 !
+        kode=nelcon(1,imat)
         istiff=0
         call us3_materialdata_me(elcon,nelcon,rhcon,nrhcon,alcon,
      &       nalcon,imat,amat,iorien,pgauss,orab,ntmat_,
@@ -369,21 +403,22 @@
         endif
 !
         call us3_linel_Qi(e,un,Qin,Qs) 
-        Dm=Dm+Qin*gpthick(jjj,2)*dett
-        Db=Db+Qin*((gpthick(jjj,1))**2)*gpthick(jjj,2)*dettt
-        Ds=Ds+Qs*gpthick(jjj,2)*dett 
+        iplast=0
+        if(kode.eq.-51) iplast=1
 !
 !  save elastic constants in xstff -> e_c3d_us3
 !
 ! material data; for linear elastic materials
 ! this includes the calculation of the stiffness
 ! matrix 
-        kode=2
-        call linel(kode,mattyp,beta,eme,stre,stiff,elconloc,
-     &       iorien,orab,pgauss,ncmat_,nalcon,imat,ithermal,iperturb)
-        do m1=1,21
-          xstiff(m1,jjj,i)=stiff(m1) ! elas for each gp saved in xstiff    
-        enddo
+        if(iplast.eq.0) then
+          kode=2
+          call linel(kode,mattyp,beta,eme,stre,stiff,elconloc,
+     &         iorien,orab,pgauss,ncmat_,nalcon,imat,ithermal,iperturb)
+          do m1=1,21
+            xstiff(m1,jjj,i)=stiff(m1)
+          enddo
+        endif
 !
         call bm_ANDES(x,Bm,Qin,h,di,di)
 !
@@ -423,8 +458,48 @@
         eme(5,jjj,i)=Ys(2)
         eme(6,jjj,i)=Ys(1)        
 !
-        Smf=matmul(Qin,Emf) 
+        if(iplast.eq.1) then
+          epold=xstateini(1,jjj,i)
+          epfold(1)=xstateini(2,jjj,i)
+          epfold(2)=xstateini(3,jjj,i)
+          epfold(3)=xstateini(4,jjj,i)
+          epfold(4)=xstateini(5,jjj,i)
+          call us3_j2_plane_stress(e,un,plconloc,Emf,epold,
+     &         epfold,ielas,Smf,ctan,epnew,epfnew,ierrj2)
+          if(ierrj2.ne.0) then
+            write(*,*) '*ERROR in resultsmech_us3: J2 return map failed'
+            write(*,*) '       element, thickness point, error:',i,
+     &           jjj,ierrj2
+            call exit(201)
+          endif
+          do istate=1,nstate_
+            xstate(istate,jjj,i)=xstateini(istate,jjj,i)
+          enddo
+          xstate(1,jjj,i)=epnew
+          xstate(2,jjj,i)=epfnew(1)
+          xstate(3,jjj,i)=epfnew(2)
+          xstate(4,jjj,i)=epfnew(3)
+          xstate(5,jjj,i)=epfnew(4)
+          xstiff(1,jjj,i)=ctan(1,1)
+          xstiff(2,jjj,i)=ctan(1,2)
+          xstiff(3,jjj,i)=ctan(2,2)
+          xstiff(4,jjj,i)=ctan(1,3)
+          xstiff(5,jjj,i)=ctan(2,3)
+          xstiff(6,jjj,i)=ctan(3,3)
+          dsig(:,jjj)=Smf-matmul(Qin,Emf)
+        else
+          Smf=matmul(Qin,Emf)
+        endif
         tau=matmul(Qs,Ys)
+        if(iplast.eq.1) then
+          Dmi(:,:)=ctan(:,:)
+          ctangp(:,:,jjj)=ctan(:,:)
+        else
+          Dmi(:,:)=Qin(:,:)
+        endif
+        Dm=Dm+Dmi*gpthick(jjj,2)*dett
+        Db=Db+Dmi*((gpthick(jjj,1))**2)*gpthick(jjj,2)*dettt
+        Ds=Ds+Qs*gpthick(jjj,2)*dett
 !
         stx(1,jjj,i)=Smf(1)   ! sxx
         stx(2,jjj,i)=Smf(2)   ! syy
@@ -449,7 +524,7 @@
         call us3_ae(x,Ae)       ! element area
         ftherm(:)=0.d0
 !
-        do k=1,3
+         do k=1,ngp
 !
           t0l=((t0(1)+t0(2)+t0(3))/3.d0) !+temp_grad0*0.5*h*gpthick(k,1)
           t1l=((t1(1)+t1(2)+t1(3))/3.d0) !+temp_grad*0.5*h*gpthick(k,1)
@@ -492,11 +567,22 @@
 !
 !   stiffness matirx (6 dofs 3 nodes -> 18x18)  
 !
-        call us3_Kp(x,Db,Ds,Kp) ! plate part (CS-DSG) - in e0-frame
-        call us3_Km(x,Km,Dm/h,h) ! membrane part (ANDES) - in e0-frame
-!
-        Kshell=matmul(matmul(transpose(tmg),(Km+Kp)),tmg)      
-        fintg=matmul(Kshell,ueg)
+        if(nelcon(1,imat).eq.-51) then
+          call us3_ae(x,Ae)
+          call us3_Kp(x,Qin*h**3/12.d0,Ds,penalty,Kp)
+          call us3_Km(x,Km,Qin,h)
+          Kshell=matmul(matmul(transpose(tmg),(Km+Kp)),tmg)
+          fintg=matmul(Kshell,ueg)
+          call us3_j2_shell_terms(Bm,Bb,Qin,ctangp,dsig,h,Ae,
+     &         fcor,kcor,ngp,gpthick(1:ngp,:))
+          fintlocal=fcor
+          fintg=fintg+matmul(transpose(tmg),fintlocal)
+        else
+          call us3_Kp(x,Db,Ds,penalty,Kp)
+          call us3_Km(x,Km,Dm/h,h)
+          Kshell=matmul(matmul(transpose(tmg),(Km+Kp)),tmg)
+          fintg=matmul(Kshell,ueg)
+        endif
         do k=1,nope
           konl(k)=kon(indexe+k)
           do j=1,3

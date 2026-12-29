@@ -16,8 +16,8 @@
 !     along with this program; if not, write to the Free Software
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !     
-      subroutine mafillsm(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,
-     &     xboun,nboun,
+      subroutine mafillsm(co,nk,kon,ipkon,lakon,
+     &     ielform,ne,nodeboun,ndirboun,xboun,nboun,
      &     ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
      &     nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
      &     ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -34,7 +34,9 @@
      &     mortar,clearini,ielprop,prop,ne0,fnext,nea,neb,kscale,
      &     iponoeln,inoeln,network,smscale,mscalmethod,set,nset,
      &     islavquadel,aut,irowt,jqt,mortartrafoflag,imastload,
-     &     pmastload)
+     &     pmastload,element_state_values,element_state_offset,
+     &     element_state_length,element_state_schema,
+     &     element_state_enabled)
 !     
 !     filling the stiffness matrix in spare matrix format (sm)
 !     
@@ -53,7 +55,8 @@
      &     nactdof(0:mi(2),*),irow(*),icolumn,ialset(*),ielprop(*),
      &     nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),ntie,
      &     ielorien(mi(3),*),integerglob(*),istartset(*),iendset(*),
-     &     ipkon(*),intscheme,ncocon(2,*),nshcon(*),ipobody(2,*),nbody,
+     &     ipkon(*),ielform(*),intscheme,ncocon(2,*),nshcon(*),
+     &     ipobody(2,*),nbody,
      &     ibody(3,*),nk,ne,nboun,nmpc,nforc,nload,neq(2),nzl,nmethod,
      &     ithermal(*),iprestr,iperturb(*),nzs(3),i,j,k,l,m,idist,jj,
      &     ll,id,id1,id2,ist,ist1,ist2,index,jdof1,jdof2,idof1,idof2,
@@ -78,7 +81,10 @@
      &     xstiff(27,mi(1),*),veold(0:mi(2),*),om,valu2,value,dtime,
      &     time,thicke(mi(3),*),doubleglob(*),clearini(3,9,*),ttime,
      &     pslavsurf(3,*),pmastsurf(6,*),smscale(*),aut(*),val,
-     &     aute(96)
+     &     aute(96),element_state_values(*)
+      integer*8 element_state_offset(*),element_state_length(*),
+     &     element_state_schema(*)
+      integer element_state_enabled
 !     
       kflag=2
       i0=0
@@ -123,7 +129,14 @@ c     write(*,*) loc(index1)
           if((ipkon(i).lt.0).or.(lakon(i)(1:1).eq.'F')) cycle
           indexe=ipkon(i)
 c     Bernhardi start
-          if(lakon(i)(1:5).eq.'C3D8I') then
+          if((lakon(i)(1:2).eq.'S4').and.(ielform(i).eq.1)) then
+            nope=4
+            ndof=6
+          elseif((lakon(i)(1:2).eq.'S3').and.
+     &           (ielform(i).eq.2)) then
+            nope=3
+            ndof=6
+          elseif(lakon(i)(1:5).eq.'C3D8I') then
             nope=11
             ndof=3
           elseif(lakon(i)(4:5).eq.'20') then
@@ -270,7 +283,11 @@ c     mortar end
      &           iendset,ialset,ntie,nasym,pslavsurf,pmastsurf,mortar,
      &           clearini,ielprop,prop,kscale,smscale(i),mscalmethod,
      &           set,nset,islavquadel,aute,irowte,jqte,
-     &           mortartrafoflag,imastload,pmastload)
+     &           mortartrafoflag,imastload,pmastload,
+     &           element_state_values,element_state_offset,
+     &           element_state_length,element_state_schema,
+     &           element_state_enabled)
+            if(nmethod.eq.-999) return
           else
             call e_c3d_u(co,kon,lakon(i),p1,p2,om,bodyf,nbody,s,sm,ff,i,
      &           nmethod,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
@@ -350,7 +367,8 @@ c     mortar end
 !     
 !     check whether one of the DOF belongs to a SPC or MPC
 !     
-              if((jdof1.gt.0).and.(jdof2.gt.0)) then
+              if((jdof1.gt.0).and.(jdof2.gt.0).and.
+     &             (neq(1).gt.0)) then
                 if(stiffonly(1).eq.1) then
                   call add_sm_st(au,ad,jq,irow,jdof1,jdof2,
      &                 s(jj,ll),jj,ll)
@@ -592,7 +610,9 @@ c     mortar end
 !     
 !     distributed forces
 !     
-              if(idist.ne.0) then
+!     state-aware element corrections also use ff, even without a
+!     distributed load; element_state_enabled is false outside increments.
+              if((idist.ne.0).or.(element_state_enabled.ne.0)) then
 !     
 !     updating the external force vector for dynamic
 !     calculations

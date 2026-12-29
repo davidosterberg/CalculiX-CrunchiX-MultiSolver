@@ -89,6 +89,11 @@ c     enddo
           cycle
         elseif(lakonl(1:1).eq.'U') then
           nope=ichar(lakonl(8:8))
+        elseif(lakonl(1:2).eq.'S4') then
+!         Direct, unexpanded four-node S4 shells retain their original
+!         connectivity. Count those four nodes for nodal output when no
+!         extrapolated field has already populated inum (e.g. modal U output).
+          nope=4
         else
           cycle
         endif

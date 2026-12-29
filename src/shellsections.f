@@ -17,29 +17,95 @@
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !     
       subroutine shellsections(inpc,textpart,set,istartset,iendset,
-     &     ialset,nset,ielmat,matname,nmat,ielorien,orname,norien,
+     &     ialset,nset,ielmat,ielform,matname,nmat,ielorien,orname,
+     &     norien,
      &     thicke,kon,ipkon,offset,irstrt,istep,istat,n,iline,ipol,
-     &     inl,ipoinp,inp,lakon,iaxial,ipoinpc,mi,icomposite,nelcon,ier)
+     &     inl,ipoinp,inp,lakon,iaxial,ipoinpc,mi,icomposite,nelcon,
+     &     ielprop,nprop,nprop_,prop,ier)
 !     
 !     reading the input deck: *SHELL SECTION
 !     
       implicit none
 !     
-      logical nodalthickness,composite
+      logical nodalthickness,composite,mitcfallbackwarned,
+     &     nativecomposite
 !     
       character*1 inpc(*)
       character*8 lakon(*)
-      character*80 matname(*),orname(*),material,orientation
+      character*80 matname(*),orname(*),material,orientation,formulation
       character*81 set(*),elset
       character*132 textpart(16)
 !     
       integer mi(*),istartset(*),iendset(*),ialset(*),ielmat(mi(3),*),
-     &     ielorien(mi(3),*),kon(*),ipkon(*),indexe,irstrt(*),nset,nmat,
+     &     ielorien(mi(3),*),kon(*),ipkon(*),ielform(*),indexe,
+     &     irstrt(*),nset,nmat,
      &     norien,nlayer,iset,icomposite,nelcon(2,*),ier,numnod,id,
      &     istep,istat,n,key,i,j,k,l,imaterial,iorientation,ipos,
-     &     iline,ipol,inl,ipoinp(2,*),inp(3,*),iaxial,ipoinpc(0:*)
+     &     iorientation0,k1,k2,k3,
+     &     iline,ipol,inl,ipoinp(2,*),inp(3,*),iaxial,ipoinpc(0:*),
+     &     ielprop(*),nprop,nprop_,npropstart
 !     
-      real*8 thicke(mi(3),*),thickness,offset(2,*),offset1
+      real*8 thicke(mi(3),*),thickness,offset(2,*),offset1,prop(*)
+      integer, allocatable, save :: mat_hash(:),orien_hash(:)
+      integer, save :: mat_hash_count=-1,orien_hash_count=-1
+      integer, save :: mat_hash_size=0,orien_hash_size=0
+      integer hash_stat,hash_slot,hash_probe,hash_entry
+      integer findname80,hashname80
+!
+!     Build name indexes once.  The source arrays remain in their original
+!     order; the hash tables only map names back to those array positions.
+!
+      if(mat_hash_count.ne.nmat) then
+        if(allocated(mat_hash)) deallocate(mat_hash)
+        mat_hash_size=2*nmat+1
+        if(mat_hash_size.lt.1) mat_hash_size=1
+        allocate(mat_hash(mat_hash_size),stat=hash_stat)
+        if(hash_stat.eq.0) then
+          mat_hash=0
+          do i=1,nmat
+            hash_slot=hashname80(matname(i),mat_hash_size)
+            do hash_probe=1,mat_hash_size
+              hash_entry=mat_hash(hash_slot)
+              if(hash_entry.eq.0) then
+                mat_hash(hash_slot)=i
+                exit
+              elseif(matname(hash_entry).eq.matname(i)) then
+                exit
+              endif
+              hash_slot=mod(hash_slot,mat_hash_size)+1
+            enddo
+          enddo
+        else
+          mat_hash_size=0
+        endif
+        mat_hash_count=nmat
+      endif
+!
+      if(orien_hash_count.ne.norien) then
+        if(allocated(orien_hash)) deallocate(orien_hash)
+        orien_hash_size=2*norien+1
+        if(orien_hash_size.lt.1) orien_hash_size=1
+        allocate(orien_hash(orien_hash_size),stat=hash_stat)
+        if(hash_stat.eq.0) then
+          orien_hash=0
+          do i=1,norien
+            hash_slot=hashname80(orname(i),orien_hash_size)
+            do hash_probe=1,orien_hash_size
+              hash_entry=orien_hash(hash_slot)
+              if(hash_entry.eq.0) then
+                orien_hash(hash_slot)=i
+                exit
+              elseif(orname(hash_entry).eq.orname(i)) then
+                exit
+              endif
+              hash_slot=mod(hash_slot,orien_hash_size)+1
+            enddo
+          enddo
+        else
+          orien_hash_size=0
+        endif
+        orien_hash_count=norien
+      endif
 !     
       if((istep.gt.0).and.(irstrt(1).ge.0)) then
         write(*,*) 
@@ -51,6 +117,7 @@
 !     
       nodalthickness=.false.
       composite=.false.
+      formulation='EXPANDED'
       offset1=0.d0
       material(1:1)=' '
       orientation(1:1)=' '
@@ -76,6 +143,8 @@
           endif
         elseif(textpart(i)(1:9).eq.'COMPOSITE') then
           composite=.true.
+        elseif(textpart(i)(1:5).eq.'FORM=') then
+          formulation=textpart(i)(6:85)
         else
           write(*,*) 
      &     '*WARNING reading *SHELL SECTION: parameter not recognized:'
@@ -85,30 +154,54 @@
      &         "*SHELL SECTION%")
         endif
       enddo
+      if((formulation.ne.'EXPANDED').and.
+     &   (formulation.ne.'MITC4+').and.
+     &   (formulation.ne.'MITC3+').and.
+     &   (formulation.ne.'MITC')) then
+        write(*,*) '*ERROR reading *SHELL SECTION: unsupported'
+        write(*,*) '       FORM=',formulation
+        call inputerror(inpc,ipoinpc,iline,
+     &       "*SHELL SECTION%",ier)
+        return
+      endif
 !     
 !     check for the existence of the material (not for composites)
 !     
       if(.not.composite) then
-        do i=1,nmat
-          if(matname(i).eq.material) exit
-        enddo
-        if(i.gt.nmat) then
+        imaterial=0
+        if(mat_hash_size.gt.0) then
+          imaterial=findname80(material,matname,nmat,mat_hash,
+     &        mat_hash_size)
+        else
           do i=1,nmat
-            if(matname(i)(1:11).eq.'ANISO_CREEP') then
-              if(matname(i)(12:20).eq.material(1:9)) exit
-            elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
-              if(matname(i)(12:20).eq.material(1:9)) exit
+            if(matname(i).eq.material) then
+              imaterial=i
+              exit
             endif
           enddo
         endif
-        if(i.gt.nmat) then
+        if(imaterial.eq.0) then
+          do i=1,nmat
+            if(matname(i)(1:11).eq.'ANISO_CREEP') then
+              if(matname(i)(12:20).eq.material(1:9)) then
+                imaterial=i
+                exit
+              endif
+            elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
+              if(matname(i)(12:20).eq.material(1:9)) then
+                imaterial=i
+                exit
+              endif
+            endif
+          enddo
+        endif
+        if(imaterial.eq.0) then
           write(*,*) 
      &         '*ERROR reading *SHELL SECTION: nonexistent material'
           call inputerror(inpc,ipoinpc,iline,
      &         "*SHELL SECTION%",ier)
           return
         endif
-        imaterial=i
       elseif(material(1:1).ne.' ') then
         write(*,*) '*ERROR reading *SHELL SECTION: COMPOSITE and'
         write(*,*) '       MATERIAL are mutually exclusive parameters'
@@ -121,17 +214,25 @@
       if(orientation(1:1).eq.' ') then
         iorientation=0
       else
-        do i=1,norien
-          if(orname(i).eq.orientation) exit
-        enddo
-        if(i.gt.norien) then
+        if(orien_hash_size.gt.0) then
+          iorientation=findname80(orientation,orname,norien,
+     &        orien_hash,orien_hash_size)
+        else
+          iorientation=0
+          do i=1,norien
+            if(orname(i).eq.orientation) then
+              iorientation=i
+              exit
+            endif
+          enddo
+        endif
+        if(iorientation.eq.0) then
           write(*,*)
      &         '*ERROR reading *SHELL SECTION: nonexistent orientation'
           call inputerror(inpc,ipoinpc,iline,
      &         "*SHELL SECTION%",ier)
           return
         endif
-        iorientation=i
       endif
 !     
 !     check for the existence of the element set
@@ -155,6 +256,38 @@ c      enddo
         return
       endif
       iset=i
+      mitcfallbackwarned=.false.
+      if((formulation.eq.'MITC4+').or.
+     &   (formulation.eq.'MITC').or.
+     &   (formulation.eq.'MITC3+')) then
+      endif
+      if(formulation.eq.'MITC4+') then
+        do j=istartset(iset),iendset(iset)
+          if(ialset(j).gt.0) then
+            k=ialset(j)
+            if((lakon(k)(1:2).ne.'S4').or.
+     &         (lakon(k)(1:3).eq.'S4R')) then
+              write(*,*) '*ERROR reading *SHELL SECTION: MITC4+'
+              write(*,*) '       requires ordinary S4; element ',k
+              ier=1
+              return
+            endif
+          endif
+        enddo
+      endif
+      npropstart=-1
+      if((formulation.eq.'MITC4+').or.
+     &   (formulation.eq.'MITC').or.
+     &   (formulation.eq.'MITC3+')) then
+        if(nprop+1.gt.nprop_) then
+          write(*,*) '*ERROR reading *SHELL SECTION: increase nprop_'
+          ier=1
+          return
+        endif
+        npropstart=nprop
+        prop(nprop+1)=offset1
+        nprop=nprop+1
+      endif
 !     
 c     if(.not.nodalthickness) then
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
@@ -214,6 +347,48 @@ c     endif
 c            do l=1,numnod
 c              thicke(1,indexe+l)=thickness
 c            enddo
+            if(formulation.eq.'MITC4+') then
+              if((lakon(ialset(j))(1:2).ne.'S4').or.
+     &           (lakon(ialset(j))(1:3).eq.'S4R')) then
+                write(*,*) '*ERROR reading *SHELL SECTION: MITC4+'
+                write(*,*) '       requires ordinary S4; element ',
+     &               ialset(j)
+                ier=1
+                return
+              endif
+!             Zero selects legacy expansion; positive values select a
+!             direct formulation.  Keep the formulation id for dispatch.
+              ielform(ialset(j))=1
+            elseif(formulation.eq.'MITC3+') then
+              if(lakon(ialset(j))(1:2).ne.'S3') then
+                write(*,*) '*ERROR reading *SHELL SECTION: MITC3+'
+                write(*,*) '       requires ordinary S3; element ',
+     &              ialset(j)
+                ier=1
+                return
+              endif
+              ielform(ialset(j))=2
+            elseif(formulation.eq.'MITC') then
+              if(lakon(ialset(j))(1:2).eq.'S3') then
+                ielform(ialset(j))=2
+              elseif(lakon(ialset(j))(1:2).eq.'S4'.and.
+     &               lakon(ialset(j))(1:3).ne.'S4R') then
+                ielform(ialset(j))=1
+              else
+                ielform(ialset(j))=0
+                if(.not.mitcfallbackwarned) then
+                  write(*,*) '*WARNING: FORM=MITC uses EXPANDED for'
+                  write(*,*) '       unsupported shell topologies.'
+                  call inputwarning(inpc,ipoinpc,iline,
+     &                 "*SHELL SECTION%")
+                  mitcfallbackwarned=.true.
+                endif
+              endif
+            else
+              ielform(ialset(j))=0
+            endif
+            if((ielform(ialset(j)).gt.0).and.(npropstart.ge.0))
+     &           ielprop(ialset(j))=npropstart
             ielmat(1,ialset(j))=imaterial
             ielorien(1,ialset(j))=iorientation
 c            offset(1,ialset(j))=offset1
@@ -246,6 +421,44 @@ c            offset(1,ialset(j))=offset1
 c              do l=1,numnod
 c                thicke(1,indexe+l)=thickness
 c              enddo
+              if(formulation.eq.'MITC4+') then
+                if((lakon(k)(1:2).ne.'S4').or.
+     &             (lakon(k)(1:3).eq.'S4R')) then
+                  write(*,*) '*ERROR reading *SHELL SECTION: MITC4+'
+                  write(*,*) '       requires ordinary S4; element ',k
+                  ier=1
+                  return
+                endif
+                ielform(k)=1
+              elseif(formulation.eq.'MITC3+') then
+                if(lakon(k)(1:2).ne.'S3') then
+                  write(*,*) '*ERROR reading *SHELL SECTION: MITC3+'
+                  write(*,*) '       requires ordinary S3; element ',k
+                  ier=1
+                  return
+                endif
+                ielform(k)=2
+              elseif(formulation.eq.'MITC') then
+                if(lakon(k)(1:2).eq.'S3') then
+                  ielform(k)=2
+                elseif(lakon(k)(1:2).eq.'S4'.and.
+     &                 lakon(k)(1:3).ne.'S4R') then
+                  ielform(k)=1
+                else
+                  ielform(k)=0
+                  if(.not.mitcfallbackwarned) then
+                    write(*,*) '*WARNING: FORM=MITC uses EXPANDED'
+                    write(*,*) '       for unsupported shell types.'
+                    call inputwarning(inpc,ipoinpc,iline,
+     &                   "*SHELL SECTION%")
+                    mitcfallbackwarned=.true.
+                  endif
+                endif
+              else
+                ielform(k)=0
+              endif
+              if((ielform(k).gt.0).and.(npropstart.ge.0))
+     &             ielprop(k)=npropstart
               ielmat(1,k)=imaterial
               ielorien(1,k)=iorientation
 c              offset(1,k)=offset1
@@ -264,6 +477,13 @@ c              offset(1,k)=offset1
           return
         endif
 !     
+!       native S3 and S4 shells keep one element; the layers only enter its
+!       section data
+!
+        nativecomposite=((formulation.eq.'MITC').or.
+     &       (formulation.eq.'MITC3+').or.
+     &       (formulation.eq.'MITC4+'))
+        iorientation0=iorientation
         nlayer=0
         do
           read(textpart(1)(1:20),'(f20.0)',iostat=istat) thickness
@@ -289,26 +509,40 @@ c              offset(1,k)=offset1
 !     
 !     check for the existence of the material
 !     
-          do i=1,nmat
-            if(matname(i).eq.material) exit
-          enddo
-          if(i.gt.nmat) then
+          imaterial=0
+          if(mat_hash_size.gt.0) then
+            imaterial=findname80(material,matname,nmat,mat_hash,
+     &          mat_hash_size)
+          else
             do i=1,nmat
-              if(matname(i)(1:11).eq.'ANISO_CREEP') then
-                if(matname(i)(12:20).eq.material(1:9)) exit
-              elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
-                if(matname(i)(12:20).eq.material(1:9)) exit
+              if(matname(i).eq.material) then
+                imaterial=i
+                exit
               endif
             enddo
           endif
-          if(i.gt.nmat) then
+          if(imaterial.eq.0) then
+            do i=1,nmat
+              if(matname(i)(1:11).eq.'ANISO_CREEP') then
+                if(matname(i)(12:20).eq.material(1:9)) then
+                  imaterial=i
+                  exit
+                endif
+              elseif(matname(i)(1:11).eq.'JOHNSONCOOK') then
+                if(matname(i)(12:20).eq.material(1:9)) then
+                  imaterial=i
+                  exit
+                endif
+              endif
+            enddo
+          endif
+          if(imaterial.eq.0) then
             write(*,*) 
      &           '*ERROR reading *SHELL SECTION: nonexistent material'
             call inputerror(inpc,ipoinpc,iline,
      &           "*SHELL SECTION%",ier)
             return
           endif
-          imaterial=i
 !     
 !     reading the orientation, if any
 !     if no orientation is specified, the global orientation defined
@@ -317,10 +551,19 @@ c              offset(1,k)=offset1
           read(textpart(4)(1:80),'(a80)',iostat=istat) orientation
 !     
           if(orientation(1:1).ne.' ') then
-            do i=1,norien
-              if(orname(i).eq.orientation) exit
-            enddo
-            if(i.gt.norien) then
+            if(orien_hash_size.gt.0) then
+              iorientation=findname80(orientation,orname,norien,
+     &            orien_hash,orien_hash_size)
+            else
+              iorientation=0
+              do i=1,norien
+                if(orname(i).eq.orientation) then
+                  iorientation=i
+                  exit
+                endif
+              enddo
+            endif
+            if(iorientation.eq.0) then
               write(*,*)
      &         '*ERROR reading *SHELL SECTION: nonexistent orientation'
               write(*,*) '  '
@@ -328,10 +571,59 @@ c              offset(1,k)=offset1
      &             "*SHELL SECTION%",ier)
               return
             endif
-            iorientation=i
+          elseif(nativecomposite) then
+            iorientation=iorientation0
           endif
 !     
           nlayer=nlayer+1
+!     
+          if(nativecomposite) then
+            if(thickness.le.0.d0) then
+              write(*,*) '*ERROR reading *SHELL SECTION: the thickness'
+              write(*,*) '       of layer ',nlayer,' is not positive'
+              ier=1
+              return
+            endif
+            do j=istartset(iset),iendset(iset)
+              if(ialset(j).gt.0) then
+                k1=ialset(j)
+                k2=k1
+                k3=1
+              else
+                k1=ialset(j-2)-ialset(j)
+                k2=ialset(j-1)-1
+                k3=-ialset(j)
+              endif
+              do k=k1,k2,k3
+                numnod=0
+                if((lakon(k)(1:2).eq.'S3').and.
+     &             (formulation.ne.'MITC4+')) numnod=3
+                if((lakon(k)(1:3).eq.'S4 ').and.
+     &             (formulation.ne.'MITC3+')) numnod=4
+                if(numnod.eq.0) then
+                  write(*,*) '*ERROR reading *SHELL SECTION: COMPOSITE'
+                  write(*,*) '       requires S3 elements with'
+                  write(*,*) '       FORM=MITC3+, S4 elements with'
+                  write(*,*) '       FORM=MITC4+, or one of both with'
+                  write(*,*) '       FORM=MITC; element ',k
+                  ier=1
+                  return
+                endif
+                do l=1,numnod
+                  thicke(nlayer,ipkon(k)+l)=thickness
+                enddo
+                ielmat(nlayer,k)=imaterial
+                ielorien(nlayer,k)=iorientation
+                offset(1,k)=offset1
+                ielform(k)=5-numnod
+                ielprop(k)=npropstart
+              enddo
+            enddo
+            call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+     &           ipoinp,inp,ipoinpc)
+            if((istat.lt.0).or.(key.eq.1)) return
+            cycle
+          endif
 !     
           do j=istartset(iset),iendset(iset)
             if(ialset(j).gt.0) then
@@ -397,6 +689,43 @@ c              offset(1,k)=offset1
         enddo
       endif
 !     
+      return
+      end
+
+      integer function hashname80(name,hashsize)
+      implicit none
+      character*80 name
+      integer hashsize,j
+      integer*8 hashvalue,hashmod
+
+      hashvalue=0
+      hashmod=int(hashsize,8)
+      do j=1,80
+        hashvalue=mod(131_8*hashvalue+
+     &      int(ichar(name(j:j)),8),hashmod)
+      enddo
+      hashname80=int(hashvalue)+1
+      return
+      end
+
+      integer function findname80(name,names,n,table,hashsize)
+      implicit none
+      character*80 name,names(*)
+      integer n,table(*),hashsize,slot,probe,index
+      integer hashname80
+
+      findname80=0
+      if((n.le.0).or.(hashsize.le.0)) return
+      slot=hashname80(name,hashsize)
+      do probe=1,hashsize
+        index=table(slot)
+        if(index.eq.0) return
+        if(names(index).eq.name) then
+          findname80=index
+          return
+        endif
+        slot=mod(slot,hashsize)+1
+      enddo
       return
       end
       

@@ -18,7 +18,7 @@
 !     
       subroutine dloads(inpc,textpart,set,istartset,iendset,
      &     ialset,nset,nelemload,sideload,xload,nload,nload_,
-     &     ielmat,iamload,amname,nam,lakon,ne,dload_flag,istep,
+     &     ielmat,ielform,iamload,amname,nam,lakon,ne,dload_flag,istep,
      &     istat,n,iline,ipol,inl,ipoinp,inp,cbody,ibody,xbody,nbody,
      &     nbody_,xbodyold,iperturb,physcon,nam_,namtot_,namta,amta,
      &     nmethod,ipoinpc,maxsectors,mi,idefload,idefbody,ipkon,
@@ -38,7 +38,8 @@
       character*132 textpart(16)
 !     
       integer istartset(*),iendset(*),ialset(*),nelemload(2,*),mi(*),
-     &     ielmat(mi(3),*),nset,nload,nload_,istep,istat,n,i,j,l,key,
+     &     ielmat(mi(3),*),ielform(*),nset,nload,nload_,istep,istat,n,
+     &     i,j,l,key,
      &     iamload(2,*),nam,iamplitude,ipos,ne,iline,ipol,iperturb(*),
      &     inl,ipoinp(2,*),inp(3,*),ibody(3,*),nbody,nbody_,nam_,namtot,
      &     namtot_,namta(3,*),idelay,nmethod,lc,isector,node,id,node1,
@@ -373,6 +374,7 @@ c     BernhardiEnd
      &             (lakon(l)(7:7).eq.'B')) then
               if(label(1:2).eq.'P2') label(1:2)='P5'
             elseif((lakon(l)(1:1).eq.'S').or.
+     &             (lakon(l)(1:3).eq.'US3').or.
      &             (lakon(l)(7:7).eq.'L')) then
 c     BernhardiStart
               if(label(1:6).eq.'EDNOR1') then
@@ -390,7 +392,7 @@ c     BernhardiStart
               elseif(label(1:1).eq.'I') then
                 label(1:2)='I1'
                 if(interfaceload.le.0) interfaceload=1
-              else
+              elseif(ielform(l).eq.0) then
                 label(1:2)='P1'
               endif
 !     
@@ -492,6 +494,7 @@ c     BernhardiEnd
      &             (lakon(l)(7:7).eq.'B')) then
               if(label(1:2).eq.'P2') label(1:2)='P5'
             elseif((lakon(l)(1:1).eq.'S').or.
+     &             (lakon(l)(1:3).eq.'US3').or.
      &             (lakon(l)(7:7).eq.'L')) then
 c     BernhardiStart
               if(label(1:6).eq.'EDNOR1') then
@@ -509,7 +512,7 @@ c     BernhardiStart
               elseif(label(1:1).eq.'I') then
                 label(1:2)='I1'
                 if(interfaceload.le.0) interfaceload=1
-              else
+              elseif(ielform(l).eq.0) then
                 label(1:2)='P1'
               endif
 c     BernhardiEnd

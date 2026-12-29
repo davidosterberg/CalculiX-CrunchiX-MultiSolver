@@ -56,6 +56,18 @@
          indexe=ipkon(nelel)
       endif
 !
+!     native S3 (MITC3+) and S4 (MITC4+) shells
+!
+      if((lakon(nelel)(1:2).eq.'S3').or.(lakon(nelel)(1:2).eq.'S4'))
+     &   then
+         call printoutshell(prlab(ii),lakon(nelel),konf(indexe+1),stx,
+     &        eme,mi,nelem,nelel,co,thicke(1,indexe+1),
+     &        ielmat(1,nelel),ielorien(1,nelel),norien,orab,orname,
+     &        prop(ielprop(nelel)+1))
+         return
+      endif
+      if(prlab(ii)(1:4).eq.'UR  ') return
+!
 !     check whether transformation is necessary (if orientation
 !     is applied and output in local system is requested)
 !
@@ -631,6 +643,210 @@ c     &              (stx(k,j,nelel),k=1,6)
             write(5,'(i10,1x,i3,1p,3(1x,e13.6))') nelem,j,
      &           (coords(k,j),k=1,3)
          enddo
+      endif
+!
+      return
+      end
+!
+      subroutine printoutshell(prlab,lakonl,konl,stx,eme,mi,nelem,
+     &  nelel,co,thickn,ielmat,ielorien,norien,orab,orname,offset)
+!
+!     prints the section-point results of one native shell element:
+!     3 (S3) or 4 (S4) points in the plane, for each point first the
+!     bottom and then the top surface; for a laminate this is repeated
+!     for every layer, from the bottom layer to the top layer.
+!     GLOBAL=YES: global axes; GLOBAL=NO: material axes of the layer
+!     (shell axes without orientation), turned with the shell for the
+!     stresses and in the undeformed shell for the Green-Lagrange strains.
+!     The thermal strain is zero, so E and ME coincide (stored in eme).
+!
+      implicit none
+!
+      logical warned
+      character*6 prlab
+      character*8 lakonl
+      character*20 name
+      character*12 modename,criterionname
+      character*80 orname(*)
+      integer mi(*),konl(*),nelem,nelel,nope,i,j,k,ip,iside,
+     &  ielmat(*),ielorien(*),norien,iorien,nlayer,l,ncrit,ic,dummy
+      integer,allocatable :: criteria(:)
+      real*8 stx(6,mi(1),*),eme(6,mi(1),*),co(3,*),thickn(mi(3),*),
+     &  offset,r,s,g,shp(4),xg4(4,3),xg3(3,3),tm(3,3),tmg4(24,24),
+     &  tmg3(18,18),h,coords(3),orab(7,*),t(6),tl(6),fr(6),a(3,3),z,
+     &  tcoord(4),ccoord(3,4),tsum,
+     &  st(6,8*mi(3)),ep(6,8*mi(3)),ur(4,mi(3)),
+     &  xr4(4,3),xr3(3,3),hc(4),an(3,4)
+!
+      save warned
+      data warned /.false./
+!
+      nope=3
+      if(lakonl(1:2).eq.'S4') nope=4
+      call mitc_layer_count(mi,ielmat,nlayer)
+!
+      if((prlab(1:4).eq.'S   ').or.(prlab(1:4).eq.'E   ').or.
+     &   (prlab(1:4).eq.'ME  ')) then
+         if(nlayer.gt.1) call mitc_layer_recover(nope,stx(1,1,nelel),
+     &        co,konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
+         do l=1,nlayer
+            iorien=0
+            if(norien.gt.0) iorien=max(0,ielorien(l))
+            if(iorien.gt.0) then
+               name=orname(iorien)(1:20)
+            else
+               write(name,'(a7,i10.10)') '_shell_',nelem
+            endif
+            do ip=1,nope
+               do iside=1,2
+                  j=2*nope*(l-1)+2*(ip-1)+iside
+                  if(prlab(1:4).eq.'S   ') then
+                     if(nlayer.gt.1) then
+                        t=st(:,j)
+                     else
+                        t=stx(:,j,nelel)
+                     endif
+                     fr=stx(:,3*nope+ip,nelel)
+                  else
+                     if(nlayer.gt.1) then
+                        t=ep(:,j)
+                     else
+                        t=eme(:,j,nelel)
+                     endif
+                     fr=eme(:,3*nope+ip,nelel)
+                  endif
+                  if(prlab(6:6).eq.'G') then
+                     write(5,'(i10,1x,i3,1p,6(1x,e13.6))') nelem,j,t
+                  else
+                     call mitc_output_axes(nope,co,konl,iorien,orab,fr,
+     &                    a)
+                     call mitc_rotate_tensor(t,a,tl)
+                     write(5,'(i10,1x,i3,1p,6(1x,e13.6),1x,a20)')
+     &                    nelem,j,tl,name
+                  endif
+               enddo
+            enddo
+         enddo
+      elseif((prlab(1:4).eq.'UR  ').or.(prlab(1:5).eq.'URALL')) then
+!
+!        utilization ratio per ply using its *FAIL STRESS criterion
+!
+         if(nlayer.gt.1) call mitc_layer_recover(nope,stx(1,1,nelel),
+     &        co,konl,mi,ielmat,ielorien,norien,orab,thickn,nelem,st,ep)
+         if(prlab(1:5).eq.'URALL') then
+           ncrit=0
+           call mitc_ur_criteria(ielmat,nlayer,dummy,ncrit)
+           allocate(criteria(ncrit))
+           call mitc_ur_criteria(ielmat,nlayer,criteria,ncrit)
+           do ic=1,ncrit
+             call mitc_ur_recover_for(stx(1,1,nelel),eme(1,1,nelel),
+     &            st,ep,co,konl,nope,nlayer,mi,ielmat,ielorien,norien,
+     &            orab,criteria(ic),ur)
+             call ply_criterion_name(criteria(ic),criterionname)
+             do l=1,nlayer
+               if(ur(1,l).lt.0.d0) cycle
+               call ply_mode_name(nint(ur(4,l)),modename)
+               write(5,'(i10,1x,i3,1x,i4,1p,3(1x,e13.6),2(2x,a))')
+     &              nelem,l,criteria(ic),(ur(k,l),k=1,3),
+     &              trim(modename),trim(criterionname)
+             enddo
+           enddo
+           deallocate(criteria)
+         else
+         call mitc_ur_recover(stx(1,1,nelel),eme(1,1,nelel),st,ep,
+     &        co,konl,nope,nlayer,mi,
+     &        ielmat,ielorien,norien,orab,ur)
+         do l=1,nlayer
+            if(ur(1,l).lt.0.d0) cycle
+            call ply_mode_name(nint(ur(4,l)),modename)
+            write(5,'(i10,1x,i3,1p,3(1x,e13.6),2x,a)') nelem,l,
+     &           (ur(k,l),k=1,3),trim(modename)
+          enddo
+         endif
+       elseif(prlab(1:4).eq.'COOR') then
+         do i=1,nope
+            do k=1,3
+               if(nope.eq.4) then
+                  xg4(i,k)=co(k,konl(i))
+               else
+                  xg3(i,k)=co(k,konl(i))
+               endif
+            enddo
+         enddo
+         if(nope.eq.4) then
+            xr4=xg4
+            do i=1,4
+               hc(i)=sum(thickn(1:nlayer,i))
+            enddo
+            call mitc4p_set_context(nelem,-1)
+            call mitc_midsurface(4,nelem,xr4,hc,offset,xg4,an)
+            call mitc4p_csys(xg4,tm,tmg4)
+         else
+            xr3=xg3
+            do i=1,3
+               hc(i)=sum(thickn(1:nlayer,i))
+            enddo
+            call mitc_midsurface(3,nelem,xr3,hc,offset,xg3,an)
+            call mitc3p_csys(xg3,tm,tmg3)
+         endif
+         tsum=0.d0
+         do l=1,nlayer
+            tsum=tsum+thickn(l,1)
+         enddo
+         g=1.d0/dsqrt(3.d0)
+         do ip=1,nope
+            if(nope.eq.4) then
+               r=g*(2*mod(ip-1,2)-1)
+               s=g*(2*((ip-1)/2)-1)
+               shp(1)=0.25d0*(1.d0-r)*(1.d0-s)
+               shp(2)=0.25d0*(1.d0+r)*(1.d0-s)
+               shp(3)=0.25d0*(1.d0+r)*(1.d0+s)
+               shp(4)=0.25d0*(1.d0-r)*(1.d0+s)
+            else
+               shp(2)=1.d0/6.d0
+               if(ip.eq.1) shp(2)=2.d0/3.d0
+               shp(3)=1.d0/6.d0
+               if(ip.eq.2) shp(3)=2.d0/3.d0
+               shp(1)=1.d0-shp(2)-shp(3)
+            endif
+            h=0.d0
+            do i=1,nope
+               do l=1,nlayer
+                  h=h+shp(i)*thickn(l,i)
+               enddo
+            enddo
+            tcoord(ip)=h
+            do k=1,3
+               ccoord(k,ip)=0.d0
+               do i=1,nope
+                  if(nope.eq.4) then
+                     ccoord(k,ip)=ccoord(k,ip)+shp(i)*xg4(i,k)
+                  else
+                     ccoord(k,ip)=ccoord(k,ip)+shp(i)*xg3(i,k)
+                  endif
+               enddo
+            enddo
+         enddo
+         z=-0.5d0
+         do l=1,nlayer
+            do ip=1,nope
+               do iside=1,2
+                  h=tcoord(ip)*z
+                  if(iside.eq.2) h=h+thickn(l,1)*tcoord(ip)/tsum
+                  do k=1,3
+                     coords(k)=ccoord(k,ip)+h*tm(3,k)
+                  enddo
+                  write(5,'(i10,1x,i3,1p,3(1x,e13.6))') nelem,
+     &                 2*nope*(l-1)+2*(ip-1)+iside,(coords(k),k=1,3)
+               enddo
+            enddo
+            z=z+thickn(l,1)/tsum
+         enddo
+      elseif(.not.warned) then
+         write(*,*) '*WARNING in printoutint: *EL PRINT for native'
+         write(*,*) '         S3/S4 shells supports S, E, ME and'
+         write(*,*) '         COORD only; not printed: ',prlab(1:4)
+         warned=.true.
       endif
 !
       return

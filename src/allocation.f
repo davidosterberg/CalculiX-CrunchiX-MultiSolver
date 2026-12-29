@@ -40,7 +40,7 @@
 !     
       implicit none
 !     
-      logical igen,lin,frequency,cyclicsymmetry,composite,
+      logical igen,lin,frequency,cyclicsymmetry,composite,native,
      &     tabular,massflow,beamgeneralsection,johnsoncook
 !     
       character*1 selabel,sulabel,inpc(*)
@@ -58,6 +58,7 @@
      &     ielset,nope,nteller,nterm,ialset(16),ncs_,rmeminset(*),
      &     islavset,imastset,namtot_,ncmat_,nconstants,memmpc_,j,ipos,
      &     maxrmeminset,ne1d,ne2d,necper,necpsr,necaxr,nesr,ndmat_,
+     &     nlayerexp,
      &     neb32,nn,nflow,nradiate,irestartread,irestartstep,icntrl,
      &     irstrt(*),ithermal(*),nener,nstate_,ipoinp(2,*),inp(3,*),
      &     ntie_,nbody_,nprop_,ipoinpc(0:*),nevdamp_,npt_,nentries,
@@ -67,7 +68,7 @@
      &     nuel,iuel(4,*),number,four,maxsectors_,ipdyn,
      &     iprestr,nstam,ier,ndamp,nef,nbounold,nforcold,nloadold,
      &     nbodyold,mpcend,irobustdesign(3),iflag,network,
-     &     nsubmodel,nfc_,ndc_
+     &     nsubmodel,nfc_,ndc_,nfail
 !     
       real*8 temperature,tempact,xfreq,tpinc,tpmin,tpmax,xsectors
 !     
@@ -113,10 +114,12 @@
       necpsr=0
       necaxr=0
       nesr=0
+      nlayerexp=1
       neb32=0
       nradiate=0
       nkon_=0
       nuel=0
+      nfail=0
 !     
       four=4
 !     
@@ -839,6 +842,15 @@ c          endif
           if((istat.lt.0).or.(key.eq.1)) exit
           nprint_=nprint_+n
         enddo
+      elseif(textpart(1)(1:11).eq.'*FAILSTRESS') then
+!     
+!     Consecutive eight-value criterion records follow elastic constants.
+!     
+        nfail=nfail+1
+        ncmat_=max(9+8*nfail,ncmat_)
+        ntmat_=max(1,ntmat_)
+        call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+     &       ipoinp,inp,ipoinpc)
       elseif(textpart(1)(1:8).eq.'*ELASTIC') then
         ntmatl=0
         ityp=2
@@ -994,10 +1006,14 @@ c     Bernhardi end
             elseif((label.eq.'CPE3    ').or.
      &             (label.eq.'CPS3    ').or.
      &             (label.eq.'CAX3    ').or.
-     &             (label.eq.'M3D3    ').or.
-     &             (label.eq.'S3      ')) then
+     &             (label.eq.'M3D3    ')) then
               mi(1)=max(mi(1),2)
               ipdyn=max(ipdyn,2)
+              nope=3
+              nopeexp=9
+            elseif(label.eq.'S3      ') then
+              mi(1)=max(mi(1),9)
+              ipdyn=max(ipdyn,6)
               nope=3
               nopeexp=9
             elseif((label.eq.'CPE4R   ').or.
@@ -1018,7 +1034,7 @@ c     Bernhardi end
               nope=4
               nopeexp=12
             elseif(label.eq.'S4      ') then
-              mi(1)=max(mi(1),8)
+              mi(1)=max(mi(1),12)
               ipdyn=max(ipdyn,8)
               nope=4
 !     modified into C3D8I (11 nodes)
@@ -1644,6 +1660,7 @@ c            nmpc_=nmpc_+3
      &       inl,ipoinp,inp,ipoinpc)
       elseif(textpart(1)(1:9).eq.'*MATERIAL') then
         nmat_=nmat_+1
+        nfail=0
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)
       elseif(textpart(1)(1:15).eq.'*MATRIXASSEMBLE') then
@@ -2090,6 +2107,9 @@ c            nmpc_=nmpc_+3
           endif
         enddo
       elseif(textpart(1)(1:10).eq.'*RIGIDBODY') then
+!       Reference-node DOFs 4-6 expose the rigid-body rotations, even
+!       when all member elements have only translational DOFs.
+        mi(2)=max(mi(2),6)
         noset='
      &'
         elset='
@@ -2116,8 +2136,8 @@ c            nmpc_=nmpc_+3
           if(i.gt.0) then
             if(set(i).eq.noset) then
               nk_=nk_+2+meminset(i)
-              nmpc_=nmpc_+3*meminset(i)
-              memmpc_=memmpc_+18*meminset(i)
+              nmpc_=nmpc_+6*meminset(i)+3
+              memmpc_=memmpc_+24*meminset(i)+6
               nboun_=nboun_+3*meminset(i)
             endif
           endif
@@ -2126,8 +2146,8 @@ c            nmpc_=nmpc_+3
           if(i.gt.0) then
             if(set(i).eq.elset) then
               nk_=nk_+2+20*meminset(i)
-              nmpc_=nmpc_+60*meminset(i)
-              memmpc_=memmpc_+360*meminset(i)
+              nmpc_=nmpc_+120*meminset(i)+3
+              memmpc_=memmpc_+480*meminset(i)+6
               nboun_=nboun_+60*meminset(i)
             endif
           endif
@@ -2148,8 +2168,25 @@ c            nmpc_=nmpc_+3
         enddo
       elseif(textpart(1)(1:13).eq.'*SHELLSECTION') then
         composite=.false.
+        native=.false.
         do i=2,n
-          if(textpart(i)(1:9).eq.'COMPOSITE') then
+          if(textpart(i)(1:5).eq.'FORM=') then
+            if((textpart(i)(6:11).eq.'MITC4+').or.
+     &         (textpart(i)(6:9).eq.'MITC')) then
+              mi(2)=max(mi(2),6)
+              nprop_=nprop_+1
+              native=.true.
+!     
+!     section points of a native shell: faces, midsurface and surface
+!     axes (S3: 6+3+3, S4: 8+4+4)
+!     
+              if(textpart(i)(6:10).eq.'MITC3') then
+                mi(1)=max(mi(1),12)
+              else
+                mi(1)=max(mi(1),16)
+              endif
+            endif
+          elseif(textpart(i)(1:9).eq.'COMPOSITE') then
             composite=.true.
             nlayer=0
           elseif(textpart(i)(1:6).eq.'ELSET=') then
@@ -2176,9 +2213,18 @@ c            nmpc_=nmpc_+3
 !     "label" is not necessary the label of the
 !     composite shell element
 !     
+              mi(3)=max(mi(3),nlayer)
+!     
+!     native shells are not expanded; their section points do not
+!     depend on the number of layers (see resultsmech_mitc3p)
+!     
+              if(native) then
+                mi(1)=max(mi(1),36)
+                exit
+              endif
+              nlayerexp=max(nlayerexp,nlayer)
               mi(1)=max(mi(1),8*nlayer)
               ipdyn=max(ipdyn,8*nlayer)
-              mi(3)=max(mi(3),nlayer)
               if(js.le.nset_) then
                 nk_=nk_+20*nlayer*meminset(js)
                 nkon_=nkon_+20*nlayer*meminset(js)
@@ -2670,6 +2716,7 @@ c            nmpc_=nmpc_+3
               exit
             endif
             nprop_=nprop_+nconstants
+            if(nconstants.eq.1) nprop_=nprop_+1
             exit
           endif
         enddo
@@ -2760,9 +2807,9 @@ c            nmpc_=nmpc_+3
 !     
       nk_=nk_+nradiate
 !     
-!     each layer in each shell has a local orientation
+!     each layer in each expanded shell has a local orientation
 !     
-      norien_=norien_+nesr*mi(3)
+      norien_=norien_+nesr*max(nlayerexp,min(mi(3),2))
 !     
       write(*,*)
       write(*,*) ' The numbers below are estimated upper bounds'

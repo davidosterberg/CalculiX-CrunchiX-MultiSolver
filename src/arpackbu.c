@@ -49,6 +49,7 @@
 #endif
 
 void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+	      ITG *ielform,
 	      ITG *ne, 
 	      ITG *nodeboun, ITG *ndirboun, double *xboun, ITG *nboun, 
 	      ITG *ipompc, ITG *nodempc, double *coefmpc, char *labmpc,
@@ -80,7 +81,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	      double *thicke,char *jobnamec,ITG *nmat,ITG *ielprop,
 	      double *prop,char *orname,char *typeboun,double *t0g,
 	      double *t1g,ITG *mcs,ITG *istep,ITG *imastload,
-	      double *pmastload){
+	      double *pmastload,CcxElementState *element_state){
   
   char bmat[2]="G",which[3]="LM",howmny[2]="A",fneig[132]="",
     description[13]="            ",*tieset=NULL;
@@ -88,6 +89,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   ITG *inum=NULL,k,ido,dz,iparam[11],ipntr[11],lworkl,im,nasym=0,
     info,rvec=1,*select=NULL,lfin,j,lint,iout,iconverged=0,ielas=1,icmd=0,
     iinc=1,*ncocon=NULL,*nshcon=NULL,nev,ncv,mxiter,jrow,nramp=-1,
+    retry_count=0,retry_ncv=0,
     coriolis=0,ifreebody,symmetryflag=0,storematrix=0,inoelsize,
     inputformat=0,ngraph=1,mt=mi[1]+1,mass[2]={0,0}, stiffness=1, buckling=0, 
     rhsi=1, intscheme=0, noddiam=-1,*ipneigh=NULL,*neigh=NULL,ne0,
@@ -108,7 +110,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
     *emeini=NULL,*doubleglob=NULL,*au=NULL,*clearini=NULL,
     *ad=NULL,*b=NULL,*aub=NULL,*adb=NULL,*pslavsurf=NULL,*pmastsurf=NULL,
     *cdnr=NULL,*cdni=NULL,*energyini=NULL,*energy=NULL,*smscale=NULL,
-    *aut=NULL,*dam=NULL,*damn=NULL,*errn=NULL;
+    *aut=NULL,*dam=NULL,*damn=NULL,*errn=NULL,*vpre=NULL;
 
   FILE *f1;
 
@@ -213,7 +215,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   SFREE(eei);SFREE(stiini);SFREE(emeini);SFREE(vini);
   if(*nener==1) SFREE(enerini);
 
-  SFREE(v);SFREE(fn);SFREE(stx);SFREE(inum);
+  SFREE(v);SFREE(fn);SFREE(inum);
   iout=1;
 
   /* determining the system matrix and the external forces */
@@ -223,7 +225,8 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   NNEW(fext,double,neq[0]);
 
   if(*iperturb==0){
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -243,10 +246,11 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 inoeln,
 		 &network,ntrans,inotr,trab,smscale,&mscalmethod,set,nset,
 		 islavquadel,aut,irowt,jqt,&mortartrafoflag,imastload,
-		 pmastload);
+		 pmastload,NULL);
   }
   else{
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -265,7 +269,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,element_state);
   }
 
   /* determining the right hand side */
@@ -375,6 +379,9 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   /* calculating the displacements and the stresses and storing */
   /* the results in frd format for each valid eigenmode */
 
+  /* stx contains the reference-load stresses used during buckling
+     matrix assembly.  Keep it alive until that assembly is complete. */
+  SFREE(stx);
   NNEW(v,double,mt**nk);
   NNEW(fn,double,mt**nk);
   NNEW(stn,double,6**nk);
@@ -438,6 +445,15 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	    &intscheme,physcon,dam,damn,iponoel);
   }
 
+  /* native shells use the displacements of the buckling load and, for a
+     nonlinear preload, buckle about its deformed shape, which is kept */
+
+  if((iperturb[0]==1)&&ccx_element_state_is_nonlinear(element_state)){
+    NNEW(vpre,double,mt**nk);
+    memcpy(vpre,vold,sizeof(double)*mt**nk);
+  }
+  ccx_element_state_set_buckling(vpre,vold,mt);
+
   for(k=0;k<mt**nk;++k){
     vold[k]=v[k];
   }
@@ -477,7 +493,8 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   NNEW(fext,double,neq[0]);
 
   if(*iperturb==0){
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -496,10 +513,11 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,NULL);
   }
   else{
-    mafillsmmain(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+    mafillsmmain(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+                 nboun,
 		 ipompc,nodempc,coefmpc,nmpc,nodeforc,ndirforc,xforc,
 		 nforc,nelemload,sideload,xload,nload,xbody,ipobody,nbody,cgr,
 		 ad,au,fext,nactdof,icol,jq,irow,neq,nzl,nmethod,
@@ -518,10 +536,18 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		 iponoeln,inoeln,&network,ntrans,inotr,trab,smscale,
 		 &mscalmethod,
 		 set,nset,islavquadel,aut,irowt,jqt,&mortartrafoflag,
-		 imastload,pmastload);
+		 imastload,pmastload,element_state);
   }
 
   SFREE(stx);SFREE(fext);
+
+  /* the state belongs to the preload: later steps continue from there */
+
+  ccx_element_state_set_buckling(NULL,NULL,0);
+  if(vpre!=NULL){
+    memcpy(vold,vpre,sizeof(double)*mt**nk);
+    SFREE(vpre);
+  }
 
   if(*nmethod==1){SFREE(iponoel);return;}
 
@@ -638,10 +664,11 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
     NNEW(workd,double,3*neq[0]);
     NNEW(workl,double,lworkl);
 
+    NNEW(temp_array,double,neq[0]);
+
+arpackbu_restart:
     FORTRAN(dsaupd,(&ido,bmat,&neq[0],which,&nev,&tol,resid,&ncv,z,&dz,iparam,ipntr,workd,
 		    workl,&lworkl,&info));
-
-    NNEW(temp_array,double,neq[0]);
 
     while((ido==-1)||(ido==1)||(ido==2)){
       if(ido==-1){
@@ -758,6 +785,27 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 		      workl,&lworkl,&info));
     }
 
+    if((info==-9999)&&(retry_count==0)){
+      retry_ncv=iparam[4];
+      if((retry_ncv>nev)&&(retry_ncv<ncv)&&(retry_ncv<=neq[0])){
+        printf(" *INFO in arpackbu: dsaupd could not extend the factorization; "
+               "restarting once with ncv=%" ITGFORMAT
+               " (from %" ITGFORMAT ")\n\n",retry_ncv,ncv);
+        ncv=retry_ncv;
+        lworkl=ncv*(8+ncv);
+        ido=0;
+        info=0;
+        for(j=0;j<11;j++){iparam[j]=0;}
+        for(j=0;j<11;j++){ipntr[j]=0;}
+        iparam[0]=1;
+        iparam[2]=mxiter;
+        iparam[3]=1;
+        iparam[6]=4;
+        retry_count++;
+        goto arpackbu_restart;
+      }
+    }
+
     /*--------------------------------------------------------------------*/
     /*
       -----------
@@ -805,7 +853,21 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 
     if(info!=0){
       printf(" *ERROR in arpackbu: info=%" ITGFORMAT "\n",info);
-      printf("       # of converged eigenvalues=%" ITGFORMAT "\n\n",iparam[4]);
+      if(info==-9999){
+        printf("       size of partial factorization=%" ITGFORMAT "\n\n",
+               iparam[4]);
+      }else{
+        printf("       # of converged eigenvalues=%" ITGFORMAT "\n\n",
+               iparam[4]);
+      }
+    }
+
+    if((info<0)||(iparam[4]<0)||(iparam[4]>nev)){
+      printf(" *ERROR in arpackbu: refusing eigenvalue extraction "
+             "(info=%" ITGFORMAT ", values=%" ITGFORMAT
+             ", requested=%" ITGFORMAT ")\n\n",
+             info,iparam[4],nev);
+      FORTRAN(stop,());
     }         
 
     NNEW(select,ITG,ncv);
@@ -926,6 +988,10 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	cs,set,nset,istartset,iendset,ialset,eenmax,fnr,fni,emn,
 	thicke,jobnamec,output,qfx,cdn,&mortar,cdnr,cdni,nmat,
 	ielprop,prop,sti,damn,&errn,accold);
+
+    elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
+	  thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&d[j],istep,&iinc,
+	  &j);
 
     if(strcmp1(&filab[1044],"ZZS")==0){SFREE(ipneigh);SFREE(neigh);}
   }

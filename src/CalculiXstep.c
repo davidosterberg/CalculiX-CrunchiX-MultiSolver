@@ -25,7 +25,11 @@
 #include <string.h>
 #include <locale.h>
 #include "CalculiX.h"
+#include "element_state_registry.h"
 #include "json_export.h"
+#ifdef MUMPS
+#include "mumps.h"
+#endif
 
 #ifndef CCX_EDITION
 #define CCX_EDITION "v2.24-multisolver-0.2"
@@ -39,12 +43,13 @@ struct timespec totalCalculixTimeStart,totalCalculixTimeEnd;
 
 void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 		  ITG *nload,char **sideloadp,double *timepar,ITG *ne,
-                  ITG **ipkonp,ITG **konp,char **lakonp,ITG *nk,double **cop,
+                  ITG **ipkonp,ITG **konp,char **lakonp,ITG *ielform,
+                  ITG *nk,double **cop,
                   double **voldp,double **veoldp,double **accoldp,
                   ITG *nboun,ITG **ikbounp,ITG **ilbounp,double **xbounp,
                   ITG *nmethod,char *externalfaces,double *delexternalwork,
                   ITG *inputsteps,ITG *iperturb,ITG *irstrt,char **filabp,
-                  ITG *nlabel)
+                  ITG *nlabel,CcxElementState **element_statep)
 {
 
   /* in FORTRAN convention:
@@ -192,9 +197,10 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     *nplicon=NULL,*nplkcon=NULL,*inotr=NULL,*iponor=NULL,*knor=NULL,
     *ikforc=NULL,*ilforc=NULL,*iponoel=NULL,*inoel=NULL,*nshcon=NULL,
     *ncocon=NULL,*ibody=NULL,*ielprop=NULL,*islavsurf=NULL,
-    *ipoinpc=NULL,mt,nxstate,nload0,iload,*iuel=NULL,*ne2boun=NULL,
-    *irandomtype=NULL,irobustdesign[3],*iparentel=NULL,ifreebody,
-    *ipobody=NULL,inewton=0,*iprfn=NULL,*konrfn=NULL;
+     *ipoinpc=NULL,mt,nxstate,nload0,iload,*iuel=NULL,*ne2boun=NULL,
+     *irandomtype=NULL,irobustdesign[3],*iparentel=NULL,ifreebody,
+     *ipobody=NULL,inewton=0,*iprfn=NULL,*konrfn=NULL,
+     element_state_restart_read=0;
      
   static ITG nmpc,nforc,nprint,nset,nalset,nentries=18,
     neq[3],i,mpcfree,mei[4],j,nzl,nam,nbounold,
@@ -238,6 +244,9 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
   static double fei[4],*xmodal=NULL,alpha[2],ttime,qaold[2],physcon[14];
 
   static double totalCalculixTime;
+
+  CcxElementState *element_state=NULL;
+  if(element_statep!=NULL) element_state=*element_statep;
 
   // end change DLR
 
@@ -379,6 +388,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     nzs[1]=nzs_;
 
     if((istep==0)||(irstrt[0]<0)) {
+      element_state_restart_read = irstrt[0] < 0;
       *ne=ne_;
       nset=nset_;
       nalset=nalset_;
@@ -794,7 +804,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 			ndirforc,xforc,&nforc,&nforc_,nelemload,sideload,xload,
 			nload,&nload_,&nprint,prlab,prset,&mpcfree,&nboun_,mei,
 			set,istartset,iendset,ialset,&nset,&nalset,elcon,nelcon,
-			rhcon,nrhcon,alcon,nalcon,alzero,t0,t1,matname,ielmat,
+			rhcon,nrhcon,alcon,nalcon,alzero,t0,t1,matname,ielmat,ielform,
 			orname,orab,ielorien,amname,amta,namta,&nam,nmethod,
 			iamforc,iamload,iamt1,ithermal,iperturb,&istat,&istep,
 			&nmat,&ntmat_,&norien,prestr,&iprestr,&isolver,fei,
@@ -825,6 +835,37 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 			ikdc,&ndc,&ndc_,edc,coini,&ndmat_,ndmcon,dmcon,dam,
 			&irefineloop,&interfaceload));
 
+      /* the restart file does not contain the shell formulation. Shells that are
+         still S3 or S4 are native, all others were expanded into solids. Marking
+         them here stops a restart without .elstate file: it would drop them */
+
+      if(element_state_restart_read){
+        for(i=0;i<*ne;i++){
+          if(strcmp1(&lakon[8*i],"S4 ")==0){ielform[i]=1;}
+          else if(strcmp1(&lakon[8*i],"S3 ")==0){ielform[i]=2;}
+        }
+      }
+
+      {
+        int element_state_was_created =
+            element_statep != NULL && *element_statep == NULL;
+        if(element_state_was_created){
+          int state_error = element_state_restart_read ?
+              ccx_element_state_restore_for_model(element_statep,(size_t)*ne,
+                  ielform,co,kon,ipkon,jobnamec) :
+              ccx_element_state_create_for_model(element_statep,(size_t)*ne,
+                  ielform,co,kon,ipkon);
+          if(state_error!=0){
+            printf(" *ERROR in CalculiXstep: could not initialize element state\n");
+            if(element_state_restart_read){
+              printf("        a restart with native S3 or S4 shells needs, next to\n");
+              printf("        <job>.rin, the file <job>.elstate of the previous job\n");
+            }
+            exit(201);
+          }
+        }
+      }
+
 
       // start change DLR
 
@@ -838,6 +879,10 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     SFREE(idefforc);SFREE(idefload);SFREE(idefbody);
 
     if(istat<0) break;
+
+    /* shared normals of native shells with OFFSET */
+
+    mitc_normals_create(co,nk,kon,ipkon,lakon,ielform,ne,ielprop,prop);
   
     /* assigning the body forces to the elements */ 
 
@@ -1350,7 +1395,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
       
       if(((icascade==0)&&((*nmethod<8)||(*nmethod>10)))||(*nmethod==12)){
 	if((*nmethod==11)||(*nmethod==13)){nmethodl=2;}else{nmethodl=*nmethod;}
-	mastruct(nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,nboun,ipompc,
+	mastruct(nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,nboun,ipompc,
 		 nodempc,&nmpc,nactdof,icol,jq,&mast1,&irow,&isolver,neq,
 		 ikmpc,ilmpc,ipointer,nzs,&nmethodl,ithermal,
 		 ikboun,ilboun,iperturb,mi,&mortar,typeboun,labmpc,
@@ -1365,6 +1410,13 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
       NNEW(ipointer,ITG,8**nk);
       
       if(*nmethod==13){nmethodl=2;}else{nmethodl=*nmethod;}
+      /* the matrix structure for nodal diameters has no native shells */
+      for(i=0;i<*ne;i++){
+	if(ielform[i]>0){
+	  printf(" *ERROR: cyclic symmetry modes are not supported for native S3/S4 shells\n");
+	  FORTRAN(stop,());
+	}
+      }
       mastructcs(nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,nboun,
 		 ipompc,nodempc,&nmpc,nactdof,icol,jq,&mast1,&irow,&isolver,
 		 neq,ikmpc,ilmpc,ipointer,nzs,&nmethodl,
@@ -1416,7 +1468,9 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	    FORTRAN(stop,());
 	  }
 
-	  linstatic(co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,xboun,
+	  if(*nmethod==1) ccx_element_state_set_linear(element_state);
+	  linstatic(co,nk,&kon,&ipkon,&lakon,ielform,ne,nodeboun,ndirboun,
+		    xboun,
 		    nboun,
 		    ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 		    &nforc,nelemload,sideload,xload,nload,
@@ -1448,7 +1502,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	  mpcinfo[0]=memmpc_;mpcinfo[1]=mpcfree;mpcinfo[2]=icascade;
 	  mpcinfo[3]=maxlenmpc;
 
-	  nonlingeo(&co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,xboun,
+	  nonlingeo(&co,nk,&kon,&ipkon,&lakon,ielform,ne,nodeboun,ndirboun,
+		    xboun,
 		    nboun,&ipompc,&nodempc,&coefmpc,&labmpc,&nmpc,nodeforc,
 		    ndirforc,xforc,&nforc,&nelemload,&sideload,xload,nload,
 		    nactdof,&icol,jq,&irow,neq,&nzl,nmethod,&ikmpc,&ilmpc,
@@ -1458,7 +1513,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 		    filab,&idrct,jmax,jout,timepar,eme,xbounold,xforcold,
 		    xloadold,veold,accold,amname,amta,namta,&nam,iamforc,
 		    &iamload,iamt1,alpha,&iexpl,iamboun,plicon,nplicon,plkcon,
-		    nplkcon,&xstate,&npmat_,&istep,&ttime,matname,qaold,mi,
+		    nplkcon,&xstate,element_state,&npmat_,&istep,&ttime,
+		    matname,qaold,mi,
 		    &isolver,&ncmat_,&nstate_,cs,&mcs,&nkon,&ener,
 		    mpcinfo,output,shcon,nshcon,cocon,ncocon,physcon,&nflow,
 		    ctrl,set,&nset,istartset,iendset,ialset,&nprint,prlab,
@@ -1487,7 +1543,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	mpcinfo[0]=memmpc_;mpcinfo[1]=mpcfree;mpcinfo[2]=icascade;
 	mpcinfo[3]=maxlenmpc;
 	  
-	arpack(co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,xboun,nboun,
+	arpack(co,nk,&kon,&ipkon,&lakon,ielform,ne,nodeboun,ndirboun,xboun,
+	       nboun,
 	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 	       &nforc,nelemload,sideload,xload,nload,
 	       nactdof,icol,jq,&irow,neq,&nzl,nmethod,ikmpc,
@@ -1503,7 +1560,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	       ibody,xbody,&nbody,thicke,&nslavs,tietol,&nkon,mpcinfo,
 	       &ntie,&istep,&mcs,ics,tieset,cs,&nintpoint,&mortar,&ifacecount,
 	       &islavsurf,&pslavsurf,&clearini,&nmat,typeboun,ielprop,prop,
-	       orname,&inewton,t0g,t1g,alpha,imastload,pmastload);
+	       orname,&inewton,t0g,t1g,alpha,imastload,pmastload,
+	       element_state);
 
 	memmpc_=mpcinfo[0];mpcfree=mpcinfo[1];icascade=mpcinfo[2];
 	maxlenmpc=mpcinfo[3];
@@ -1555,7 +1613,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     }else if(*nmethod==3){
     
 #ifdef ARPACK
-      arpackbu(co,nk,kon,ipkon,lakon,ne,nodeboun,ndirboun,xboun,nboun,
+      arpackbu(co,nk,kon,ipkon,lakon,ielform,ne,nodeboun,ndirboun,xboun,
+	       nboun,
 	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
 	       &nforc,
 	       nelemload,sideload,xload,nload,
@@ -1569,7 +1628,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	       set,&nset,istartset,iendset,ialset,&nprint,prlab,
 	       prset,&nener,&isolver,trab,inotr,&ntrans,&ttime,fmpc,ipobody,
 	       ibody,xbody,&nbody,thicke,jobnamec,&nmat,ielprop,prop,
-	       orname,typeboun,t0g,t1g,&mcs,&istep,imastload,pmastload);
+	       orname,typeboun,t0g,t1g,&mcs,&istep,imastload,pmastload,
+	       element_state);
 #else
       printf(" *ERROR in CalculiX: the ARPACK library is not linked\n\n");
       FORTRAN(stop,());
@@ -2016,7 +2076,13 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 			      pslavsurf,clearini,irstrt,vel,&nef,velo,veloo,
 			      ne2boun,&memmpc_,heading,&nheading_,&network,
 			      &nfc,&ndc,coeffc,ikdc,edc,xmodal,&ndmat_,ndmcon,
-			      dmcon,dam));
+		      dmcon,dam));
+	if(element_statep!=NULL &&
+	   ccx_element_state_has_records(*element_statep) &&
+	   ccx_element_state_write_restart(*element_statep,jobnamec)!=0){
+	  printf(" *ERROR in CalculiXstep: could not write element-state restart\n");
+	  exit(201);
+	}
       }
     } 
 
@@ -2034,6 +2100,19 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     *nelemloadp=nelemload;*xloadp=xload;*sideloadp=sideload,*voldp=vold;
     *ikbounp=ikboun;*ilbounp=ilboun;*xbounp=xboun;*cop=co;*ipkonp=ipkon;
     *konp=kon;*lakonp=lakon;*veoldp=veold;*accoldp=accold;*filabp=filab;
+    if(istep >= *inputsteps && element_statep!=NULL){
+      ccx_element_state_destroy(*element_statep);
+      *element_statep=NULL;
+      element_state=NULL;
+    }
+#ifdef MUMPS
+    /* CalculiXstep documents one final call after inputsteps; that call
+       consumes the final step and is the API lifecycle cleanup boundary. */
+    if(istep >= *inputsteps){
+      ITG mumps_cleanup_symmetry = 0, mumps_cleanup_format = 0;
+      mumps_cleanup(&neq[0],&mumps_cleanup_symmetry,&mumps_cleanup_format);
+    }
+#endif
     return;
 
     // end change DLR

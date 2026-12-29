@@ -3233,7 +3233,7 @@ This is a general purpose linear triangular shell element. For the node numberin
 direction of the normal to the surface the reader is referred to the quadratic
 six-node shell element (S6) in Figure \ref{c2d6} (just drop the middle nodes).
 
-In CalculiX, three-node shell elements are expanded into three-dimensional
+With the default shell formulation, three-node shell elements are expanded into three-dimensional
 C3D6 wedge
 elements. The way this is done can be derived from the analogous treatment of
 the S6-element in Figure
@@ -3246,7 +3246,7 @@ This is a general purpose linear 4-sided shell element. For the node numbering a
 direction of the normal to the surface the reader is referred to the quadratic
 eight-node shell element (S8) in Figure \ref{c2d8} (just drop the middle nodes).
 
-In CalculiX, S4 and S4R four-node shell elements are expanded into three-dimensional
+With the default shell formulation, S4 and S4R four-node shell elements are expanded into three-dimensional
 C3D8I and C3D8R
 elements, respectively. The way this is done can be derived from the analogous treatment of
 the S8-element in Figure
@@ -3263,7 +3263,7 @@ direction of the normal to the surface is shown in Figure \ref{c2d6}.
 \caption{\label{c2d6}6-node triangular element}
 \end{figure}
 
-In CalculiX, six-node shell elements are expanded into three-dimensional wedge
+With the default shell formulation, six-node shell elements are expanded into three-dimensional wedge
 elements. The way in which this is done is illustrated in Figure
 \ref{2dexpansiontri}. For more information on shell elements the reader is
 referred to the eight-node shell element in the next section.
@@ -3285,7 +3285,7 @@ Figure \ref{c2d8}.
 \caption{\label{c2d8}8-node quadratic element}
 \end{figure}
 
-In CalculiX, quadratic shell elements are automatically expanded into 20-node
+With the default shell formulation, quadratic shell elements are expanded into 20-node
 brick elements. The way this is done is illustrated in Figure
 \ref{2dexpansion}. For each shell node three new nodes are generated
 according to the scheme on the right of Figure \ref{2dexpansion}. With
@@ -23727,18 +23727,18 @@ real part is stored):
   requests in between, irrespective whether these output requests are on the
   same keyword card or on different keyword cards).
 \item SF [STRESS]: total stress in CFD-calculations. 
-\item SMID [STRMID]: true (Cauchy) stress at the midsurface of a shell. This can
-  only be used for shell elements which have been defined as user
-  elements. It cannot be used of shell elements the label of which starts with
-  S, since these are expanded into volumetric elements. 
-\item SNEG [STRNEG]: true (Cauchy) stress at the negative surface of a shell. This can
-  only be used for shell elements which have been defined as user
-  elements. It cannot be used of shell elements the label of which starts with
-  S, since these are expanded into volumetric elements.
-\item SPOS [STRPOS]: true (Cauchy) stress at the positive surface of a shell. This can
-  only be used for shell elements which have been defined as user
-  elements. It cannot be used of shell elements the label of which starts with
-  S, since these are expanded into volumetric elements. 
+\item SMID [STRMID]: true (Cauchy) stress at the midsurface of a shell. For
+  native MITC S3 and S4 shells, this is recovered separately from the ordinary
+  S field and extrapolated to the original shell nodes. It is also available
+  for supported user-defined shell elements.
+\item SNEG [STRNEG]: true (Cauchy) stress at the negative surface of a shell.
+  For native MITC S3 and S4 shells, this is recovered separately from the
+  ordinary S field and extrapolated to the original shell nodes. It is also
+  available for supported user-defined shell elements.
+\item SPOS [STRPOS]: true (Cauchy) stress at the positive surface of a shell.
+  For native MITC S3 and S4 shells, this is recovered separately from the
+  ordinary S field and extrapolated to the original shell nodes. It is also
+  available for supported user-defined shell elements.
 \item SVF [VSTRES]: viscous stress in CFD-calculations. 
 \item SDV [SDV]: the internal state variables.
 \item THE [THSTRAIN]: strain. This is the thermal strain calculated by
@@ -23750,6 +23750,14 @@ real part is stored):
   \cite{Zienkiewiczzhu2}(cf. Section \ref{errorestimators}). Notice that ZZS
   and ERR are mutually exclusive.
 \end{itemize}
+
+For native MITC S3 and S4 elements, request S, SMID, SNEG and SPOS together
+when both the ordinary structural stress and shell section stresses are
+required. S is the ordinary stress field from the element formulation; where
+the shell is expanded internally into volumetric elements, those expanded
+element stresses contribute to S. SMID, SNEG and SPOS are distinct shell
+section fields and do not replace or redefine S. Thus S is not a shell-only
+midsurface field, and shell-face stresses should be read from SNEG and SPOS.
 
 The selected variables are stored for the complete model. Due to the averaging process jumps at
 material interfaces are smeared out unless you model the materials on
@@ -23975,6 +23983,12 @@ selected the center of gravity and the mass moments of inertia about the
 global axes through the center of gravity are calculated too (key=EMAS).
 
 \item the volume (key=EVOL)
+\item for native MITC shells, the utilization ratio per ply (key=UR),
+  using the material's \htmlref{*FAIL STRESS}{failstress} criteria. This is
+  a maximum over section points of the ply, not a nodal result; with several
+  criteria on the material it is the governing envelope.
+\item for native MITC shells, one utilization row per applied criterion and
+  ply (key=URALL), including the criterion number and name.
 \end{itemize}
 
 \end{itemize}
@@ -24074,6 +24088,46 @@ requests to store the strains at the integration points in the elements of set C
 
 \bigskip
 Example files: beampt, beamrb, beamt4.
+
+\subsection{\label{elvtu}*EL VTU}
+
+Keyword type: step
+
+This option writes element-local results to VTU files for ParaView, with
+a PVD time-series collection. The optional ELSET parameter restricts the
+export to that element set; without it all supported elements are selected.
+Data lines select S, E, UR and/or URMAX. Utilization output for native MITC
+shells is described under \htmlref{*FAIL STRESS}{failstress}, including
+criterion-specific UR\_PLY arrays, URMAX\_CRITERION and UR\_CRITERIA when
+several criteria apply.
+
+Every generated VTU file automatically includes the scalar point-data
+array THICKNESS; no additional output label is required. At each shell
+point it contains the total reference-section thickness, in the model's
+length units. For a laminate this is the sum of its ply thicknesses, not
+an individual ply thickness. Nodal thickness variation is retained, and
+the duplicated element-local points preserve thickness jumps at shared
+nodes rather than averaging neighboring sections together.
+
+Native S3/S4 shells and expanded shell/membrane elements are supported.
+Expanded-shell output points use the thickness of their originating
+midsurface node, including top, bottom and vertical midside points.
+Offsets do not change the thickness value. It is reference metadata, not
+a deformed thickness inferred from coordinates or updated from strain,
+and is also included in eigenmode files and every time-series frame.
+
+For true solids, plane-stress/plane-strain elements, beams, UBUSH endpoints
+and rigid-body spider-only points, THICKNESS is NaN, not zero. A spider
+endpoint does not acquire shell thickness merely because it shares a
+node label with a structural shell point.
+
+\begin{verbatim}
+*EL VTU,ELSET=SHELLS
+S,E
+\end{verbatim}
+
+The resulting files contain THICKNESS automatically alongside the requested
+stress and strain arrays. In ParaView, select THICKNESS under Point Data.
 
 \subsection{\label{elset}*ELSET}
 
@@ -24338,6 +24392,157 @@ $100. \times 12. \times 10^{-6}=12. \times 10^{-4}$ if heated from T=273 to T=37
 
 \bigskip
 Example files: beamt, beamt2.
+
+\subsection{\label{failstress}*FAIL STRESS}
+
+Keyword type: model definition, material
+
+Each card assigns one stress- or strain-based utilization criterion to the
+current material for native MITC S3/S4 shell results. It must follow a
+*MATERIAL card and precede the analysis steps. Several *FAIL STRESS cards
+may follow the same *MATERIAL card; each criterion is evaluated independently
+on the same ply response and none modifies the others. A criterion type may
+occur at most once per material (VONMISES and MISES are the same type).
+The material must be linear elastic, isotropic or orthotropic; general
+anisotropic, plastic and creep material data cannot share this storage.
+This card does not alter stiffness, enable plasticity or damage, remove
+elements, or change solver controls.
+
+The required parameter CRITERION selects the criterion. Different materials
+in one laminate may use different criteria and different numbers of criteria.
+Limits are temperature independent. Strengths and allowable stresses use the
+model's stress units; strain limits are dimensionless. Materials without
+*FAIL STRESS have no utilization value; they are not assigned a zero ratio.
+
+For CRITERION=VONMISES (alias MISES), supply exactly one data line containing
+one finite, strictly positive allowable stress $\sigma_{\rm allow}$.
+FIBER/FIBRE parameters and a second data line do not apply. At each shell
+section point the criterion is
+\begin{equation}
+ UR=\frac{\sigma_{\rm VM}}{\sigma_{\rm allow}},\qquad
+ \sigma_{\rm VM}=\sqrt{\sigma_{11}^2-\sigma_{11}\sigma_{22}+\sigma_{22}^2
+             +3(\tau_{12}^2+\tau_{13}^2+\tau_{23}^2)}.
+\end{equation}
+The shell thickness-normal stress is zero; both transverse shear stresses
+are included. The ratio is independent of the in-plane material axes and
+has the same value after reversing all stress components. UR=1 reaches the
+specified allowable; UR greater than one exceeds it. Choosing a yield
+stress as the allowable makes this an initial-yield check, not a prediction
+of rupture or post-yield behavior.
+
+For CRITERION=MAXSTRAIN, supply five or seven finite strain-limit magnitudes
+on one data line, in this order:
+\begin{verbatim}
+epsilon1_t,epsilon1_c,epsilon2_t,epsilon2_c,gamma12[,gamma13,gamma23]
+\end{verbatim}
+All supplied magnitudes must be strictly positive. Compressive limits
+epsilon1\_c and epsilon2\_c may alternatively be entered with negative
+signs; their magnitudes are used. FIBER/FIBRE parameters and additional
+data lines do not apply. Despite the keyword name *FAIL STRESS, these
+values are strain limits, not stresses.
+
+This criterion acts on recovered ply strains in the reference material
+axes, not principal strains and not strains inferred by dividing stress
+by Young's modulus. With $L_{1t},L_{1c},L_{2t},L_{2c},G_{12}$ denoting the
+five required limits, its in-plane form is
+\begin{equation}
+ UR=\max\left(\frac{|E_{11}|}{L_1},
+              \frac{|E_{22}|}{L_2},
+              \frac{|2E_{12}|}{G_{12}}\right),
+\end{equation}
+where $L_1$ and $L_2$ use the tensile or compressive limit according to the
+sign of the corresponding strain. Supplying both optional limits adds
+$|2E_{13}|/G_{13}$ and $|2E_{23}|/G_{23}$ to the maximum. With five values
+the criterion explicitly checks in-plane strain only; transverse limits
+are not inferred from the in-plane shear limit. Thickness-normal $E_{33}$
+is not part of this criterion.
+
+The shear convention is $\gamma_{ij}=2E_{ij}$, since the recovered strain
+arrays contain tensor shear components. In linear analysis $E$ is the
+infinitesimal strain; with NLGEOM it is the recovered Green--Lagrange
+strain. Limits must use the same strain measure and shear convention;
+in particular $2E_{ij}$ is not a finite shear angle. The shell's recovered
+transverse strains are used as supplied by the formulation, including
+MITC3+ bubble relaxation and the laminate's section-mean transverse shear
+strain, rather than a gradient reconstructed from exported displacements.
+
+The shared FIBRE component reports the maximum direction-1 ratio;
+INTERFIBRE reports the maximum of direction 2 and the checked shear
+components. These are directional checks, not a damage model. Mode codes
+31--37 identify MAX\_E1\_T, MAX\_E1\_C, MAX\_E2\_T, MAX\_E2\_C,
+MAX\_G12, MAX\_G13 and MAX\_G23, respectively. As for the stress criteria,
+UR=1 reaches the supplied limit and values greater than one exceed it.
+
+\begin{verbatim}
+*FAIL STRESS,CRITERION=MAXSTRAIN
+0.015,0.012,0.005,0.008,0.02,0.03,0.03
+\end{verbatim}
+These are illustrative dimensionless limits, not material recommendations.
+Request the results using the same UR and URMAX output labels as below.
+
+CRITERION=PUCK retains the unidirectional-ply criterion. Its first data
+line contains the five positive strength magnitudes $X_t,X_c,Y_t,Y_c,S$;
+compressive strengths $X_c,Y_c$ may also be entered with negative signs.
+Use FIBER=CARBON (alias FIBRE=CARBON) for envelope slopes 0.35,0.30,
+FIBER=GLASS for 0.30,0.25, or supply two nonnegative slopes on a second
+data line instead. These fibre parameters belong only to Puck.
+
+Each criterion first takes the maximum over the ply's bottom and top section
+points; criteria are then evaluated independently. When several criteria
+apply to a ply, its envelope is their maximum ratio. The envelope's UR,
+FIBRE, INTERFIBRE and MODE components all come from the single governing
+criterion; they are not mixed between criteria. Exact ties select the lowest
+criterion number (1 Puck, 2 Von Mises, 3 Max Strain), and ties across plies
+select the lowest ply number.
+
+Request UR with *EL PRINT,ELSET=... for a table of per-element, per-ply
+envelope ratios, and URALL for one row per applied criterion and ply with
+columns (elem, ply, criterion, UR, FIBRE, INTERFIBRE, MODE, criterion name).
+Equivalently, *EL PRINT supports the standard variable key UR and the
+separate key URALL; both use the same native-shell result selection.
+With *EL VTU, UR produces cell-data arrays UR\_PLY001, etc., holding the
+envelope, plus criterion-specific cell-data arrays such as
+UR\_PLY001\_PUCK, UR\_PLY001\_VONMISES and UR\_PLY001\_MAXSTRAIN for the
+criterion types present on the selected shell elements. Values are NaN where
+a ply's material does not have that criterion. URMAX produces URMAX,
+URMAX\_PLY, URMAX\_MODE and URMAX\_CRITERION, identifying the maximum over
+the available plies and criteria. URMAX\_CRITERION is an integer criterion
+number, zero when no utilization exists. The VTU field-data array
+UR\_CRITERIA maps criterion numbers to names, alongside the existing
+UR\_MODES mode legend. A homogeneous isotropic shell is treated as one ply
+for utilization output. These arrays are element-associated, not
+interpolated onto structural nodes. No utilization is generated for solid,
+expanded-shell or UBUSH elements, or for eigenmodes.
+
+The four components of UR\_PLYxxx and the criterion-specific arrays retain
+the common names UR, FIBRE, INTERFIBRE and MODE. Von Mises has no
+fibre/inter-fibre distinction, so its first three components all contain the
+same ratio; its mode code is 21 (VON\_MISES). Missing utilization is NaN in
+VTU; missing URMAX ply, criterion and mode identifiers are zero. Criterion,
+strength and strain-limit data are retained in restart files.
+
+\begin{verbatim}
+*MATERIAL,NAME=STEEL
+*ELASTIC
+210000.,0.3
+*FAIL STRESS,CRITERION=VONMISES
+355.
+*FAIL STRESS,CRITERION=MAXSTRAIN
+0.015,0.012,0.005,0.008,0.02,0.03,0.03
+...
+*STEP
+*STATIC
+...
+*EL PRINT,ELSET=SHELLS
+UR,URALL
+*EL VTU,ELSET=SHELLS
+UR,URMAX
+*END STEP
+\end{verbatim}
+
+For a model using N and mm, this example supplies an allowable of
+355 N/mm$^2$ and dimensionless strain limits. The material must be assigned
+to native shell elements.
 
 \subsection{\label{feasibledirection}*FEASIBLE DIRECTION}
 
@@ -28513,10 +28718,17 @@ rigid body consisting of the nodes belonging to a node set and ELSET
 for a rigid body
 consisting of the elements belonging to an element set. In the latter case, the rigid body
 really consists of the nodes belonging to the elements. The parameters
-NSET and ELSET are mutually exclusive. The rigid body
-definition ensures that the distance between any pair of nodes
-belonging to the body does not change during deformation. This
-means that the degrees of freedom are reduced to six: three
+NSET and ELSET are mutually exclusive. Solid elements and native MITC
+shell elements are supported. ELSET selects every node in the original
+connectivity of the specified elements; it does not select just an edge or
+surface of those elements.
+
+In a geometrically nonlinear analysis the rigid body definition preserves
+the distance between any pair of member nodes. In a geometrically linear
+analysis it instead enforces the first-order, small-rotation rigid motion
+about the initial geometry; exact distances are not preserved for finite
+values of the linearized rotations. The body has six independent motion
+coordinates: three
 translational and three rotational degrees of freedom. Thus, the motion is reduced
 to a translation of a reference node and a rotation about that
 node. Therefore, the location of the reference node is important since it is
@@ -28542,6 +28754,26 @@ NODE. In that case, this node must be assigned coordinates (their value
 is irrelevant) and
 should not belong to any element of the structure.
 
+The rotational degrees of freedom 4 to 6 of the reference node are
+automatically coupled to the translational degrees of freedom 1 to 3 of
+the rotational node. Therefore, a six-degree-of-freedom element can use
+the reference node directly, while the rotational node remains available
+as an alternate way to access the rigid-body rotations. Boundary
+conditions and moments applied to either representation act on the same
+rotational variables. User-defined equations that duplicate this mapping
+should be removed to avoid duplicate dependent degrees of freedom.
+
+Solid member nodes participate through their three translational degrees of
+freedom only; no independent rotations are added to ordinary solid nodes.
+Native MITC shell member nodes participate through all six degrees of freedom:
+their translations follow the rigid-body motion, and their total rotation
+vectors are tied to the reference-node rotation vector. This rotational tie
+applies in both geometrically linear and nonlinear analyses. The rotations
+are expressed in radians. The six coordinates exposed at REF NODE and the
+three rotation coordinates exposed at ROT NODE are two interfaces to the
+same motion, not nine independent degrees of freedom. REF NODE has rotational
+storage even in a model containing only solid elements.
+
 In the absence of any of the parameters REF NODE or ROT NODE, extra
 nodes are generated internally assuming their tasks. The position of the
 default REF NODE is the origin. However, defining
@@ -28552,20 +28784,32 @@ forces) are to be printed using \htmlref{*NODE
 PRINT}{nodeprint}. Notice that a force defined in a rotational node
 has the meaning of a moment. 
 
-Internally, a rigid body is enforced by using nonlinear multiple point
-constraints (MPC).
+Internally, rigid motion is enforced by multiple point constraints (MPC).
+The initial translational equations provide the small-rotation form for a
+linear analysis. With NLGEOM their coefficients and correction terms are
+updated for finite rotations. The shell rotation-vector ties remain linear
+total-value equations in either case. Defining a rigid body does not turn
+on NLGEOM or otherwise change the analysis procedure. Iterations required
+by a nonlinear material law do not change the rigid-body kinematics to
+finite rotations when NLGEOM is off.
 
-If the participating nodes in a rigid body definition lie on a
-straight line, the rigid body rotation about the line is not defined
-and an error will occur. To remove the rotational degree of freedom,
+If the body is connected only through translations at collinear member
+nodes, rotation about that line is not determined by the nodal positions.
+An unconstrained rotation with no associated stiffness can make the system
+singular. This is not a blanket prohibition on collinear native-shell
+members: their rotational degrees of freedom can transmit moments about
+the line. Where an undetermined rotation must be removed,
 specify that the rotation about the axis is zero. If $\mathbf{a}$ is a
 unit normal on the axis and $\mathbf{u}_R$ is the displacement of the
 ROT NODE, this results in a linear MPC of the form $\mathbf{a}.\mathbf{u}_R
 =0$ to be specified by the user by means of a
 \htmlref{*EQUATION}{equation}  card.
 
-Notice that due to nodes belonging to shell or beam elements are not allowed
-to be part of a rigid body definition.
+Nodes belonging to beam elements or to shell elements using the default
+expanded formulation are not allowed to be rigid-body members. Such
+membership is rejected before element expansion, for both NSET and ELSET
+definitions. A node shared with a native shell is still forbidden if it also
+belongs to a beam or expanded shell.
 \bigskip
 
 First and only line:
@@ -28898,6 +29142,22 @@ Example:
 assigns material EL with orientation OR1 to all elements in (element)
 set Eall. The reference surface is the bottom surface of the shell and
 the shell thickness is 3 length units.
+
+The optional FORM parameter selects the shell formulation. FORM=EXPANDED
+selects the existing expanded-shell route. FORM=MITC4+ selects the native
+MITC4+ formulation and requires ordinary S4 elements only; other topologies
+are rejected. FORM=MITC selects by topology within the element set: ordinary
+S4 elements use native MITC4+, while all other topologies use the existing
+expanded formulation with a warning. Thus mixed S3/S4 sections can use MITC4+
+on their quadrilaterals while triangles and other unsupported topologies retain
+the default route. Composite sections are not supported with either MITC form.
+For native MITC4+, geometrically nonlinear static analysis (NLGEOM) is
+supported for isotropic elastic materials. Shell pressure loads P and P1
+act along the element normal; P2 reverses that direction. They are supported
+for native MITC3+ and MITC4+, including the follower-load tangent in NLGEOM
+analyses. Gravity (GRAV) and centrifugal (CENTRIF) body loads are also
+supported when density is defined. Other element-load labels, thermal
+coupling, and material orientations remain unsupported.
 
 \bigskip
 Example files: shell1, shell2, shellbeam.
@@ -30752,6 +31012,45 @@ Example:
 
 assigns material EL to all elements in (user element) set Eall. There is one
 constant with value 0.01.
+
+The built-in user element type UBUSH is a two-node bushing with three
+translational and three rotational degrees of freedom at each node. It is
+defined with 	exttt{*USER ELEMENT,TYPE=UBUSH,NODES=2,INTEGRATIONPOINTS=1,MAXDOF=6}
+and assigned with 	exttt{*USER SECTION}. UBUSH does not require a material;
+its six section constants are the stiffnesses $k_x,k_y,k_z,k_{rx},k_{ry},k_{rz}$
+in the local axes. An optional 	exttt{ORIENTATION} on the user section defines
+the initial local coordinate system.
+
+For example:
+
+\begin{verbatim}
+*USER ELEMENT,TYPE=UBUSH,NODES=2,INTEGRATIONPOINTS=1,MAXDOF=6
+*ELEMENT,TYPE=UBUSH,ELSET=BUSH
+1,1,2
+*ORIENTATION,NAME=BUSHAXES
+0.,1.,0.,-1.,0.,0.
+*USER SECTION,ELSET=BUSH,ORIENTATION=BUSHAXES,CONSTANTS=6
+1000.,2000.,3000.,4000.,5000.,6000.
+\end{verbatim}
+
+UBUSH accepts initially noncoincident nodes in both geometrically linear and
+geometrically nonlinear analyses. In a linear analysis, its stiffness is the
+zero-state tangent of the nonlinear formulation; an initial node offset can
+therefore produce translation--rotation coupling. In a step with
+	exttt{NLGEOM}, the supplied orientation is not spatially fixed: it rotates
+with node 1, so that the current local frame is $Q=R_AQ_0$, where $Q_0$ is the
+initial orientation and $R_A$ is the rotation of node 1. The relative
+translation is the current node separation expressed in this frame, minus the
+initial separation expressed in $Q_0$:
+\[
+ \delta=Q^T(x_B-x_A)-Q_0^T(X_B-X_A).
+\]
+The relative rotational deformation is measured by the principal logarithm of
+the relative nodal rotation in the initial local axes. These measures make the
+response objective under superimposed rigid-body motion. The nonlinear tangent
+and noncoincident linear initial tangent are evaluated numerically. UBUSH
+currently supports only the six uncoupled diagonal stiffness constants; it
+does not provide damping or hysteresis.
 
 \bigskip
 Example files: .

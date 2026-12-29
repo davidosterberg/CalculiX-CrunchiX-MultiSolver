@@ -22,9 +22,15 @@
 #include <pthread.h>
 #include "CalculiX.h"
 
+typedef struct {
+  ITG index;
+  ITG state_enabled;
+  CcxElementStateView state_view;
+} MafillsmThreadArg;
+
 static char *lakon1,*sideload1,*matname1,*tieset1,*set1;
 
-static ITG *nk1,*kon1,*ipkon1,*ne1,*nodeboun1,*ndirboun1,*nboun1,
+static ITG *nk1,*kon1,*ipkon1,*ielform1,*ne1,*nodeboun1,*ndirboun1,*nboun1,
   *ipompc1,*nodempc1,*nmpc1,*nodeforc1,*ndirforc1,*nforc1,*nelemload1,
   *nload1,*ipobody1,*nbody1,*nactdof1,*icol1,*jq1,*irow1,*neq1,
   *nzl1,*nmethod1=NULL,*ikmpc1,*ilmpc1,*ikboun1,*ilboun1,*nelcon1,
@@ -46,6 +52,7 @@ static double *co1,*xboun1,*coefmpc1,*xforc1,*xload1,*xbody1,*cgr1,
   *clearini1,*prop1,*fnext1=NULL,*smscale1,*aut1,*pmastload1;
 
 void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+		  ITG *ielform,
 		  ITG *ne,ITG *nodeboun,ITG *ndirboun,double *xboun, 
 		  ITG *nboun,ITG *ipompc,ITG *nodempc,double *coefmpc, 
 		  ITG *nmpc,ITG *nodeforc,ITG *ndirforc,
@@ -81,7 +88,8 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 		  ITG *network,ITG *ntrans,ITG *inotr,double *trab,
 		  double *smscale,ITG *mscalmethod,char *set,ITG *nset,
 		  ITG *islavquadel,double *aut,ITG *irowt,ITG *jqt,
-		  ITG *mortartrafoflag,ITG *imastload,double *pmastload){
+	  ITG *mortartrafoflag,ITG *imastload,double *pmastload,
+          CcxElementState *element_state){
 
   /* mafillsmmain = main program for MAtrix FILLing of the Stiffnes
      Matrix */
@@ -90,7 +98,9 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
       
   /* variables for multithreading procedure */
     
-  ITG sys_cpus,*ithread=NULL;
+  ITG sys_cpus;
+  int use_state;
+  MafillsmThreadArg *thread_args=NULL;
   char *env,*envloc,*envsys;
     
   num_cpus = 0;
@@ -207,7 +217,8 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
   /* calculating the stiffness and/or mass matrix 
      (symmetric part) */
 
-  co1=co;nk1=nk;kon1=kon;ipkon1=ipkon;lakon1=lakon;ne1=ne;
+  co1=co;nk1=nk;kon1=kon;ipkon1=ipkon;lakon1=lakon;
+  ielform1=ielform;ne1=ne;
   nodeboun1=nodeboun;ndirboun1=ndirboun;xboun1=xboun;
   nboun1=nboun;ipompc1=ipompc;nodempc1=nodempc;coefmpc1=coefmpc;
   nmpc1=nmpc;nodeforc1=nodeforc;ndirforc1=ndirforc;xforc1=xforc;
@@ -249,15 +260,48 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
     
   /* create threads and wait */
     
-  NNEW(ithread,ITG,num_cpus);
+  NNEW(thread_args,MafillsmThreadArg,num_cpus);
+  if(ccx_element_state_increment_is_open(element_state) &&
+     ccx_element_state_reset_trial(element_state)!=0){
+    printf(" *ERROR in mafillsmmain: could not reset element-state trial\n");
+    exit(201);
+  }
+  ccx_element_state_trial_view(element_state,&thread_args[0].state_view);
+
+  /* native shells: the state is used within nonlinear increments and for a
+     perturbation frequency or buckling step about a nonlinear solution (only
+     these pass a state with iperturb[0]=1) */
+
+  use_state=ccx_element_state_increment_is_open(element_state)||
+    ((iperturb[0]==1)&&ccx_element_state_is_nonlinear(element_state));
   for(i=0; i<num_cpus; i++)  {
-    ithread[i]=i;
-    pthread_create(&tid[i], NULL, (void *)mafillsmmt, (void *)&ithread[i]);
+    thread_args[i].index=i;
+    if(i>0) thread_args[i].state_view=thread_args[0].state_view;
+    thread_args[i].state_enabled=
+      thread_args[i].state_view.trial_values != NULL &&
+      use_state;
+    pthread_create(&tid[i], NULL, mafillsmmt, (void *)&thread_args[i]);
   }
   for(i=0; i<num_cpus; i++)
     pthread_join(tid[i], NULL);
     
-  SFREE(ithread);SFREE(neapar);SFREE(nebpar);
+  SFREE(thread_args);SFREE(neapar);SFREE(nebpar);
+
+  /* A failed MITC3+ local bubble solve invalidates the whole threaded
+     assembly. Do not accumulate any worker's partial matrix or force. */
+  for(i=0;i<num_cpus;i++){
+    if(nmethod1[i]==-999){
+      *nmethod=-999;
+      SFREE(ad1);SFREE(au1);
+      if(*rhsi==1) SFREE(fext1);
+      if((mass[1]==1)||(mass[0]==1)||(*buckling==1)){
+        SFREE(adb1);SFREE(aub1);
+      }
+      if(nmethod1[0]==4) SFREE(fnext1);
+      SFREE(nmethod1);
+      return;
+    }
+  }
 
   /* copying and accumulating the stiffnes and/or mass matrix 
      for buckling the matrices have to be added*/
@@ -403,7 +447,10 @@ void mafillsmmain(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
 
 /* subroutine for multithreading of mafillsm */
 
-void *mafillsmmt(ITG *i){
+void *mafillsmmt(void *thread_arg){
+
+  MafillsmThreadArg *thread=(MafillsmThreadArg *)thread_arg;
+  ITG *i=&thread->index;
 
   ITG indexad,indexfext,indexadb,nea,neb,indexfnext;
   long long indexau,indexaub;
@@ -435,7 +482,8 @@ void *mafillsmmt(ITG *i){
   nea=neapar[*i]+1;
   neb=nebpar[*i]+1;
 
-  FORTRAN(mafillsm,(co1,nk1,kon1,ipkon1,lakon1,ne1,nodeboun1,ndirboun1,
+  FORTRAN(mafillsm,(co1,nk1,kon1,ipkon1,lakon1,ielform1,ne1,
+                    nodeboun1,ndirboun1,
 		    xboun1,nboun1,
 		    ipompc1,nodempc1,coefmpc1,nmpc1,nodeforc1,ndirforc1,xforc1,
 		    nforc1,nelemload1,sideload1,xload1,nload1,xbody1,ipobody1,
@@ -456,7 +504,11 @@ void *mafillsmmt(ITG *i){
 		    pmastsurf1,mortar1,clearini1,ielprop1,prop1,ne01,
 		    &fnext1[indexfnext],&nea,&neb,kscale1,iponoeln1,inoeln1,
 		    network1,smscale1,mscalmethod1,set1,nset1,islavquadel1,
-		    aut1,irowt1,jqt1,mortartrafoflag1,imastload1,pmastload1));
+		    aut1,irowt1,jqt1,mortartrafoflag1,imastload1,pmastload1,
+                    thread->state_view.trial_values,
+                    thread->state_view.offset,thread->state_view.length,
+                    thread->state_view.schema,
+                    &thread->state_enabled));
 
   return NULL;
 }
