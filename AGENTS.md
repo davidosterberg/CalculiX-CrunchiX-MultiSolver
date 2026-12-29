@@ -19,6 +19,31 @@ Preserve compatibility names and upstream copyright/license notices.
 - Contributor instructions are in `CONTRIBUTING.md`; workflow details and
   baseline provenance are in `docs/FORK_WORKFLOW.md`.
 
+## Pragmatic compatibility policy
+
+- Consider a compatibility gate when an Enhanced change alters established
+  behavior and retaining the legacy path would help users compare or migrate
+  models. This is a case-by-case design choice, not a requirement for every change.
+- Prefer small switches around shared code, existing formulation selectors and
+  runtime options. Do not duplicate substantial solver implementations or keep
+  parallel copies of upstream code solely to offer a compatibility mode. If the
+  maintenance cost is disproportionate, document the incompatibility instead.
+- Selected Enhanced features may be disabled or bypassed by a compatibility
+  profile or explicit feature selection where practical. Do not assume that a
+  version profile disables every enhancement, and do not add a separate toggle
+  for every feature when existing selections already provide the needed choice.
+- Compatibility is best-effort and scoped to documented behavior. A version
+  setting is not a guarantee of upstream equivalence, identical numerical
+  results, convergence, or reproduction of every historical behavior. It need
+  not preserve unsafe behavior or every upstream defect; document exceptions.
+- For each implemented gate, document its exact scope, defaults, supported
+  versions and interactions with feature selectors. Test the affected legacy
+  and Enhanced paths with focused regressions; reject unsupported settings
+  rather than silently pretending to honor them.
+- Keep stable compatibility intent distinct from the explicitly unstable
+  `*EXPERIMENTAL` interface. Describe only gates that actually exist: this policy
+  is not evidence that any particular Enhanced feature can already be disabled.
+
 ## Nonlinear diagnostics guidance
 
 The integrated nonlinear diagnostics work has the goal of better

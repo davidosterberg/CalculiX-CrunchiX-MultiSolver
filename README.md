@@ -1,62 +1,176 @@
 # CalculiX Enhanced
 
-Working name: **CalculiX Enhanced** (`ccx_enh`), a development distribution
-based on Guido Dhondt's CalculiX CrunchiX and Carlo Monjaraz-Tec's MultiSolver
-edition. This is not an official release of either project. The maintained
-product and default PR branch is `main`; see [contributing](CONTRIBUTING.md)
-and [fork workflow and provenance](docs/FORK_WORKFLOW.md).
+**CalculiX Enhanced** (`ccx_enh`) extends CalculiX with native shell
+formulations, composite analysis, nonlinear diagnostics and direct output for
+**ParaView**, its preferred graphical post-processing environment.
+
+It builds on Guido Dhondt's CalculiX CrunchiX and Carlo Monjaraz-Tec's
+MultiSolver edition. Enhanced is a development distribution, not an official
+release of either project. The product and default PR branch is `main`;
+see [contributing](CONTRIBUTING.md) and [fork workflow](docs/FORK_WORKFLOW.md).
 
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](LICENSE)
-[![Platform: Linux (x86_64, ARM64) | macOS | Windows](https://img.shields.io/badge/Platform-Linux%20x86__64%20%2F%20ARM64%20%7C%20macOS%20%7C%20Windows-brightgreen.svg)](#quick-install)
+[![Platform: Linux (x86_64, ARM64) | macOS | Windows](https://img.shields.io/badge/Platform-Linux%20x86__64%20%2F%20ARM64%20%7C%20macOS%20%7C%20Windows-brightgreen.svg)](#quick-start)
 [![Solvers: MUMPS | Accelerate | PARDISO | SPOOLES](https://img.shields.io/badge/Solvers-MUMPS%20%7C%20Accelerate%20%7C%20PARDISO%20%7C%20SPOOLES-orange.svg)](#solver-backends)
-
-[CalculiX CrunchiX (CCX)](https://www.dhondt.de/) is the open-source three-dimensional finite-element solver written by Dr. Guido Dhondt. The inherited base is **CalculiX 2.24** ([provenance](docs/UPSTREAM_2.24.md)), through Carlo's MultiSolver edition. Enhanced adds native MITC shells, UBUSH, utilization criteria and opt-in nonlinear diagnostics. Its numerical source is **not unchanged upstream CalculiX**.
-
-Existing input syntax (`.inp`) and legacy result layouts remain compatible,
-with documented extensions. Feature tests and capability limits are described
-in [native-shell tests](test_NewLib/native_shells/README.md) and
-[nonlinear diagnostics](docs/NONLINEAR_DIAGNOSTICS.md). A new name does not
-establish physical validity or blanket validation of every solver capability.
 
 ## Highlights
 
-- **Build from source with CMake.** Build the Enhanced `main` branch against the numerical libraries available on your platform. Enhanced-specific installers and binary releases have not yet been published.
-- **A real native Windows build.** The same source and the same CMake build as on Linux and macOS, compiled with MinGW-w64 (MSYS2 UCRT64) against MUMPS and OpenBLAS (or Intel oneMKL). No Cygwin, no virtual machine.
-- **x86_64 and ARM.** Linux on x86_64 and ARM64 (aarch64), macOS on Apple Silicon, Windows on x86_64. The Linux ARM64 build is compiled and run against the full test suite in CI with MUMPS and SPOOLES, so it also runs on ARM servers and boards.
-- **Hardware-aware linear algebra.** The build picks the fastest BLAS/LAPACK it can find: Apple Accelerate on Apple Silicon, **AMD AOCL-BLIS** on AMD Ryzen, Threadripper and EPYC, OpenBLAS elsewhere, or Intel oneMKL with PARDISO.
-- **Modern sparse direct solvers.** MUMPS 5.x, Apple Accelerate and Intel oneMKL PARDISO next to the classic SPOOLES 2.2, selectable per analysis step. `arpack-ng` replaces the unmaintained ARPACK 96 for modal and buckling analyses.
-- **Verification infrastructure.** The inherited official-suite runner compares decks against Dhondt's reference results. Native-shell and diagnostics tests provide additional focused checks; validate each product revision and backend before relying on its results.
-- **JSON results for automated workflows.** One flag (`-j`) writes displacements, reaction forces, stresses and energies to a structured JSON file, ready for Python, Julia or MATLAB, with no `.dat` or `.frd` parsing ([example below](#json-export)).
-
-## Compared with upstream CalculiX
-
-Upstream CalculiX is the reference implementation. The table summarizes the
-inherited MultiSolver build infrastructure; Enhanced-specific extensions and
-their limits are documented separately above.
-
-| | Upstream CalculiX | This edition |
-|:---|:---|:---|
-| **Build** | Makefiles, and an official CMake build since November 2026 (documented for Linux) | One CMake build for Linux (x86_64 and ARM64), macOS and Windows, plus one-line installers |
-| **Sparse direct solvers** | SPOOLES, PARDISO, PaStiX | MUMPS, Apple Accelerate, PARDISO, SPOOLES |
-| **BLAS/LAPACK** | Chosen by the user | Selected for the hardware (Accelerate, AOCL-BLIS, OpenBLAS, oneMKL) |
-| **Windows** | Requires a manual toolchain setup | Installer sets up MSYS2 and builds natively |
-| **Test suite** | `test/compare` shell script, decks run one after another, text comparison | Parallel runner, Dhondt's reference files and checkers, CI fails on any result not listed as a known difference, reports in Markdown/CSV/JSON |
-| **Results** | `.dat`, `.frd` | `.dat`, `.frd`, and optional JSON |
+- **Native S3 and S4 shells based on modern MITC research formulations.**
+  MITC3+ triangles and MITC4+ quadrilaterals operate directly as shell elements,
+  without expansion into solids. They support `NLGEOM`, eigenvalue buckling,
+  orthotropic plies and composite layups.
+- **Nonlinear US3 with isotropic J2 plasticity.** The separate US3 user-element
+  formulation supports finite rotations and isotropic J2 elastoplastic response
+  with through-thickness integration.
+- **Nonlinear diagnostics.** Opt-in JSONL records expose Newton iterations,
+  cutbacks and supported contact-site states for investigating difficult solves.
+- **Explicit experimentation and compatibility controls.** `*EXPERIMENTAL`
+  provides named opt-in settings; the separate `*COMPATIBILITY` card selects
+  documented legacy behavior where a compatibility option is implemented.
+- **More convenient rigid bodies.** Reference nodes expose translations and
+  rotations directly. Rigid-body kinematics are automatically linearized when
+  `NLGEOM` is off; finite-rotation kinematics are used when it is on, without
+  silently enabling geometric nonlinearity.
+- **Composite failure criteria.** Evaluate Puck, Max Strain and Von Mises
+  utilization independently on the same ply, with per-criterion results and a
+  governing ply/criterion/mode envelope.
+- **Native VTU/PVD export for ParaView.** The preferred graphical output path
+  preserves element-local and ply-resolved results and includes shell thickness
+  automatically, without an FRD conversion step for supported results.
+- **MUMPS by default on Linux and Windows.** Carlo's MultiSolver foundation
+  provides the MUMPS backend and cross-platform build infrastructure; macOS
+  defaults to Apple Accelerate. Thank you, Carlo!
+- **Out-of-core MUMPS support.** Opt-in disk-backed factorization helps with
+  memory-intensive solves; in-core remains the default.
 
 ## Contents
 
-- [Quick install](#quick-install)
+- [Shells and composites](#shells-and-composites)
+- [Rigid-body constraints](#rigid-body-constraints)
+- [Nonlinear diagnostics](#nonlinear-diagnostics)
+- [Experimental settings and compatibility](#experimental-settings-and-compatibility)
+- [ParaView post-processing](#paraview-post-processing)
+- [Quick start](#quick-start)
 - [Solver backends](#solver-backends)
 - [JSON export](#json-export)
 - [Build system (CMake)](#build-system-cmake)
 - [Verification](#verification)
 - [Relationship to upstream CalculiX](#relationship-to-upstream-calculix)
-- [Companion project: CalculiX GraphiX GLFW](#companion-project-calculix-graphix-glfw)
 - [Documentation](#documentation)
 - [About this project](#about-this-project)
 - [Attribution and license](#attribution-and-license)
 
-## Quick install
+## Shells and composites
+
+Ordinary S3 and S4 elements can use the native **MITC3+** and **MITC4+**
+formulations through `*SHELL SECTION,FORM=MITC` (or the explicit
+`FORM=MITC3+` / `FORM=MITC4+` selectors). The implementations follow published
+MITC formulations; the [architecture and formulation references](docs/MITC_SHELL_ARCHITECTURE.md)
+describe the details. Capabilities include large-displacement/finite-rotation
+analysis, modal and buckling analysis, material orientations, orthotropic
+plies and layered composite sections.
+
+**US3 is a distinct user-element formulation**, with its own nonlinear and
+isotropic J2 plasticity path. Do not infer native S3/S4 plasticity support from
+US3: the current native MITC material path is linear elastic, including in
+`NLGEOM` analyses. Geometric nonlinearity and material nonlinearity are separate
+capabilities.
+
+Composite plies can carry multiple `*FAIL STRESS` criteria: **Puck**, **Max
+Strain**, and **Von Mises**. `URALL` provides individual checks in text output;
+VTU output provides per-criterion arrays and `URMAX` with the governing ply,
+criterion and mode. These are utilization checks, not progressive damage or
+element-deletion laws.
+
+See the [shell regression and capability notes](test_NewLib/native_shells/README.md)
+for tested cases and known limits, including US3 mode/tangent investigations
+and restrictions on nonlinear thickness variation. Support does not imply
+blanket validation of every material, load or analysis combination.
+
+## Rigid-body constraints
+
+`*RIGID BODY` supports solid and native MITC shell members, with six control
+DOFs available at the reference node; the separate `ROT NODE` interface remains
+available. Solid members contribute translations; native shell members also
+tie their rotations. Expanded-shell and beam members are rejected.
+
+When `NLGEOM` is off, the rigid-body equations use first-order kinematics;
+when it is on, they use finite rotations. Adding a rigid body does **not**
+automatically turn on `NLGEOM`. See the
+[rigid-body regression notes](test_NewLib/native_shells/README.md#solid-and-native-shell-rigid-bodies).
+
+## Nonlinear diagnostics
+
+Enable recording in the input deck, before the analysis steps:
+
+```text
+*EXPERIMENTAL
+NONLINEAR_DIAGNOSTICS=ON
+```
+
+The solver writes `<job>.nldiag.jsonl`, recording iteration and cutback context
+and, for supported contact formulations, contact-site snapshots. Full Newton
+vector capture is separately opt-in. Recording is off by default and is
+designed not to change the numerical path or convergence decisions.
+
+Diagnostics help investigate a solve; they do not establish its physical
+validity or uniquely diagnose non-convergence. Unavailable quantities remain
+`null`, not zero. See [NONLINEAR_DIAGNOSTICS.md](docs/NONLINEAR_DIAGNOSTICS.md)
+for formulation coverage, counting semantics and record interpretation.
+
+## Experimental settings and compatibility
+
+`*EXPERIMENTAL` makes development settings explicit in the input deck, with
+one `NAME=VALUE` setting per line. It covers diagnostic recording as well as
+experimental solver controls. These are different kinds of settings:
+diagnostic recording is observational, while controls such as Newton
+relaxation or pressure-recovery scheduling **change the numerical path**.
+Experimental names and semantics can change or be removed; they are not a
+stable production interface or portable upstream CalculiX keywords.
+
+The separate `*COMPATIBILITY` card provides version-scoped access to selected
+legacy behavior. The currently supported setting is:
+
+```text
+*COMPATIBILITY
+VERSION=2.24
+```
+
+This restores the historical global contact pressure-check gate and pressure
+ratio scope. Enhanced normally excludes TIED pressure-overclosure interactions
+from that ratio while still checking eligible non-TIED contact interactions.
+The compatibility setting does **not** disable all Enhanced features, undo
+every solver change, or guarantee numerical equivalence to stock 2.24.
+Unsupported versions are rejected. See the
+[compatibility and experimental-control notes](docs/NONLINEAR_DIAGNOSTICS.md#pressure-ratio-scope-with-tied-pressure-overclosure)
+for exact behavior and defaults.
+
+## ParaView post-processing
+
+**ParaView is the recommended graphical post-processor for Enhanced.** Prefer
+native VTU output over FRD conversion for the supported result fields. Inside
+an analysis step, after its procedure card, request:
+
+```text
+*EL VTU
+S,E,UR,URMAX
+```
+
+Open the generated `.pvd` collection in ParaView to load the numbered `.vtu`
+frames. The exporter provides element-local results for supported shells and
+solids, ply-resolved shell fields, utilization arrays, and automatic
+`THICKNESS` reference metadata. Element-local points preserve section jumps
+instead of averaging incompatible neighboring ply results. UBUSH connectors
+and rigid-body spiders can be shown as lines; UBUSH does not supply stress or
+strain results.
+
+FRD and the legacy text outputs remain available for compatibility and results
+not covered by the native exporter. VTU is the preferred visualization
+workflow, **not an automatic replacement for every FRD output request**.
+See [native-shell output tests and usage](test_NewLib/native_shells/README.md)
+and the [`*EL VTU` manual entry](doc/CalculiX.tex).
+
+## Quick start
 
 Build the selected Enhanced branch directly with CMake; there is not yet a
 published Enhanced installer or release. Carlo's inherited installer scripts
@@ -79,12 +193,35 @@ identity settings and isolated installation are in [FORK_WORKFLOW.md](docs/FORK_
 
 | Backend | Linux | macOS (Apple Silicon) | Windows | Notes |
 |:---|:---:|:---:|:---:|:---|
-| **MUMPS 5.x** | System package (default) | Built from vendored source | MSYS2 package (default) | Recommended open-source solver. Performance depends on the BLAS library (see [INSTALL.md](INSTALL.md#blas-and-lapack-selection)). |
+| **MUMPS 5.x** | System package (default) | Built from vendored source | MSYS2 package (default) | Recommended open-source solver. Performance depends on the BLAS library (see [INSTALL.md](INSTALL.md#4-blas-and-lapack-selection)). |
 | **Apple Accelerate** | - | System framework (default) | - | Native macOS sparse solver. |
 | **Intel oneMKL PARDISO** | Optional | - | Optional | Requires Intel oneMKL. |
 | **SPOOLES 2.2** | System package | Built from vendored source | System package when available | Classic CalculiX solver, kept for compatibility. **Not recommended**: use MUMPS, Accelerate or PARDISO. Built multithreaded by default for speed; with more than one thread its results can differ from run to run ([details](INSTALL.md#spooles-and-multithreading)). |
 
 Several backends can be compiled into one executable. A deck selects one explicitly with, for example, `*STATIC, SOLVER=MUMPS`; otherwise the build's default solver is used.
+
+### Out-of-core MUMPS
+
+For a MUMPS solve, enable disk-backed factorization with
+`CCX_MUMPS_OUT_OF_CORE=1`:
+
+```bash
+CCX_MUMPS_OUT_OF_CORE=1 ./build/enhanced-dev/ccx_enh -i job
+```
+
+In PowerShell:
+
+```powershell
+$env:CCX_MUMPS_OUT_OF_CORE = "1"
+.\build\enhanced-dev\ccx_enh.exe -i job
+```
+
+Leave the variable unset, or set it to `0`, for the default in-core mode.
+Out-of-core factor storage uses disk space and can reduce factor-storage RAM
+requirements, but still requires memory for other solver data and does not
+guarantee that an otherwise memory-limited job will complete. Allow sufficient
+scratch disk space and expect additional I/O cost. See
+[the MUMPS interface notes](docs/CHANGES_VS_CCX.md#41-mumps-5x-backend-srcmumpsc-srcmumpsh).
 
 ### Eigenvalue solver
 
@@ -92,10 +229,12 @@ Modal, frequency and buckling analyses use [`arpack-ng`](https://github.com/open
 
 ## JSON export
 
-Run CalculiX with `-j` (or set `CCX_JSON=1`) and it writes `<job>.json` next to the usual `.dat` and `.frd` files. Every `*NODE PRINT` and `*EL PRINT` request appears as a named array. Abbreviated output of the test deck `tensor_ro_dry`:
+For scripted workflows, run Enhanced with `-j` (or set `CCX_JSON=1`) to write
+`<job>.json` from supported print requests. This results exporter is separate
+from nonlinear diagnostic JSONL. Abbreviated output of the test deck `tensor_ro_dry`:
 
 ```bash
-ccx -j tensor_ro_dry
+ccx_enh -j tensor_ro_dry
 ```
 
 ```js
@@ -153,18 +292,23 @@ What the build does:
 
 **Upstream CalculiX now has its own CMake build.** Since November 2026, Dr. Dhondt's CalculiX ships an official CMake build (`cmake/`, `CMakePresets.json`) with presets for GCC or Intel compilers, 32- or 64-bit integers, and the SPOOLES, PARDISO and PaStiX solvers. This is an important step for the CalculiX community. The build in this repository was developed independently and earlier, for a different scope (multiple solver backends, macOS and Windows). Both are kept in the tree: this edition's `CMakeLists.txt` is the supported build here, and upstream's `CMakeLists.txt` and `CMakePresets.json` ([cmake/upstream/](cmake/upstream/README.md)) and instructions ([doc/INSTALL_upstream.md](doc/INSTALL_upstream.md)) are preserved unchanged for reference.
 
-All build options are listed in [INSTALL.md](INSTALL.md#building-with-cmake).
+All build options are listed in [INSTALL.md](INSTALL.md#3-building-with-cmake).
 
 ## Verification
 
-Every change is checked against Dr. Dhondt's official test suite (the decks in [`test/`](test/)). The runner in [`test_NewLib/`](test_NewLib/) runs the decks in parallel and checks every result against Dr. Dhondt's reference files (`test/<deck>.dat.ref`, `.frd.ref`) with his own `datcheck.pl` / `frdcheck.pl` (within 0.1 % of the largest value in each block, same number of lines). In CI, a job fails if any deck does not pass and is not listed, with a reason, in [`test_NewLib/ci_known_failures/`](test_NewLib/ci_known_failures/README.md). Some decks differ from the reference files in plain CalculiX 2.24 too; they are listed there.
+Validation combines focused feature regressions with Dr. Dhondt's official
+test suite (the decks in [`test/`](test/)). The inherited runner in
+[`test_NewLib/`](test_NewLib/) compares results with his reference files and
+checkers. CI records known differences in
+[`ci_known_failures/`](test_NewLib/ci_known_failures/README.md); a focused local
+test run is not equivalent to running the full suite on every platform/backend.
 
 ```bash
 # Quick check: 20 decks
-python3 test_NewLib/run_official_testsuite.py --custom-bin ccx --limit 20
+python3 test_NewLib/run_official_testsuite.py --custom-bin ./build/enhanced-dev/ccx_enh --limit 20
 
 # Full suite
-python3 test_NewLib/run_official_testsuite.py --custom-bin ccx
+python3 test_NewLib/run_official_testsuite.py --custom-bin ./build/enhanced-dev/ccx_enh
 ```
 
 Reports (Markdown, CSV, JSON) are written to `test_NewLib/testsuite_results/`.
@@ -191,12 +335,6 @@ not an exhaustive inventory of all subsequent Enhanced features.
 
 The upstream `test/` directory is never modified; this edition's tests and tools live in `test_NewLib/`.
 
-## Companion project: CalculiX GraphiX GLFW
-
-![CalculiX GraphiX GLFW](pictures/cgx_glfw.png)
-
-[CalculiX GraphiX GLFW](https://github.com/carlomontec/CalculiX-GraphiX-GLFW) is a version of the CalculiX pre- and post-processor (CGX) with a modern GLFW/OpenGL renderer. It also runs on Linux, macOS and Windows, and binaries are available.
-
 ## Documentation
 
 | Document | Content |
@@ -205,7 +343,10 @@ The upstream `test/` directory is never modified; this edition's tests and tools
 | [INSTALL.md](INSTALL.md) | Prerequisites, installers, CMake options, BLAS selection, troubleshooting |
 | [docs/VALIDATION.md](docs/VALIDATION.md) | Running the official test suite and reading the results |
 | [docs/JSON_EXPORT.md](docs/JSON_EXPORT.md) | JSON result export and schema |
-| [docs/CHANGES_VS_CCX.md](docs/CHANGES_VS_CCX.md) | Technical reference: everything that differs from upstream CCX, and the upstream sync log |
+| [test_NewLib/native_shells/README.md](test_NewLib/native_shells/README.md) | Shells, composites, failure criteria, rigid bodies, VTU output and focused tests |
+| [docs/MITC_SHELL_ARCHITECTURE.md](docs/MITC_SHELL_ARCHITECTURE.md) | MITC formulation references, architecture and capability boundaries |
+| [docs/NONLINEAR_DIAGNOSTICS.md](docs/NONLINEAR_DIAGNOSTICS.md) | Runtime diagnostics, contact-site data and interpretation |
+| [docs/CHANGES_VS_CCX.md](docs/CHANGES_VS_CCX.md) | Inherited MultiSolver changes, MUMPS options and upstream synchronization log |
 | [docs/MODERNIZATION.md](docs/MODERNIZATION.md) | Architecture and roadmap |
 | [CalculiX-CrunchiX-Benchmarks](https://github.com/carlomontec/CalculiX-CrunchiX-Benchmarks) | Benchmark models, runner, results, verification reports and studies (separate repository) |
 | [doc/](doc/) | Upstream CalculiX documentation (Dr. Dhondt) |
