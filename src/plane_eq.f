@@ -18,7 +18,7 @@
 !   
 !     Subroutine plane_eq.f
 !
-!     Creates the plane equation from three known points. 
+!     Interpolates linearly between three known points.
 !     Gives the z-coordinate of the fourth point as an output.
 !
 !     x1,y1,z1: The coordinates of the first point
@@ -27,6 +27,11 @@
 !     x0,y0: The x and y-coordinates for the fourth point
 !     output: The z-coordinate according to the x0 and y0
 !
+!     The weights only depend on x and y, so every linear field is
+!     reproduced, including planes through the origin. If the three
+!     points are collinear in x and y the value of the nearest point
+!     is taken.
+!
 !     by: Jaro Hokkanen
 !
       subroutine plane_eq(x1,y1,z1,x2,y2,z2,x3,y3,z3,x0,y0,output)
@@ -34,22 +39,31 @@
       implicit none
 !
       real*8 x1,y1,z1,x2,y2,z2,x3,y3,z3,x0,y0,output,
-     &  a,b,c,d
+     &  x21,y21,x31,y31,x01,y01,det,w2,w3,d1,d2,d3
 !
-      d=x1*y2*z3+y1*z2*x3+z1*x2*y3-x1*z2*y3-y1*x2*z3-z1*y2*x3
-      if(d.ne.0.d0) then
-         a=1.d0/d*(y2*z3+y1*z2+z1*y3-z2*y3-y1*z3-z1*y2)
-      endif  
-      if(d.ne.0.d0) then
-         b=1.d0/d*(x1*z3+z2*x3+z1*x2-x1*z2-x2*z3-z1*x3)
-      endif  
-      if(d.ne.0.d0) then
-         c=1.d0/d*(x1*y2+y1*x3+x2*y3-x1*y3-y1*x2-y2*x3)
-      endif  
-      if(d.ne.0.d0) then
-         output=1.d0/c*(1.d0-a*x0-b*y0)
+      x21=x2-x1
+      y21=y2-y1
+      x31=x3-x1
+      y31=y3-y1
+      x01=x0-x1
+      y01=y0-y1
+!
+      det=x21*y31-x31*y21
+      if(dabs(det).gt.1.d-12*(x21*x21+y21*y21+x31*x31+y31*y31)) then
+         w2=(x01*y31-x31*y01)/det
+         w3=(x21*y01-x01*y21)/det
+         output=z1+w2*(z2-z1)+w3*(z3-z1)
       else
-         output=0.d0
+         d1=x01*x01+y01*y01
+         d2=(x0-x2)**2+(y0-y2)**2
+         d3=(x0-x3)**2+(y0-y3)**2
+         if((d1.le.d2).and.(d1.le.d3)) then
+            output=z1
+         elseif(d2.le.d3) then
+            output=z2
+         else
+            output=z3
+         endif
       endif
       return
       end

@@ -1030,6 +1030,8 @@ if(BUILD_TESTING)
         set_tests_properties(test_${_case} PROPERTIES
             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests/${_case}")
     endforeach()
+    add_executable(test_plane_eq test_NewLib/test_plane_eq.f90 src/plane_eq.f)
+    add_test(NAME test_plane_eq COMMAND test_plane_eq)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
         add_test(NAME test_enhanced_identity
