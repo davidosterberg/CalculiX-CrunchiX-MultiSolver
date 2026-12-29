@@ -19,8 +19,135 @@
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include "CalculiX.h"
 #include "mortar.h"
+#include "nonlinear_diagnostics.h"
+
+static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
+                                  ITG *legacy_pressure_check,
+                                  ITG *nonlinear_diagnostics,
+                                  ITG *nonlinear_diagnostic_vectors,
+                                  ITG *max_pressure_recoveries,
+                                  double *relaxation_factor) {
+  char path[512],line[1024];
+  size_t n=0;
+  ITG in_experimental=0,in_compatibility=0,version_seen=0,
+      compatibility_seen=0;
+  FILE *input;
+  *every_increment=0;
+  *legacy_pressure_check=0;
+  *nonlinear_diagnostics=0;
+  *nonlinear_diagnostic_vectors=0;
+  *max_pressure_recoveries=1;
+  *relaxation_factor=1.;
+  while(n<132 && jobname[n]!='\0' && jobname[n]!=' ') ++n;
+  if(n==0 || n>=sizeof(path)-5) return 0;
+  memcpy(path,jobname,n);
+  memcpy(path+n,".inp",5);
+  input=fopen(path,"r");
+  if(input==NULL) return 0;
+  while(fgets(line,sizeof(line),input)!=NULL) {
+    char *p=line,*end,*equals;
+    while(isspace((unsigned char)*p)) ++p;
+    if(*p=='\0' || *p=='\n' || (*p=='*' && p[1]=='*')) continue;
+    if(*p=='*') {
+      char keyword[64];
+      size_t i=0;
+      ++p;
+      while(*p && *p!=',' && !isspace((unsigned char)*p) && i<sizeof(keyword)-1)
+        keyword[i++]=(char)toupper((unsigned char)*p++);
+      keyword[i]='\0';
+      in_experimental=(strcmp(keyword,"EXPERIMENTAL")==0);
+      in_compatibility=(strcmp(keyword,"COMPATIBILITY")==0);
+      if(in_compatibility) compatibility_seen=1;
+      continue;
+    }
+    if(!in_experimental && !in_compatibility) continue;
+    end=strpbrk(p,"\r\n");
+    if(end!=NULL) *end='\0';
+    equals=strchr(p,'=');
+    if(equals==NULL) {
+      fprintf(stderr,"*ERROR: expected NAME=VALUE in input settings block: %s\n",p);
+      fclose(input); return -1;
+    }
+    *equals++='\0';
+    end=p+strlen(p);
+    while(end>p && isspace((unsigned char)end[-1])) *--end='\0';
+    while(isspace((unsigned char)*equals)) ++equals;
+    end=equals+strlen(equals);
+    while(end>equals && isspace((unsigned char)end[-1])) *--end='\0';
+    for(end=p;*end;++end) *end=(char)toupper((unsigned char)*end);
+    for(end=equals;*end;++end) *end=(char)toupper((unsigned char)*end);
+    if(in_compatibility && strcmp(p,"VERSION")==0) {
+      if(version_seen) {
+        fprintf(stderr,"*ERROR: duplicate VERSION in *COMPATIBILITY block\n");
+        fclose(input); return -1;
+      }
+      version_seen=1;
+      if(strcmp(equals,"2.24")==0) *legacy_pressure_check=1;
+      else {
+        fprintf(stderr,"*ERROR: unsupported *COMPATIBILITY VERSION=%s\n",equals);
+        fclose(input); return -1;
+      }
+    } else if(in_compatibility) {
+      fprintf(stderr,"*ERROR: unknown *COMPATIBILITY setting '%s'\n",p);
+      fclose(input); return -1;
+    } else if(strcmp(p,"PRESSURE_CHECK_FREQUENCY")==0) {
+      if(strcmp(equals,"EVERY_INCREMENT")==0) *every_increment=1;
+      else if(strcmp(equals,"END_OF_STEP")==0) *every_increment=0;
+      else {
+        fprintf(stderr,"*ERROR: invalid PRESSURE_CHECK_FREQUENCY=%s\n",equals);
+        fclose(input); return -1;
+      }
+    } else if(strcmp(p,"NONLINEAR_DIAGNOSTICS")==0) {
+      if(strcmp(equals,"ON")==0) *nonlinear_diagnostics=1;
+      else if(strcmp(equals,"OFF")==0) *nonlinear_diagnostics=0;
+      else {
+        fprintf(stderr,"*ERROR: invalid NONLINEAR_DIAGNOSTICS=%s\n",equals);
+        fclose(input); return -1;
+      }
+    } else if(strcmp(p,"NONLINEAR_DIAGNOSTIC_VECTORS")==0) {
+      if(strcmp(equals,"ON")==0) *nonlinear_diagnostic_vectors=1;
+      else if(strcmp(equals,"OFF")==0) *nonlinear_diagnostic_vectors=0;
+      else {
+        fprintf(stderr,"*ERROR: invalid NONLINEAR_DIAGNOSTIC_VECTORS=%s\n",equals);
+        fclose(input); return -1;
+      }
+    } else if(strcmp(p,"MAX_PRESSURE_RECOVERY_INCREMENTS")==0) {
+      char *number_end;
+      long value=strtol(equals,&number_end,10);
+      if(*equals=='\0' || *number_end!='\0' || value<1 || value>100) {
+        fprintf(stderr,"*ERROR: invalid MAX_PRESSURE_RECOVERY_INCREMENTS=%s (expected 1..100)\n",equals);
+        fclose(input); return -1;
+      }
+      *max_pressure_recoveries=(ITG)value;
+    } else if(strcmp(p,"NEWTON_RELAXATION_FACTOR")==0) {
+      char *number_end;
+      double value=strtod(equals,&number_end);
+      if(*equals=='\0' || *number_end!='\0' || !isfinite(value) ||
+         value<=0. || value>1.) {
+        fprintf(stderr,"*ERROR: invalid NEWTON_RELAXATION_FACTOR=%s (expected (0,1])\n",equals);
+        fclose(input); return -1;
+      }
+      *relaxation_factor=value;
+    } else {
+      fprintf(stderr,"*ERROR: unknown *EXPERIMENTAL setting '%s'\n",p);
+      fclose(input); return -1;
+    }
+  }
+  fclose(input);
+  if(compatibility_seen && !version_seen) {
+    fprintf(stderr,"*ERROR: *COMPATIBILITY requires VERSION=2.24\n");
+    return -1;
+  }
+  if(*nonlinear_diagnostic_vectors && !*nonlinear_diagnostics) {
+    fprintf(stderr,"*ERROR: NONLINEAR_DIAGNOSTIC_VECTORS=ON requires "
+                   "NONLINEAR_DIAGNOSTICS=ON\n");
+    return -1;
+  }
+  return 1;
+}
 #ifdef SPOOLES
 #include "spooles.h"
 #endif
@@ -148,7 +275,12 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     intpointvarm,calcul_fn,calcul_f,calcul_qa,calcul_cauchy,ikin,
     intpointvart,*jqbi=NULL,*irowbi=NULL,*jqib=NULL,*irowib=NULL,
     idispfrdonly,*inumcp=NULL,nmethodold=*nmethod,*inoel=NULL,
-    materialchange=0;
+     materialchange=0,pressurecheckeveryinc=0,experimentalsettingsvalid=1,
+     legacypressurecheck=0,pressurecheckeligible=0,
+      nonlinear_diagnostics=0,nonlinear_diagnostic_vectors=0,
+      maxpressurerecoveries=1,pressurerecoveries=0;
+  double newton_relaxation_factor=1.,correction_translation_norm,
+      correction_rotation_norm;
 
   double *stn=NULL,*v=NULL,*een=NULL,cam[5],*epn=NULL,*cg=NULL,
     *cdn=NULL,*pslavsurfold=NULL,*fextload=NULL,
@@ -161,7 +293,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     *xforcact=NULL,*xloadact=NULL,*fext=NULL,*clearini=NULL,
     reltime,time,bet=0.,gam=0.,*aux2=NULL,dtime,*fini=NULL,
     *fextini=NULL,*veini=NULL,*accini=NULL,*xstateini=NULL,
-    *ampli=NULL,scal1,*eei=NULL,*t1ini=NULL,pressureratio,
+     *ampli=NULL,scal1,*eei=NULL,*t1ini=NULL,pressureratio,
+     pressureratiothreshold=-0.05,
     *xbounini=NULL,dev,*xstiff=NULL,*stx=NULL,*stiini=NULL,
     *enern=NULL,*coefmpc=NULL,*aux=NULL,*xstaten=NULL,
     *coefmpcref=NULL,*enerini=NULL,*emn=NULL,alpham,betam,
@@ -189,6 +322,17 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     *fullgmatrix=NULL,*fullr=NULL,*alglob=NULL,*damn=NULL,*errn=NULL;
 	 
   FILE *f1;
+  experimentalsettingsvalid=ccx_read_input_settings(
+      jobnamec,&pressurecheckeveryinc,&legacypressurecheck,
+      &nonlinear_diagnostics,&nonlinear_diagnostic_vectors,
+      &maxpressurerecoveries,
+      &newton_relaxation_factor);
+  if(experimentalsettingsvalid<0) exit(1);
+  ccx_nldiag_configure(jobnamec,nonlinear_diagnostics,
+                       nonlinear_diagnostic_vectors);
+  double ccx_nldiag_residual_norm;
+  ITG ccx_nldiag_open_count, ccx_nldiag_sticking_count,
+      ccx_nldiag_sliding_count;
 
 #ifdef SGI
   ITG token;
@@ -2357,6 +2501,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     } 
       
     iit=1;
+    flinesearch=1.;
 
     /* change due to previous checkdivergence routine */
 
@@ -2469,6 +2614,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 
 	  neold=*ne;
 	  *ne=ne0;*nkon=nkon0;
+	  if(*mortar==1) ccx_nldiag_contact_reset();
 	  contact(&ncont,ntie,tieset,nset,set,istartset,iendset,
 		  ialset,itietri,lakon,ipkon,kon,koncont,ne,cg,
 		  straight,nkon,co,vold,ielmat,cs,elcon,istep,
@@ -3449,6 +3595,27 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       
       MNEW(v,double,mt**nk);
       isiz=mt**nk;cpypardou(v,vold,&isiz,&num_cpus);
+
+      /* Apply fixed Newton under-relaxation to mechanical corrections only. */
+      correction_translation_norm=0.;
+      correction_rotation_norm=0.;
+      if(*iexpl<=1){
+        for(k=0;k<neq[0];++k){
+          ITG dof=(nactdofinv[k]-1)%mt+1;
+          if(dof>=4 && dof<=6) correction_rotation_norm+=b[k]*b[k];
+          else correction_translation_norm+=b[k]*b[k];
+          b[k]*=newton_relaxation_factor;
+        }
+      }
+      correction_translation_norm=sqrt(correction_translation_norm);
+      correction_rotation_norm=sqrt(correction_rotation_norm);
+      if(ccx_nldiag_enabled())
+        ccx_nldiag_newton_correction(jobnamec,*istep,iinc,icutb+1,iit,
+              time,newton_relaxation_factor,correction_translation_norm,
+              correction_rotation_norm);
+      if(ccx_nldiag_enabled() && nonlinear_diagnostic_vectors)
+        ccx_nldiag_newton_vector(jobnamec,0,*istep,iinc,icutb+1,iit,time,
+              mt,*nk,neq[1],nactdofinv,vold,NULL,b,NULL,NULL);
       
       NNEW(stx,double,6*mi[0]**ne);
       MNEW(fn,double,mt**nk);
@@ -3524,6 +3691,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       /* line search (only for static surface-to-surface penalty contact)
          and not in the first iteration */
 
+      flinesearch=1.;
       if((*mortar==1)&&(iit!=1)&&(*ne-ne0>0)&&(*nmethod!=4)){
 
 	SFREE(v);SFREE(stx);SFREE(fn);
@@ -3611,7 +3779,11 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       if(*mortar>1){
 	for(k=0;k<neq[1];k++){
 	  b[k]=b[k]-f_cs[k]-f_cm[k];}
-      }	 
+      }
+
+      if(ccx_nldiag_enabled() && nonlinear_diagnostic_vectors)
+        ccx_nldiag_newton_vector(jobnamec,1,*istep,iinc,icutb+1,iit,time,
+              mt,*nk,neq[1],nactdofinv,NULL,v,b,fext,f);
 
       isiz=mt**nk;cpypardou(vold,v,&isiz,&num_cpus);
       if(*ithermal!=2){
@@ -3625,9 +3797,12 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	   for face-to-face contact
 	   only done at the end of a step */
 
-	if((*mortar==1)&&(1.-theta-dtheta<=1.e-6)){
-	  FORTRAN(negativepressure,(&ne0,ne,mi,stx,&pressureratio));
-	}else{pressureratio=0.;}
+	if(*mortar==1){
+	  FORTRAN(negativepressure,(&ne0,ne,mi,stx,ielmat,elcon,
+				     ncmat_,ntmat_,&legacypressurecheck,
+				     &pressureratio,
+				     &pressurecheckeligible));
+	}else{pressureratio=NAN;pressurecheckeligible=-1;}
       }
 
       SFREE(v);SFREE(stx);SFREE(fn);
@@ -3753,6 +3928,32 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	FORTRAN(writecvg,(istep,&iinc,&icutb,&iit,ne,&ne0,ram,qam,cam,uam,
 			  ithermal));
 
+	/* Runtime-disabled diagnostics skip the diagnostic-only bookkeeping.
+	   Contact-state breakdown is not inferred from spring count. */
+	if(ccx_nldiag_enabled()){
+	  ccx_nldiag_residual_norm=0.;
+	  for(k=0;k<neq[1];++k){
+	    ccx_nldiag_residual_norm+=b[k]*b[k];
+	  }
+	  if(*mortar==1){
+	    ccx_nldiag_contact_counts(&ccx_nldiag_open_count,
+	                             &ccx_nldiag_sticking_count,
+	                             &ccx_nldiag_sliding_count);
+	  }else{
+	    ccx_nldiag_open_count=-1;
+	    ccx_nldiag_sticking_count=-1;
+	    ccx_nldiag_sliding_count=-1;
+	  }
+	  ccx_nldiag_iteration(jobnamec,*istep,iinc,icutb+1,iit,time,dtime,
+	                        sqrt(ccx_nldiag_residual_norm),NAN,cam[0],
+	                        ccx_nldiag_open_count,
+	                        ccx_nldiag_sticking_count,
+	                        ccx_nldiag_sliding_count,NAN,-1,*ne-ne0,
+	                        iflagact,flinesearch,
+	                        pressurecheckeligible>0 ? pressureratio : NAN,
+	                        *mortar==1 ? pressurecheckeligible : -1);
+	}
+
 mitc3p_bubble_cutback:
 	checkconvergence(co,nk,kon,ipkon,lakon,ne,stn,nmethod, 
 			 kode,filab,een,t1act,&time,epn,ielmat,matname,enern, 
@@ -3808,6 +4009,10 @@ mitc3p_bubble_cutback:
     /* icutb=0 means that the iterations in the increment converged,
        icutb!=0 indicates that the increment has to be reiterated with
        another increment size (dtheta) */
+
+    /* Keep the most recently evaluated state for each site during Newton
+       iterations, but serialize one snapshot per increment attempt. */
+    ccx_nldiag_contact_sites_write(jobnamec,*istep,iinc,icutb+1,iit,time);
 
     if(*mortar>1){
       SFREE(aubd);SFREE(jqbd);SFREE(irowbd);
@@ -3934,16 +4139,26 @@ mitc3p_bubble_cutback:
       SFREE(ny);SFREE(nz);
 
       if(*ithermal!=2){
-	if(negpres==0){
-	  if((*mortar==1)&&(1.-theta-dtheta<=1.e-6)&&(itruecontact==1)){
-	    printf(" pressure ratio (smallest/largest pressure over all contact areas) =%e\n\n",pressureratio);
-	    	    if(pressureratio<-0.05){
-	    //	    if((pressureratio<-0.05)||((*nmethod==1)&&(iperturb[1]==1))){
-	      printf(" zero-size increment is appended\n\n");
-	      negpres=1;theta=1.-1.e-6;dtheta=1.e-6;
+	if(negpres==1) negpres=0;
+	if(pressurerecoveries<maxpressurerecoveries){
+	    if((*mortar==1)&&((1.-theta-dtheta<=1.e-6)||pressurecheckeveryinc)&&
+	     (legacypressurecheck ? itruecontact==1 : pressurecheckeligible>0)){
+	    printf(" pressure ratio (smallest/largest pressure over eligible contact areas) =%e\n\n",pressureratio);
+	      if(pressureratio<pressureratiothreshold){
+	      printf(" pressure recovery increment is appended\n\n");
+	      pressurerecoveries++;
+	      ccx_nldiag_pressure_recovery(jobnamec,*istep,iinc,
+					   pressurerecoveries,pressureratio,pressureratiothreshold);
+	      negpres=1;
+	      if(1.-theta-dtheta<=1.e-6){
+	        theta=1.-1.e-6;dtheta=1.e-6;
+	      }else{
+	        dtheta=dtime/(*tper);
+	        theta-=dtheta;
+	      }
 	    }
 	  }
-	}else{negpres=0;}
+	}
       }
 
     }

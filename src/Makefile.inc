@@ -1083,6 +1083,7 @@ interfaceloading.c \
 interpolatestatemain.c \
 interpoltetmain.c \
 json_export.c \
+nonlinear_diagnostics.c \
 linstatic.c \
 mafilldmssmain.c \
 mafillsmasmain.c \
