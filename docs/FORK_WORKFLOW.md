@@ -29,16 +29,17 @@ git branch --track vendor/dhondt upstream/master
 | --- | --- |
 | `vendor/carlo` | Exact copy of `midstream/main`; fast-forward updates only |
 | `vendor/dhondt` | Exact copy of `upstream/master`; fast-forward updates only |
-| `integration/enhanced` | Product integration: maintained features plus branding |
+| `main` | Enhanced product and GitHub default branch; normal PR base and target |
+| `integration/enhanced` | Maintainer staging for multi-feature/vendor integration before promotion to `main` |
 | `work/us3-shells`, `work/us6-shells` | Maintained shell feature work, without product branding |
 | `maintained/nonlinear-diagnostics` | Maintained diagnostics work, without product branding |
 | `feature/...`, `fix/...` | Focused changes based on actual dependencies |
 
-`main` was left unchanged during setup, at Carlo's `2d1acc2`. The old
-`origin/integration/clean` (`e70b5ec`) remains untouched for reference; it is
-not the current integration target. Promoting `integration/enhanced` to `main`,
-pushing these branches and changing GitHub's default branch require an explicit
-decision. There is no need to rewrite or force-push history to promote it.
+`main` contains the Enhanced features and branding, not a clean copy of Carlo.
+Its initial promotion fast-forwards the former Carlo-only `2d1acc2` baseline
+to the validated product history; no existing commits are replaced. The old
+`origin/integration/clean` (`e70b5ec`) remains untouched for historical reference.
+Clean source tracking belongs on the vendor branches, not `main`.
 
 ## Initial product baseline (29 December 2026)
 
@@ -60,7 +61,17 @@ residual is fabricated for an assembly that aborted before the solve.
 
 ## Where to start new work
 
-Choose the smallest baseline containing the real dependencies:
+**Normal Enhanced contributions:** branch from the latest `origin/main` and
+open the PR against `main`. Contributors do not need to discover which of the
+maintainer's shell/diagnostics work branches contains the current product.
+
+```bash
+git fetch origin
+git switch -c feature/my-enhancement origin/main
+```
+
+For maintained feature work or contributions intended for an external project,
+choose the smallest baseline containing the real dependencies:
 
 ```bash
 # Independent improvement to offer Carlo
@@ -72,8 +83,8 @@ git switch -c fix/upstream-improvement vendor/dhondt
 # Extension needing existing native-shell infrastructure
 git switch -c feature/shell-extension work/us6-shells
 
-# Work requiring both shells and diagnostics
-git switch -c feature/cross-feature-work integration/enhanced
+# Work requiring the combined Enhanced product
+git switch -c feature/cross-feature-work origin/main
 ```
 
 Use a new linked worktree instead of switching an occupied feature worktree.
@@ -82,6 +93,24 @@ for product integration. Integrate and validate the feature in the product
 branch. A contribution to Carlo/Dhondt must include or explicitly identify its
 prerequisites, but not unrelated branding. Never cherry-pick only the last
 commit of a dependent feature and assume it is standalone.
+
+For maintainer integration, start staging from current `main`, then merge the
+selected work/vendor branch and test the combined response. Inspect status and
+ancestry before each merge; do not overwrite a staging branch with pending work.
+If staging and `main` have diverged, incorporate current `main` and retest before
+promotion. Prefer a fast-forward promotion when possible:
+
+```bash
+git switch main
+git merge --ff-only integration/enhanced
+git push origin main
+```
+
+Only promote validated work with explicit authorization. A normal PR can also
+be merged directly into `main` after review and relevant CI checks; staging is
+not a mandatory extra branch for every small change. Published product history
+is not routinely rebased. Branch-protection requirements are a separate hosted
+repository setting; this policy does not claim they have been configured.
 
 ## Updating external sources
 

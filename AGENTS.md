@@ -1,10 +1,23 @@
-# CalculiX Enhanced integration guidance
+# CalculiX Enhanced fork guidance
 
-This checkout's product branch is `integration/enhanced`. Follow
+The product and GitHub default branch is `main`. Normal Enhanced contributions
+branch from and target `main`; `integration/enhanced` is maintainer staging
+for multi-feature/vendor updates, not the public contribution baseline. Follow
 `docs/FORK_WORKFLOW.md`: `origin` is this fork, `midstream` is Carlo, and
 `upstream` is Dhondt. Clean vendor branches contain no local features.
 Keep distribution branding separate from portable numerical feature commits.
 Preserve compatibility names and upstream copyright/license notices.
+
+- Keep `main` as the maintained Enhanced product, never as a vendor mirror.
+- Keep vendor branches pristine; fast-forward them from their matching remotes.
+- Maintained feature extensions can use the smallest branch with their real
+  prerequisites. Standalone contributions to Carlo/Dhondt use the intended
+  recipient's baseline and must exclude unrelated product branding.
+- Preserve published history; use normal merges/fast-forwards, not force pushes.
+- Integration and promotion need relevant validation; never claim that a
+  tracking vendor revision was integrated or tested merely because it was fetched.
+- Contributor instructions are in `CONTRIBUTING.md`; workflow details and
+  baseline provenance are in `docs/FORK_WORKFLOW.md`.
 
 ## Nonlinear diagnostics guidance
 

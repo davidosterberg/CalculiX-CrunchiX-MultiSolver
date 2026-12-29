@@ -3,7 +3,8 @@
 Working name: **CalculiX Enhanced** (`ccx_enh`), a development distribution
 based on Guido Dhondt's CalculiX CrunchiX and Carlo Monjaraz-Tec's MultiSolver
 edition. This is not an official release of either project. The maintained
-product branch is `integration/enhanced`; see [fork workflow and provenance](docs/FORK_WORKFLOW.md).
+product and default PR branch is `main`; see [contributing](CONTRIBUTING.md)
+and [fork workflow and provenance](docs/FORK_WORKFLOW.md).
 
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](LICENSE)
 [![Platform: Linux (x86_64, ARM64) | macOS | Windows](https://img.shields.io/badge/Platform-Linux%20x86__64%20%2F%20ARM64%20%7C%20macOS%20%7C%20Windows-brightgreen.svg)](#quick-install)
@@ -19,7 +20,7 @@ establish physical validity or blanket validation of every solver capability.
 
 ## Highlights
 
-- **Build it yourself in one command, on any OS.** No prebuilt executable to download and trust: the installer fetches the source, installs the dependencies and compiles CalculiX on your machine, linked against the libraries that suit your hardware.
+- **Build from source with CMake.** Build the Enhanced `main` branch against the numerical libraries available on your platform. Enhanced-specific installers and binary releases have not yet been published.
 - **A real native Windows build.** The same source and the same CMake build as on Linux and macOS, compiled with MinGW-w64 (MSYS2 UCRT64) against MUMPS and OpenBLAS (or Intel oneMKL). No Cygwin, no virtual machine.
 - **x86_64 and ARM.** Linux on x86_64 and ARM64 (aarch64), macOS on Apple Silicon, Windows on x86_64. The Linux ARM64 build is compiled and run against the full test suite in CI with MUMPS and SPOOLES, so it also runs on ARM servers and boards.
 - **Hardware-aware linear algebra.** The build picks the fastest BLAS/LAPACK it can find: Apple Accelerate on Apple Silicon, **AMD AOCL-BLIS** on AMD Ryzen, Threadripper and EPYC, OpenBLAS elsewhere, or Intel oneMKL with PARDISO.
