@@ -4,6 +4,16 @@
 formulations, composite analysis, nonlinear diagnostics and direct output for
 **ParaView**, its preferred graphical post-processing environment.
 
+The fork emphasizes **rapid development and customization to the author's
+engineering needs**, using AI-assisted development and maintenance. See
+[About this project](#about-this-project) for the motivation and disclosure.
+
+**Absolutely no warranty or guarantee.** This software is provided "as is",
+without warranty, as set out in the [GNU GPL v2](LICENSE). There is no guarantee
+of correctness, accuracy, convergence, safety or fitness for a particular
+purpose. Users are responsible for independently verifying and validating
+results and assessing suitability for their own applications.
+
 It builds on Guido Dhondt's CalculiX CrunchiX and Carlo Monjaraz-Tec's
 MultiSolver edition. Enhanced is a development distribution, not an official
 release of either project. The product and default PR branch is `main`;
@@ -353,13 +363,23 @@ The upstream `test/` directory is never modified; this edition's tests and tools
 
 ## About this project
 
+This fork exists to make it practical to develop and adapt the solver quickly
+to the author's engineering workflows, rather than wait for those needs to
+align with another project's priorities or release schedule. Rapid iteration,
+targeted experiments and customization are central motivations, while keeping
+useful changes suitable for contribution back to Carlo or Dhondt where practical.
+
 Enhanced maintains additional shell and diagnostic capabilities on top of
 the MultiSolver infrastructure while keeping features portable for upstream
 contribution. Branding and provenance changes are isolated from numerical
 development; see [FORK_WORKFLOW.md](docs/FORK_WORKFLOW.md).
 
-The inherited MultiSolver project and this fork have used AI-assisted
-development. Validation claims must identify the tested revision, build,
+**AI disclosure:** AI tools are actively used to develop and maintain this
+fork, including implementation, debugging, test development and documentation.
+They help enable its pace of development and the breadth of customization.
+The author remains responsible for engineering decisions, review and validation;
+AI assistance is not a substitute for those responsibilities or evidence of
+correctness. Validation claims must identify the tested revision, build,
 cases and limitations rather than imply universal equivalence to upstream.
 
 ## Attribution and license
