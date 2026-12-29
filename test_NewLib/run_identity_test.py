@@ -113,7 +113,7 @@ def main():
     parser.add_argument("--ccx", type=Path, required=True)
     parser.add_argument("--product", default="CalculiX Enhanced")
     parser.add_argument("--version", default="0.1.0-dev")
-    parser.add_argument("--executable-name", default="ccx_enh")
+    parser.add_argument("--executable-name", default="ccxe")
     args = parser.parse_args()
     approved = Path(os.environ.get("LOCALAPPDATA", "")) / "Temp/opencode"
     with tempfile.TemporaryDirectory(prefix="ccx-identity-", dir=approved if approved.is_dir() else None) as temp:

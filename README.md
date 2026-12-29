@@ -1,6 +1,6 @@
 # CalculiX Enhanced
 
-**CalculiX Enhanced** (`ccx_enh`) extends CalculiX with native shell
+**CalculiX Enhanced** (`ccxe`) extends CalculiX with native shell
 formulations, composite analysis, nonlinear diagnostics and direct output for
 **ParaView**, its preferred graphical post-processing environment.
 
@@ -189,10 +189,10 @@ and remote URLs install his edition, not this product.
 ```bash
 cmake -S . -B build/enhanced-dev -DCCX_SPOOLES_MT=OFF
 cmake --build build/enhanced-dev --parallel
-build/enhanced-dev/ccx_enh -v
+build/enhanced-dev/ccxe -v
 ```
 
-On Windows use `ccx_enh.exe` and configure the MSYS2 UCRT64 C/Fortran
+On Windows use `ccxe.exe` and configure the MSYS2 UCRT64 C/Fortran
 toolchain. The `CalculiX` build target and compatibility executable remain
 available. Prerequisites are described in [INSTALL.md](INSTALL.md); product
 identity settings and isolated installation are in [FORK_WORKFLOW.md](docs/FORK_WORKFLOW.md).
@@ -216,14 +216,14 @@ For a MUMPS solve, enable disk-backed factorization with
 `CCX_MUMPS_OUT_OF_CORE=1`:
 
 ```bash
-CCX_MUMPS_OUT_OF_CORE=1 ./build/enhanced-dev/ccx_enh -i job
+CCX_MUMPS_OUT_OF_CORE=1 ./build/enhanced-dev/ccxe -i job
 ```
 
 In PowerShell:
 
 ```powershell
 $env:CCX_MUMPS_OUT_OF_CORE = "1"
-.\build\enhanced-dev\ccx_enh.exe -i job
+.\build\enhanced-dev\ccxe.exe -i job
 ```
 
 Leave the variable unset, or set it to `0`, for the default in-core mode.
@@ -244,7 +244,7 @@ For scripted workflows, run Enhanced with `-j` (or set `CCX_JSON=1`) to write
 from nonlinear diagnostic JSONL. Abbreviated output of the test deck `tensor_ro_dry`:
 
 ```bash
-ccx_enh -j tensor_ro_dry
+ccxe -j tensor_ro_dry
 ```
 
 ```js
@@ -315,10 +315,10 @@ test run is not equivalent to running the full suite on every platform/backend.
 
 ```bash
 # Quick check: 20 decks
-python3 test_NewLib/run_official_testsuite.py --custom-bin ./build/enhanced-dev/ccx_enh --limit 20
+python3 test_NewLib/run_official_testsuite.py --custom-bin ./build/enhanced-dev/ccxe --limit 20
 
 # Full suite
-python3 test_NewLib/run_official_testsuite.py --custom-bin ./build/enhanced-dev/ccx_enh
+python3 test_NewLib/run_official_testsuite.py --custom-bin ./build/enhanced-dev/ccxe
 ```
 
 Reports (Markdown, CSV, JSON) are written to `test_NewLib/testsuite_results/`.

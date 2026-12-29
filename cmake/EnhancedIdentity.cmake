@@ -1,7 +1,7 @@
 # Distribution identity only: keep numerical features independent of this file.
 set(CCX_PRODUCT_NAME "CalculiX Enhanced" CACHE STRING "Distribution display name")
 set(CCX_PRODUCT_VERSION "0.1.0-dev" CACHE STRING "Distribution version (not the upstream version)")
-set(CCX_EXECUTABLE_NAME "ccx_enh" CACHE STRING "Distribution executable basename")
+set(CCX_EXECUTABLE_NAME "ccxe" CACHE STRING "Distribution executable basename")
 if(NOT CCX_EXECUTABLE_NAME MATCHES "^[A-Za-z0-9_+-]+$")
     message(FATAL_ERROR "CCX_EXECUTABLE_NAME must be a basename containing letters, digits, _, + or -")
 endif()

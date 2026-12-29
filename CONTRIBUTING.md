@@ -11,7 +11,7 @@ git switch -c feature/my-enhancement origin/main
 
 In your own GitHub fork, `origin` normally names your fork rather than David's;
 fetch the current Enhanced `main` from the remote you configured for
-`davidosterberg/CalculiX-CrunchiX-MultiSolver` before creating your branch.
+`davidosterberg/CalculiX-Enhanced` before creating your branch.
 
 ## Changes and validation
 

@@ -10,7 +10,7 @@
    or configuration information which the build system did not collect. */
 #define CCX_PRODUCT_NAME "CalculiX Enhanced"
 #define CCX_PRODUCT_VERSION "0.1.0-dev"
-#define CCX_EXECUTABLE_NAME "ccx_enh"
+#define CCX_EXECUTABLE_NAME "ccxe"
 #define CCX_CALCULIX_VERSION "2.24"
 #define CCX_SOURCE_REVISION "unknown"
 #define CCX_SOURCE_STATE "unknown"

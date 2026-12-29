@@ -1,6 +1,6 @@
 # CalculiX Enhanced: fork maintenance
 
-**Working identity:** CalculiX Enhanced, executable `ccx_enh`. This is a
+**Working identity:** CalculiX Enhanced, executable `ccxe`. This is a
 development distribution, not an official Dhondt or Carlo release. The name
 is provisional; it is deliberately not baked into numerical implementations.
 
@@ -8,7 +8,7 @@ is provisional; it is deliberately not baked into numerical implementations.
 
 | Remote | Repository | Role |
 | --- | --- | --- |
-| `origin` | `davidosterberg/CalculiX-CrunchiX-MultiSolver` | This fork |
+| `origin` | `davidosterberg/CalculiX-Enhanced` | This fork |
 | `midstream` | `carlomontec/CalculiX-CrunchiX-MultiSolver` | Carlo's MultiSolver development |
 | `upstream` | `Dhondtguido/CalculiX` | Dhondt's upstream solver |
 
@@ -139,13 +139,13 @@ Never add product commits to vendor branches or force-push shared history.
 ```bash
 cmake -S . -B build/enhanced-dev -DCCX_SPOOLES_MT=OFF
 cmake --build build/enhanced-dev --parallel
-build/enhanced-dev/ccx_enh -v
+build/enhanced-dev/ccxe -v
 ```
 
-On Windows the executable is `build/enhanced-dev/ccx_enh.exe` (MSYS2 UCRT64
+On Windows the executable is `build/enhanced-dev/ccxe.exe` (MSYS2 UCRT64
 C/Fortran compilers and Ninja must be configured). The CMake target remains
 `CalculiX`; a compatibility `CalculiX.exe`/`CalculiX` is copied into the build
-directory. Installation provides `ccx_enh`, `CalculiX`, and `ccx` names, with
+directory. Installation provides `ccxe`, `CalculiX`, and `ccx` names, with
 the platform's executable suffix. Install into a **separate prefix**, not over
 an existing upstream or Carlo installation.
 
@@ -181,7 +181,7 @@ For a calculation report retain the source commit, sidecar, executable SHA-256,
 input deck and result files. Hash the **actual executable used**, e.g.:
 
 ```powershell
-Get-FileHash .\build\enhanced-dev\ccx_enh.exe -Algorithm SHA256
+Get-FileHash .\build\enhanced-dev\ccxe.exe -Algorithm SHA256
 ```
 
 The runtime sidecar does not calculate the executable hash or reconstruct a
