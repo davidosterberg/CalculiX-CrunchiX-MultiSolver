@@ -130,7 +130,7 @@ int main(int argc,char *argv[])
   
   clock_gettime(CLOCK_MONOTONIC, &totalCalculixTimeStart);
 
-  if(argc==1){printf("Usage: CalculiX.exe -i jobname\n");FORTRAN(stop,());}
+  if(argc==1){printf("Usage: %s -i jobname\n",ccx_executable_name);FORTRAN(stop,());}
   else{
     for(i=1;i<argc;i++){
       if(strcmp1(argv[i],"-j")==0 || strcmp1(argv[i],"--json")==0 || strcmp1(argv[i],"-json")==0){
@@ -149,6 +149,7 @@ int main(int argc,char *argv[])
         continue;
       }
       if(strcmp1(argv[i],"-v")==0){
+        ccx_print_identity(stdout);
         printf("\nThis is Version 2.24\n");
         printf("MultiSolver edition %s\n",CCX_EDITION);
         printf("Direct solvers: %s (default: %s)\n\n",CCX_SOLVERS_BUILT,CCX_SOLVER_DEFAULT);
@@ -199,6 +200,7 @@ int main(int argc,char *argv[])
   FORTRAN(openfile,(jobnamef));
 
   printf("\n************************************************************\n\n");
+  ccx_print_identity(stdout);
 #ifdef INTSIZE64
   printf("CalculiX Version 2.24 i8, Copyright(C) 1998-2026 Guido Dhondt\n");
 #else
@@ -211,6 +213,7 @@ int main(int argc,char *argv[])
   printf("************************************************************\n\n");
   printf("You are using an executable made on %s\n",ccx_compiletime);
   fflush(stdout);
+  ccx_write_build_manifest(jobnamec);
 
   NNEW(ipoinp,ITG,2*nentries);
 

@@ -275,7 +275,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
    
     clock_gettime(CLOCK_MONOTONIC, &totalCalculixTimeStart);
 
-    if(argc==1){printf("Usage: CalculiX.exe -i jobname\n");FORTRAN(stop,());}
+    if(argc==1){printf("Usage: %s -i jobname\n",ccx_executable_name);FORTRAN(stop,());}
     else{
       for(i=1;i<argc;i++){
 	if(strcmp1(argv[i],"-i")==0) {
@@ -286,6 +286,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
 	  strcpy(jobnamec,argv[i+1]);
 	  strcpy1(jobnamef,argv[i+1],132);jin++;break;}
 	if(strcmp1(argv[i],"-v")==0) {
+	  ccx_print_identity(stdout);
 	  printf("\nThis is Version 2.24\n");
 	  printf("MultiSolver edition %s\n\n",CCX_EDITION);
 	  FORTRAN(stop,());
@@ -311,6 +312,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     FORTRAN(openfile,(jobnamef));
 
     printf("\n************************************************************\n\n");
+    ccx_print_identity(stdout);
     printf("CalculiX Version 2.24, Copyright(C) 1998-2026 Guido Dhondt\n");
     printf("MultiSolver edition %s\n",CCX_EDITION);
     printf("CalculiX comes with ABSOLUTELY NO WARRANTY. This is free\n");
@@ -319,6 +321,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     printf("************************************************************\n\n");
     printf("You are using an executable made on %s\n",ccx_compiletime);
     fflush(stdout);
+    ccx_write_build_manifest(jobnamec);
 
     NNEW(ipoinp,ITG,2*nentries);
 

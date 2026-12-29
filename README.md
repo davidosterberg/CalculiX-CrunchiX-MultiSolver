@@ -1,19 +1,21 @@
-# CalculiX CrunchiX Multi-Solver Edition
+# CalculiX Enhanced
+
+Working name: **CalculiX Enhanced** (`ccx_enh`), a development distribution
+based on Guido Dhondt's CalculiX CrunchiX and Carlo Monjaraz-Tec's MultiSolver
+edition. This is not an official release of either project. The maintained
+product branch is `integration/enhanced`; see [fork workflow and provenance](docs/FORK_WORKFLOW.md).
 
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](LICENSE)
 [![Platform: Linux (x86_64, ARM64) | macOS | Windows](https://img.shields.io/badge/Platform-Linux%20x86__64%20%2F%20ARM64%20%7C%20macOS%20%7C%20Windows-brightgreen.svg)](#quick-install)
 [![Solvers: MUMPS | Accelerate | PARDISO | SPOOLES](https://img.shields.io/badge/Solvers-MUMPS%20%7C%20Accelerate%20%7C%20PARDISO%20%7C%20SPOOLES-orange.svg)](#solver-backends)
-[![SPOOLES x64 Pass Rate](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/carlomontec/c3df672908389cd64cb1fb8c1133f507/raw/spooles-x64.json)](#verification)
-[![SPOOLES ARM Pass Rate](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/carlomontec/c3df672908389cd64cb1fb8c1133f507/raw/spooles-arm.json)](#verification)
-[![MUMPS x64 Pass Rate](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/carlomontec/c3df672908389cd64cb1fb8c1133f507/raw/mumps-x64.json)](#verification)
-[![MUMPS ARM Pass Rate](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/carlomontec/c3df672908389cd64cb1fb8c1133f507/raw/mumps-arm.json)](#verification)
-[![MUMPS Windows Pass Rate](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/carlomontec/c3df672908389cd64cb1fb8c1133f507/raw/mumps-windows.json)](#verification)
-[![PARDISO x64 Pass Rate](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/carlomontec/c3df672908389cd64cb1fb8c1133f507/raw/pardiso-x64.json)](#verification)
-[![Accelerate Pass Rate](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/carlomontec/c3df672908389cd64cb1fb8c1133f507/raw/accelerate.json)](#verification)
 
-[CalculiX CrunchiX (CCX)](https://www.dhondt.de/) is the open-source three-dimensional finite-element solver written by Dr. Guido Dhondt. This edition is based on the official **CalculiX 2.24** release ([provenance](docs/UPSTREAM_2.24.md)). It keeps his solver code unchanged, apart from one documented fix to the explicit stable time increment ([details](docs/CHANGES_VS_CCX.md#changes-that-can-affect-results)), and makes it easy to build and run fast on Linux, macOS and Windows.
+[CalculiX CrunchiX (CCX)](https://www.dhondt.de/) is the open-source three-dimensional finite-element solver written by Dr. Guido Dhondt. The inherited base is **CalculiX 2.24** ([provenance](docs/UPSTREAM_2.24.md)), through Carlo's MultiSolver edition. Enhanced adds native MITC shells, UBUSH, utilization criteria and opt-in nonlinear diagnostics. Its numerical source is **not unchanged upstream CalculiX**.
 
-The finite-element formulations, material models, contact algorithms, input syntax (`.inp`) and legacy outputs (`.dat`, `.frd`) are those of upstream CalculiX.
+Existing input syntax (`.inp`) and legacy result layouts remain compatible,
+with documented extensions. Feature tests and capability limits are described
+in [native-shell tests](test_NewLib/native_shells/README.md) and
+[nonlinear diagnostics](docs/NONLINEAR_DIAGNOSTICS.md). A new name does not
+establish physical validity or blanket validation of every solver capability.
 
 ## Highlights
 
@@ -22,12 +24,14 @@ The finite-element formulations, material models, contact algorithms, input synt
 - **x86_64 and ARM.** Linux on x86_64 and ARM64 (aarch64), macOS on Apple Silicon, Windows on x86_64. The Linux ARM64 build is compiled and run against the full test suite in CI with MUMPS and SPOOLES, so it also runs on ARM servers and boards.
 - **Hardware-aware linear algebra.** The build picks the fastest BLAS/LAPACK it can find: Apple Accelerate on Apple Silicon, **AMD AOCL-BLIS** on AMD Ryzen, Threadripper and EPYC, OpenBLAS elsewhere, or Intel oneMKL with PARDISO.
 - **Modern sparse direct solvers.** MUMPS 5.x, Apple Accelerate and Intel oneMKL PARDISO next to the classic SPOOLES 2.2, selectable per analysis step. `arpack-ng` replaces the unmaintained ARPACK 96 for modal and buckling analyses.
-- **Automated verification.** All 635 decks of Dr. Dhondt's official test suite run in parallel and are compared against Dr. Dhondt's reference results (`.dat.ref`, `.frd.ref`, within 0.1 %), in about 3 minutes on an 8-core Apple Silicon machine. Every solver backend and every upstream merge is checked this way.
+- **Verification infrastructure.** The inherited official-suite runner compares decks against Dhondt's reference results. Native-shell and diagnostics tests provide additional focused checks; validate each product revision and backend before relying on its results.
 - **JSON results for automated workflows.** One flag (`-j`) writes displacements, reaction forces, stresses and energies to a structured JSON file, ready for Python, Julia or MATLAB, with no `.dat` or `.frd` parsing ([example below](#json-export)).
 
 ## Compared with upstream CalculiX
 
-Upstream CalculiX is the reference implementation, and this edition tracks it closely. The table shows what this edition adds, as of November 2026:
+Upstream CalculiX is the reference implementation. The table summarizes the
+inherited MultiSolver build infrastructure; Enhanced-specific extensions and
+their limits are documented separately above.
 
 | | Upstream CalculiX | This edition |
 |:---|:---|:---|
@@ -53,23 +57,20 @@ Upstream CalculiX is the reference implementation, and this edition tracks it cl
 
 ## Quick install
 
-### Linux and macOS
+Build the selected Enhanced branch directly with CMake; there is not yet a
+published Enhanced installer or release. Carlo's inherited installer scripts
+and remote URLs install his edition, not this product.
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/carlomontec/CalculiX-CrunchiX-MultiSolver/main/install.sh)"
+cmake -S . -B build/enhanced-dev -DCCX_SPOOLES_MT=OFF
+cmake --build build/enhanced-dev --parallel
+build/enhanced-dev/ccx_enh -v
 ```
 
-The installer offers four choices: build the latest stable release optimized for your computer (default), download the prebuilt stable binary, build the bleeding edge as `ccx_dev`, or uninstall. Before building, it shows which solvers will be built and which one is the default. The executable goes to `~/.local/bin` by default; if you accept the shell-configuration prompt, that directory is added to your `PATH`.
-
-### Windows (PowerShell)
-
-The same menu is offered on Windows; for source builds the installer detects or installs MSYS2 and the MinGW-w64 toolchain. In a Windows PowerShell prompt:
-
-```powershell
-irm https://raw.githubusercontent.com/carlomontec/CalculiX-CrunchiX-MultiSolver/main/install.ps1 | iex
-```
-
-Prerequisites, installer options and manual builds are described in [INSTALL.md](INSTALL.md).
+On Windows use `ccx_enh.exe` and configure the MSYS2 UCRT64 C/Fortran
+toolchain. The `CalculiX` build target and compatibility executable remain
+available. Prerequisites are described in [INSTALL.md](INSTALL.md); product
+identity settings and isolated installation are in [FORK_WORKFLOW.md](docs/FORK_WORKFLOW.md).
 
 ## Solver backends
 
@@ -133,7 +134,9 @@ The full schema and Julia/MATLAB examples are in [docs/JSON_EXPORT.md](docs/JSON
 
 ## Build system (CMake)
 
-This edition is built with a single top-level [`CMakeLists.txt`](CMakeLists.txt) on all three platforms. The installers are thin wrappers around it, and it can be used directly:
+This edition is built with a single top-level [`CMakeLists.txt`](CMakeLists.txt)
+on all three platforms. Use it directly for Enhanced; the inherited installer
+scripts still select Carlo's distribution:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -163,15 +166,27 @@ python3 test_NewLib/run_official_testsuite.py --custom-bin ccx --limit 20
 python3 test_NewLib/run_official_testsuite.py --custom-bin ccx
 ```
 
-Reports (Markdown, CSV, JSON) are written to `test_NewLib/testsuite_results/`. The badges at the top show the share of decks within tolerance of the reference files, per solver and platform, from the latest CI run on `main`. Full details are in [docs/VALIDATION.md](docs/VALIDATION.md).
+Reports (Markdown, CSV, JSON) are written to `test_NewLib/testsuite_results/`.
+Carlo's published benchmark results do not certify this fork. Full details
+of the inherited runner are in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Benchmarks and verification reports
 
-Benchmarks live in a separate repository, [CalculiX-CrunchiX-Benchmarks](https://github.com/carlomontec/CalculiX-CrunchiX-Benchmarks): the benchmark models and runner, solver timings and memory on several machines, the reports that show this edition gives the same results as official CalculiX, and longer studies. This repository keeps the code, the build system and the test suite.
+Carlo's benchmarks live in [CalculiX-CrunchiX-Benchmarks](https://github.com/carlomontec/CalculiX-CrunchiX-Benchmarks).
+They cover his edition, not the additional Enhanced features. This repository
+keeps code, build infrastructure and focused tests; report Enhanced validation
+against its own source revision and build.
 
 ## Relationship to upstream CalculiX
 
-This repository is a fork of [Dhondtguido/CalculiX](https://github.com/Dhondtguido/CalculiX) and follows its development. Upstream changes are merged regularly with a real merge (not a copy), so upstream history and authorship are preserved. Each merge is verified against the full test suite and recorded in [docs/CHANGES_VS_CCX.md](docs/CHANGES_VS_CCX.md#10-upstream-synchronization-log). Last synchronized: November 2026 (upstream commit `57a4e71`, which is exactly the official ccx 2.24 release; see [docs/UPSTREAM_2.24.md](docs/UPSTREAM_2.24.md)).
+This fork integrates Carlo's [MultiSolver edition](https://github.com/carlomontec/CalculiX-CrunchiX-MultiSolver),
+which preserves the history of [Dhondtguido/CalculiX](https://github.com/Dhondtguido/CalculiX).
+The inherited official baseline is `57a4e71` (ccx 2.24; see
+[UPSTREAM_2.24.md](docs/UPSTREAM_2.24.md)). Tracking a newer vendor branch
+does not imply it is integrated or validated. The product baseline and update
+policy are in [FORK_WORKFLOW.md](docs/FORK_WORKFLOW.md); the inherited
+[CHANGES_VS_CCX.md](docs/CHANGES_VS_CCX.md) describes the MultiSolver foundation,
+not an exhaustive inventory of all subsequent Enhanced features.
 
 The upstream `test/` directory is never modified; this edition's tests and tools live in `test_NewLib/`.
 
@@ -185,6 +200,7 @@ The upstream `test/` directory is never modified; this edition's tests and tools
 
 | Document | Content |
 |:---|:---|
+| [docs/FORK_WORKFLOW.md](docs/FORK_WORKFLOW.md) | Enhanced identity, vendor branches, integration policy and build provenance |
 | [INSTALL.md](INSTALL.md) | Prerequisites, installers, CMake options, BLAS selection, troubleshooting |
 | [docs/VALIDATION.md](docs/VALIDATION.md) | Running the official test suite and reading the results |
 | [docs/JSON_EXPORT.md](docs/JSON_EXPORT.md) | JSON result export and schema |
@@ -195,13 +211,18 @@ The upstream `test/` directory is never modified; this edition's tests and tools
 
 ## About this project
 
-The goal is a CalculiX that is easy to install on any major operating system and runs on modern, maintained numerical libraries, without changing the solver's validated physics.
+Enhanced maintains additional shell and diagnostic capabilities on top of
+the MultiSolver infrastructure while keeping features portable for upstream
+contribution. Branding and provenance changes are isolated from numerical
+development; see [FORK_WORKFLOW.md](docs/FORK_WORKFLOW.md).
 
-The project was also developed as a practical exploration of the potential and the limitations of AI-assisted programming in a large scientific code base. AI tools were used for much of the new build, solver-interface and tooling code; every change is reviewed and verified against the official CalculiX test suite before it is merged.
+The inherited MultiSolver project and this fork have used AI-assisted
+development. Validation claims must identify the tested revision, build,
+cases and limitations rather than imply universal equivalence to upstream.
 
 ## Attribution and license
 
-CalculiX CrunchiX is free software under the GNU General Public License version 2 ([LICENSE](LICENSE)). CalculiX CrunchiX is written and maintained by Dr. Guido Dhondt; CalculiX GraphiX was created by Klaus Wittig. This edition is maintained by Dr. Carlo Monjaraz-Tec.
+CalculiX CrunchiX is free software under the GNU General Public License version 2 ([LICENSE](LICENSE)). CalculiX CrunchiX is written and maintained by Dr. Guido Dhondt; CalculiX GraphiX was created by Klaus Wittig. The MultiSolver edition is maintained by Dr. Carlo Monjaraz-Tec. CalculiX Enhanced is David Osterberg's fork of that work. Original copyright and license notices are retained.
 
 - CalculiX: [calculix.de](https://www.calculix.de) and [dhondt.de](https://www.dhondt.de)
 - Community: [CalculiX Discourse](https://calculix.discourse.group)

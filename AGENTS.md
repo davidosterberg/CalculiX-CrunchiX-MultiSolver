@@ -1,6 +1,14 @@
-# Branch guidance: `improve/contact-convergence`
+# CalculiX Enhanced integration guidance
 
-These instructions apply to work on this branch, whose goal is better
+This checkout's product branch is `integration/enhanced`. Follow
+`docs/FORK_WORKFLOW.md`: `origin` is this fork, `midstream` is Carlo, and
+`upstream` is Dhondt. Clean vendor branches contain no local features.
+Keep distribution branding separate from portable numerical feature commits.
+Preserve compatibility names and upstream copyright/license notices.
+
+## Nonlinear diagnostics guidance
+
+The integrated nonlinear diagnostics work has the goal of better
 observability for nonlinear finite-element convergence—not automatic solver
 retuning.
 

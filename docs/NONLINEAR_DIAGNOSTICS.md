@@ -5,6 +5,12 @@ opt-in at run time, so users can enable it for investigative runs without
 changing the solver's numerical path. Records can be consumed while a job is
 still running and remain useful if the solve exits early.
 
+In the Enhanced integration build, native-shell assembly failures which
+request an early cutback go directly to the existing convergence/cutback
+handler. They do not emit a normal iteration residual record for an assembly
+that did not reach the solve. Missing iteration records on that path are not
+zero residuals or evidence of convergence.
+
 ## Enable
 
 Enable nonlinear diagnostics in the input deck with:

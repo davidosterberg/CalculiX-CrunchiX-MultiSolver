@@ -9,6 +9,7 @@ spooles.out
 *.12d
 *.cvg
 *.sta
+*.build.json
 test/*.dat
 test/*.frd
 test_NewLib/*.dat

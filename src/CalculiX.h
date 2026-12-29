@@ -75,6 +75,7 @@
 
 /* compile time of the executable, defined in buildinfo.c */
 extern const char ccx_compiletime[];
+#include "ccx_identity.h"
 
 void FORTRAN(actideacti,(char *set,ITG *nset,ITG *istartset,ITG *iendset,
                          ITG *ialset,char *objectset,ITG *ipkon,ITG *ibject,

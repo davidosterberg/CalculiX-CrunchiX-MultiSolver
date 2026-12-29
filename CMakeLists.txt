@@ -976,8 +976,9 @@ add_custom_target(ccx ALL DEPENDS CalculiX)
 # Installation
 # -----------------------------------------------------------------------------
 install(TARGETS CalculiX RUNTIME DESTINATION bin)
-# Provide the modern 'ccx' command name alongside the 'CalculiX' binary
-install(CODE "file(CREATE_LINK CalculiX \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/ccx\" SYMBOLIC)")
+# Compatibility copies also work on Windows without symlink privileges.
+install(PROGRAMS "$<TARGET_FILE:CalculiX>" DESTINATION bin RENAME "CalculiX${CMAKE_EXECUTABLE_SUFFIX}")
+install(PROGRAMS "$<TARGET_FILE:CalculiX>" DESTINATION bin RENAME "ccx${CMAKE_EXECUTABLE_SUFFIX}")
 
 # -----------------------------------------------------------------------------
 # Solver summary (machine-readable, consumed by install.sh)
@@ -1011,18 +1012,29 @@ file(WRITE ${CMAKE_BINARY_DIR}/ccx_solvers.txt "${_ccx_solvers_csv}\n${_ccx_defa
 message(STATUS "Enabled direct solvers: ${_ccx_solvers_csv}")
 message(STATUS "Default direct solver:  ${_ccx_default_solver}")
 
+include(cmake/EnhancedIdentity.cmake)
+
 # -----------------------------------------------------------------------------
 # CTest Integration
 # -----------------------------------------------------------------------------
 include(CTest)
 if(BUILD_TESTING)
     enable_testing()
-    
-    add_test(NAME test_simplebeam
-        COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_CURRENT_SOURCE_DIR}/test $<TARGET_FILE:CalculiX> simplebeam
-    )
-    
-    add_test(NAME test_achtel2
-        COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_CURRENT_SOURCE_DIR}/test $<TARGET_FILE:CalculiX> achtel2
-    )
+
+    # Keep outputs out of the source tree and away from retained study data.
+    foreach(_case simplebeam achtel2)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests/${_case}")
+        configure_file("${CMAKE_CURRENT_SOURCE_DIR}/test/${_case}.inp"
+            "${CMAKE_CURRENT_BINARY_DIR}/tests/${_case}/${_case}.inp" COPYONLY)
+        add_test(NAME test_${_case} COMMAND $<TARGET_FILE:CalculiX> ${_case})
+        set_tests_properties(test_${_case} PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests/${_case}")
+    endforeach()
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME test_enhanced_identity
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_identity_test.py"
+                --ccx $<TARGET_FILE:CalculiX> --product "${CCX_PRODUCT_NAME}"
+                --version "${CCX_PRODUCT_VERSION}" --executable-name "${CCX_EXECUTABLE_NAME}")
+    endif()
 endif()
