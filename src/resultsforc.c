@@ -30,6 +30,15 @@ void resultsforc(ITG *nk,double *f,double *fn,ITG *nactdof,ITG *ipompc,
   ITG i,j,ist,node,ndir,mt=mi[1]+1,index,index2;
 
   double forcempc;
+
+  /* dofs 4 to 6 are skipped unless they are rotations: models with
+     elements with genuine rotational dofs (mi[1]>=6) need the forces
+     in rotation-dependent MPCs, e.g. user equations on rotations, the
+     rotations of rigid body reference nodes and of knot nodes shared
+     with such elements; without them, applied rotations and the
+     moments in the residual are lost */
+
+  ITG ndirmax=(mi[1]>=6)?6:3;
     
   /*     subtracting the mpc force (for each linear mpc there is one
 	 force; the actual force in a node belonging to the mpc is
@@ -42,7 +51,7 @@ void resultsforc(ITG *nk,double *f,double *fn,ITG *nactdof,ITG *ipompc,
       ist=ipompc[i]-1;
       node=nodempc[3*ist]-1;
       ndir=nodempc[3*ist+1];
-      if(ndir>3) continue;
+      if(ndir>ndirmax) continue;
       forcempc=fn[mt*node+ndir]/coefmpc[ist];
       fmpc[i]=forcempc;
       fn[mt*node+ndir]=0.;
@@ -71,7 +80,7 @@ void resultsforc(ITG *nk,double *f,double *fn,ITG *nactdof,ITG *ipompc,
       ist=ipompc[i]-1;
       node=nodempc[3*ist]-1;
       ndir=nodempc[3*ist+1];
-      if(ndir>3) continue;
+      if(ndir>ndirmax) continue;
       forcempc=fmpc[i];
       if(iponoel[node]!=0){
 	fn[mt*node+ndir]=forcempc*coefmpc[ist];
