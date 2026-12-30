@@ -264,7 +264,7 @@ c          enddo
      &                 "*EL PRINT%",ier)
                   return
                endif
-             elseif((textpart(ii)(1:4).ne.'S   ').and.
+            elseif((textpart(ii)(1:4).ne.'S   ').and.
      &             (textpart(ii)(1:4).ne.'E   ').and.
      &             (textpart(ii)(1:4).ne.'ME  ').and.
      &             (textpart(ii)(1:4).ne.'EVOL').and.

@@ -101,10 +101,10 @@
      &       ipoinp,inp,ipoinpc)
         if((key.eq.1).or.(istat.lt.0)) exit
         do ii=1,n
-           if(textpart(ii)(1:4).eq.'S   ') then
-             labels=ior(labels,1)
-           elseif(textpart(ii)(1:5).eq.'SBEAM') then
-             labels=ior(labels,16)
+          if(textpart(ii)(1:4).eq.'S   ') then
+            labels=ior(labels,1)
+          elseif(textpart(ii)(1:5).eq.'SBEAM') then
+            labels=ior(labels,16)
           elseif(textpart(ii)(1:4).eq.'E   ') then
             labels=ior(labels,2)
           elseif(textpart(ii)(1:6).eq.'URMAX ') then
@@ -114,7 +114,7 @@
           elseif(textpart(ii)(1:1).ne.' ') then
             write(*,*) '*WARNING reading *EL VTU: label not recognized:'
             write(*,*) '         ',textpart(ii)(1:20)
-             write(*,*) '         available: S, SBEAM, E, UR, URMAX'
+            write(*,*) '         available: S, SBEAM, E, UR, URMAX'
             call inputwarning(inpc,ipoinpc,iline,"*EL VTU%")
           endif
         enddo

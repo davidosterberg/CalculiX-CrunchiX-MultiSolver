@@ -64,7 +64,7 @@
 !     storing the elements for which *EL PRINT was selected
 !
       do m=1,nprint
-          if((prlab(m)(1:4).eq.'S   ').or.
+         if((prlab(m)(1:4).eq.'S   ').or.
      &        (prlab(m)(1:4).eq.'E   ').or.
      &        (prlab(m)(1:4).eq.'PEEQ').or.
      &        (prlab(m)(1:4).eq.'ENER').or.
