@@ -41,6 +41,11 @@ see [contributing](CONTRIBUTING.md) and [fork workflow](docs/FORK_WORKFLOW.md).
   rotations directly. Rigid-body kinematics are automatically linearized when
   `NLGEOM` is off; finite-rotation kinematics are used when it is on, without
   silently enabling geometric nonlinearity.
+- **Beam joints that carry moments.** B31/B32 beam nodes shared with native
+  MITC shells, UBUSH bushings or U1 elements now transfer forces *and*
+  moments, also with `NLGEOM`. `*DISTRIBUTING COUPLING,ROTATIONAL` adds an
+  RBE3-style coupling whose reference node can be the beam end itself, e.g. to
+  attach a beam bolt to the bores of solid nuts without rigidizing them.
 - **Composite failure criteria.** Evaluate Puck, Max Strain and Von Mises
   utilization independently on the same ply, with per-criterion results and a
   governing ply/criterion/mode envelope.
@@ -57,6 +62,7 @@ see [contributing](CONTRIBUTING.md) and [fork workflow](docs/FORK_WORKFLOW.md).
 
 - [Shells and composites](#shells-and-composites)
 - [Rigid-body constraints](#rigid-body-constraints)
+- [Beam joints and distributing couplings](#beam-joints-and-distributing-couplings)
 - [Nonlinear diagnostics](#nonlinear-diagnostics)
 - [Experimental settings and compatibility](#experimental-settings-and-compatibility)
 - [ParaView post-processing](#paraview-post-processing)
@@ -102,12 +108,51 @@ blanket validation of every material, load or analysis combination.
 `*RIGID BODY` supports solid and native MITC shell members, with six control
 DOFs available at the reference node; the separate `ROT NODE` interface remains
 available. Solid members contribute translations; native shell members also
-tie their rotations. Expanded-shell and beam members are rejected.
+tie their rotations. Expanded-shell and beam members are rejected; connect a
+beam to a rigid body through a UBUSH on the reference node, or use a
+rotational distributing coupling (see [beam joints](#beam-joints-and-distributing-couplings)).
 
 When `NLGEOM` is off, the rigid-body equations use first-order kinematics;
 when it is on, they use finite rotations. Adding a rigid body does **not**
 automatically turn on `NLGEOM`. See the
 [rigid-body regression notes](test_NewLib/native_shells/README.md#solid-and-native-shell-rigid-bodies).
+
+## Beam joints and distributing couplings
+
+B31/B32 beams (and expanded shells) are internally expanded into solids, so a
+beam node normally has no rotational DOFs to share. In Enhanced, a beam or
+expanded-shell node that also belongs to an element with genuine rotations —
+a native MITC shell, a UBUSH bushing, a U1 beam or a US3 shell — gets a knot
+whose rotations are exposed on the node's DOFs 4–6. The joint then transfers
+forces and moments like a standard CalculiX knot (the expanded cross-section
+is rigid at the node), in linear and `NLGEOM` analyses. Previously such nodes
+were not connected (UBUSH joints were singular).
+
+`*DISTRIBUTING COUPLING` accepts the new parameter `ROTATIONAL`. Besides the
+mean translation, the reference node then follows the weighted least-squares
+mean rotation of the coupling nodes (a linearized RBE3), including the
+rotation of its offset from their centroid. The reference node may be the end
+node of a beam:
+
+```text
+*ELEMENT,TYPE=DCOUP3D,ELSET=NUT1_DCOUP
+9001,<beam end node>
+*DISTRIBUTING COUPLING,ELSET=NUT1_DCOUP,ROTATIONAL
+NUT1_BORE_NODES,1.
+```
+
+Limits: the coupling equations are linear, valid for small rotations of the
+coupled region (also inside an `NLGEOM` analysis); the coupling nodes must not
+be collinear and must be supported by the structure, since only their mean
+motion is constrained. Unchanged from upstream: `*COUPLING` + `*DISTRIBUTING`
+only redistributes concentrated loads applied at its reference node and
+creates no kinematic connection, so it cannot attach elements.
+
+A related correction: forces in MPCs whose dependent DOF is a rotation (user
+equations on rotations, rigid-body reference nodes, the joints above) are now
+kept in the internal-force vector and residual; previously they were dropped.
+See the regressions [`run_beam_rotdof_joint_test.py`](test_NewLib/run_beam_rotdof_joint_test.py)
+and [`run_dcoup_rotational_test.py`](test_NewLib/run_dcoup_rotational_test.py).
 
 ## Nonlinear diagnostics
 
