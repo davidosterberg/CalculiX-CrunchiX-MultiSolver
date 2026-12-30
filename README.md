@@ -46,6 +46,12 @@ see [contributing](CONTRIBUTING.md) and [fork workflow](docs/FORK_WORKFLOW.md).
   moments, also with `NLGEOM`. `*DISTRIBUTING COUPLING,ROTATIONAL` adds an
   RBE3-style coupling whose reference node can be the beam end itself, e.g. to
   attach a beam bolt to the bores of solid nuts without rigidizing them.
+- **RBE3-style load application.** A force or moment on the reference node of
+  a `*DISTRIBUTING COUPLING,ROTATIONAL` is distributed over the coupling nodes
+  like a Nastran RBE3, including the moment of an offset force. Unlike
+  `*COUPLING` + `*DISTRIBUTING`, the reference node reports the mean
+  translation and rotation, can be displacement-controlled, and can carry
+  elements.
 - **Composite failure criteria.** Evaluate Puck, Max Strain and Von Mises
   utilization independently on the same ply, with per-criterion results and a
   governing ply/criterion/mode envelope.
@@ -147,6 +153,29 @@ be collinear and must be supported by the structure, since only their mean
 motion is constrained. Unchanged from upstream: `*COUPLING` + `*DISTRIBUTING`
 only redistributes concentrated loads applied at its reference node and
 creates no kinematic connection, so it cannot attach elements.
+
+### RBE3-style load application
+
+The same coupling applies loads like a Nastran RBE3. A `*CLOAD` force **F** or
+moment **M** on the reference node reaches coupling node *i* as
+
+  **f**ᵢ = (wᵢ/W) **F** + wᵢ (**A**⁻¹ **M**\*) × **r**ᵢ,  **M**\* = **M** + **d** × **F**,
+
+with the weights wᵢ, W = Σwᵢ, the offset **d** of the reference node from the
+weighted centroid and **A** = Σ wᵢ(|**r**ᵢ|²**I** − **r**ᵢ**r**ᵢᵀ). Compared with
+`*COUPLING` + `*DISTRIBUTING`, the reference node reports the mean translation
+and rotation of the loaded nodes, a `*BOUNDARY` on it prescribes their mean
+motion, and elements can be attached to it.
+
+Points to observe: use `ROTATIONAL` (without it, only forces are distributed
+and an offset force loses its moment); the weights are entered per node (there
+is no automatic area weighting from a surface yet); six DOFs of coupling nodes
+become dependent and cannot also carry a `*BOUNDARY` or another MPC; every
+coupling equation spans all coupling nodes, so very large node sets add a
+dense matrix block; and the lever arms are the initial geometry. For uniform
+weights on symmetric node sets the moment split equals that of an RBE3; with
+other weightings it is the weighted least-squares rule, which is not checked
+against Nastran.
 
 A related correction: forces in MPCs whose dependent DOF is a rotation (user
 equations on rotations, rigid-body reference nodes, the joints above) are now
