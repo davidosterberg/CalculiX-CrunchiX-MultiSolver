@@ -3974,6 +3974,8 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,ITG *ipoinp,
 
 void ccx_compatibility_scan(const char *inpc,const ITG *ipoinpc,ITG nline);
 
+ITG ccx_distributing_dof6_count_get(void);
+
 void readnewmesh(char *jobnamec,ITG *nboun,ITG *nodeboun,ITG *iamboun,
 		 double *xboun,ITG *nload,char *sideload,ITG *iamload,
 		 ITG *nforc,ITG *nodeforc,

@@ -152,7 +152,10 @@ reference node position is immaterial; it is also the default under
 `*COMPATIBILITY` / `VERSION=2.24`, and an explicit `DOF=6` overrides that.
 Use `DOF=3` for coupling nodes on a line or in a point (rejected with six
 DOFs), and when other MPCs on the same few nodes leave no free dependent DOFs
-(e.g. mean-rotation MPCs on the same four nodes). Seven official test decks
+(e.g. mean-rotation MPCs on the same four nodes). Such cyclically dependent
+MPCs now stop the run with an error that names the DOF and recommends
+`DOF=3`; stock CalculiX could repair the same zero coefficient endlessly and
+never finish. Seven official test decks
 that place the reference node arbitrarily or combine the coupling with
 mean-rotation MPCs on the same nodes now state `DOF=3`.
 
@@ -432,7 +435,13 @@ policy are in [FORK_WORKFLOW.md](docs/FORK_WORKFLOW.md); the inherited
 [CHANGES_VS_CCX.md](docs/CHANGES_VS_CCX.md) describes the MultiSolver foundation,
 not an exhaustive inventory of all subsequent Enhanced features.
 
-The upstream `test/` directory is never modified; this edition's tests and tools live in `test_NewLib/`.
+The official decks and reference results live in `test/`, where Enhanced also
+adds decks of its own; the test runner, tools and focused regressions live in
+`test_NewLib/`. Where an Enhanced default changes the response of an official
+deck, the deck
+may state the legacy setting explicitly, with a comment (for example
+`DOF=3` on seven `*DISTRIBUTING COUPLING` decks); its reference results are
+not changed.
 
 ## Documentation
 

@@ -31,6 +31,30 @@
 #define min(a,b) ((a) <= (b) ? (a) : (b))
 #define max(a,b) ((a) >= (b) ? (a) : (b))
 
+/* a MPC whose dependent DOF keeps returning to its independent side
+   after substitution has a cyclic dependency: stop instead of repairing
+   the zero coefficient again and again */
+
+#define CASCADE_MAX_ZERO_REPAIRS 5
+
+static void cascade_cyclic_error(ITG node,ITG direction){
+  printf(" *ERROR in cascade: the multiple point constraints depend\n");
+  printf("        on each other cyclically: the dependent DOF of\n");
+  printf("        node %" ITGFORMAT " in direction %" ITGFORMAT " keeps returning to the\n",
+         node,direction);
+  printf("        independent side of its own equation.\n");
+  printf("        Check MPCs, rigid bodies, ties and couplings which\n");
+  printf("        share nodes.\n");
+  if(ccx_distributing_dof6_count_get()>0){
+    printf("        The model contains *DISTRIBUTING COUPLING cards\n");
+    printf("        with DOF=6 (the default): if they share nodes\n");
+    printf("        with other MPCs, e.g. mean rotation MPCs, use\n");
+    printf("        DOF=3 to couple the translations only.\n");
+  }
+  printf("\n");
+  FORTRAN(stop,());
+}
+
 void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 	     ITG *mpcfree, ITG *nodeboun, ITG *ndirboun, ITG*nboun, ITG*ikmpc,
 	     ITG *ilmpc, ITG *ikboun, ITG *ilboun, ITG *mpcend,
@@ -58,7 +82,8 @@ void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
   ITG i,j,index,id,idof,nterm,idepend,*nodempc=NULL,
     iexpand,ichange,indexold,
-    mpc,indexnew,index1,index2,index1old,index2old,*jmpc=NULL,nl;
+    mpc,indexnew,index1,index2,index1old,index2old,*jmpc=NULL,nl,
+    *nzero=NULL;
 
   double coef,*coefmpc=NULL,coefmin;
 
@@ -71,6 +96,7 @@ void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
        }*/
 
   NNEW(jmpc,ITG,*nmpc);
+  NNEW(nzero,ITG,*nmpc);
   idepend=0;
 
   /*        check whether a node is used as a dependent node in a MPC
@@ -216,6 +242,8 @@ void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 		    
 	  index1=ipompc[i];
 	  if(fabs(coefmpc[index1-1])<1.e-10){
+	    if(++nzero[i]>CASCADE_MAX_ZERO_REPAIRS)
+	      cascade_cyclic_error(nodempc[3*index1-3],nodempc[3*index1-2]);
 	    printf(" *WARNING in cascade: zero coefficient on the\n");
 	    printf("          dependent side of an equation\n");
 	    printf("          dependent node: %" ITGFORMAT "",nodempc[3*index1-3]);
@@ -324,6 +352,8 @@ void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
 	if(fabs(coefmpc[index1-1])<1.e-10){
 	  if(index1old==0){
+	    if(++nzero[i]>CASCADE_MAX_ZERO_REPAIRS)
+	      cascade_cyclic_error(nodempc[3*index1-3],nodempc[3*index1-2]);
 	    printf(" *WARNING in cascade: zero coefficient on the\n");
 	    printf("          dependent side of an equation\n");
 	    printf("          dependent node: %" ITGFORMAT "",nodempc[3*index1-3]);
@@ -369,7 +399,7 @@ void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
     }
   }
 
-  SFREE(jmpc);
+  SFREE(jmpc);SFREE(nzero);
 
   *nodempcp=nodempc;
   *coefmpcp=coefmpc;

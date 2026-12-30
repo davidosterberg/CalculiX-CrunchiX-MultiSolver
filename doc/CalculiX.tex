@@ -22542,7 +22542,9 @@ geometrically nonlinear calculation. As for the translational degrees of
 freedom, the coupling nodes must be supported by the structure: the coupling
 only constrains their mean motion. If other multiple point constraints, e.g.
 mean rotation MPCs, use the same few coupling nodes, no free dependent degree
-of freedom may be left for all equations; use DOF=3 in that case.
+of freedom may be left for all equations; use DOF=3 in that case. If the
+resulting equations depend on each other cyclically, the program stops with
+an error message naming the degree of freedom.
 
 With DOF=6 the reference node may also be a node of beam or shell
 elements, e.g. the end of a B32 beam. A knot is generated in such a node and its

@@ -387,6 +387,7 @@ c            enddo
      &        coefmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,co,ier)
          if(ier.eq.1) return
          lakon(ielem)(8:8)='R'
+         call ccx_note_distributing_dof6()
       endif
 !
       return

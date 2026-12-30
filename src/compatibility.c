@@ -25,9 +25,16 @@
 
 static ITG ccx_compatibility_version=0;
 
+/* number of *DISTRIBUTING COUPLING cards with DOF=6, counted while the
+   input is read; used for the advice in cascade when MPCs depend on each
+   other cyclically */
+
+static ITG ccx_distributing_dof6_count=0;
+
 void ccx_compatibility_scan(const char *inpc,const ITG *ipoinpc,ITG nline){
   ITG i,in_block=0;
   ccx_compatibility_version=0;
+  ccx_distributing_dof6_count=0;
   for(i=0;i<nline;i++){
     const char *line=&inpc[ipoinpc[i]];
     ITG length=ipoinpc[i+1]-ipoinpc[i];
@@ -45,4 +52,12 @@ void ccx_compatibility_scan(const char *inpc,const ITG *ipoinpc,ITG nline){
 
 void FORTRAN(ccx_compatibility_get_version,(ITG *version)){
   *version=ccx_compatibility_version;
+}
+
+void FORTRAN(ccx_note_distributing_dof6,()){
+  ccx_distributing_dof6_count++;
+}
+
+ITG ccx_distributing_dof6_count_get(void){
+  return ccx_distributing_dof6_count;
 }

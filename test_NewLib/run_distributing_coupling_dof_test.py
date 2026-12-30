@@ -21,6 +21,11 @@ DOF=3 and *COMPATIBILITY,VERSION=2.24 give the translation-only coupling of
 CalculiX 2.24 (an offset reference node carries no moment); DOF=6 overrides
 the compatibility default. Collinear coupling nodes are rejected with DOF=6
 and accepted with DOF=3; other DOF values are rejected.
+
+Official deck beammrlin_same puts two distributing couplings and mean
+rotation MPCs on the same four nodes. With DOF=6 the MPCs depend on each
+other cyclically: the cascade must stop at once with an error recommending
+DOF=3 (it used to loop endlessly); as shipped, with DOF=3, the deck runs.
 """
 
 from __future__ import annotations
@@ -64,12 +69,16 @@ def step(cards, printset="PR"):
             f"*NODE PRINT,NSET={printset}\nU\n*END STEP\n")
 
 
-def solve(exe: Path, deck: str, expect_error: bool = False) -> tuple[str, str]:
+def solve(exe: Path, deck: str, expect_error: bool = False,
+          timeout: int = 300) -> tuple[str, str]:
     with tempfile.TemporaryDirectory(prefix="ccx-dcoup-rot-") as tmp:
         folder = Path(tmp)
         (folder / "job.inp").write_text(deck, encoding="ascii")
-        run = subprocess.run([str(exe), "job"], cwd=folder, capture_output=True,
-                             text=True, timeout=300, check=False)
+        try:
+            run = subprocess.run([str(exe), "job"], cwd=folder, capture_output=True,
+                                 text=True, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"run did not finish within {timeout} s:\n{deck.splitlines()[0:3]}")
         dat = folder / "job.dat"
         text = dat.read_text(encoding="ascii", errors="replace") if dat.exists() else ""
         if not expect_error and "Job finished" not in run.stdout:
@@ -148,6 +157,37 @@ def main() -> int:
     if "DOF must be 3 or 6" not in out:
         raise SystemExit(f"DOF=4 not rejected:\n{out[-2000:]}")
     print("PASS collinear nodes rejected with DOF=6 and accepted with DOF=3; DOF=4 rejected")
+
+    # cyclic MPC dependency: official deck beammrlin_same without DOF=3
+    official = (Path(__file__).resolve().parents[1] / "test" / "beammrlin_same.inp"
+                ).read_text(encoding="ascii")
+    if ",DOF=3" not in official:
+        raise SystemExit("test/beammrlin_same.inp no longer states DOF=3")
+    out, _ = solve(exe, official.replace(",DOF=3", ""), expect_error=True, timeout=60)
+    if ("depend" not in out or "cyclically" not in out
+            or "DOF=3 to couple the translations only" not in out):
+        raise SystemExit(f"cyclic MPC dependency not reported:\n{out[-2000:]}")
+    if len(out) > 100000:
+        raise SystemExit(f"cyclic MPC dependency: {len(out)} characters of output")
+    solve(exe, official, timeout=60)
+    print("PASS cyclic MPC dependency stops with an error recommending DOF=3; "
+          "the deck runs with DOF=3")
+
+    # a long legitimate cascade (1000 chained equations) must not stop
+    n = 1000
+    chain = ["*NODE"] + [f"{i},{float(i)},0.,0." for i in range(1, n + 2)]
+    for dof in (1, 2, 3):
+        chain += [f"*ELEMENT,TYPE=SPRING1,ELSET=S{dof}", f"{dof},{n + 1}",
+                  f"*SPRING,ELSET=S{dof}", f"{dof}", f"{K}"]
+    chain.append("*EQUATION")
+    for i in range(1, n + 1):
+        chain += ["2", f"{i},1,1.,{i + 1},1,-1."]
+    chain += ["*NSET,NSET=PR", "1"]
+    out, dat = solve(exe, "\n".join(chain) + "\n" + step("1,1,100.\n"), timeout=120)
+    if "zero coefficient" in out:
+        raise SystemExit("long equation chain needed zero-coefficient repairs")
+    check("1000-deep equation chain", node_rows(dat)[0][1][0], 100. / K)
+    print("PASS 1000-deep equation chain cascades without stopping")
 
     # B32 hanging from the reference node (node 1, z=0) to node 3 (z=-100),
     # loaded at its free end; the ring springs carry the load
