@@ -201,7 +201,9 @@ VERSION=2.24
 ```
 
 This restores the historical global `itruecontact` gate and includes all
-generated contact elements in the ratio. Unsupported or malformed
+generated contact elements in the ratio. Outside the contact checks, the same
+setting makes `*DISTRIBUTING COUPLING` default to the translation-only
+`DOF=3` (see the README section on distributing couplings). Unsupported or malformed
 compatibility versions are rejected. `PRESSURE_CHECK_FREQUENCY` controls only
 when a ratio check is attempted; it does not change the eligible regions.
 

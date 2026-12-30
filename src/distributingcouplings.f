@@ -23,8 +23,10 @@
 !
 !     reading the input deck: *DISTRIBUTING COUPLING
 !
-!     with the parameter ROTATIONAL the rotations of the reference
-!     node (dofs 4 to 6) are coupled too (distributingrotations)
+!     DOF=6 (default): the rotations of the reference node (dofs 4 to
+!     6) are coupled too (distributingrotations); DOF=3: translations
+!     only, as in CalculiX 2.24, which is also the default under
+!     *COMPATIBILITY,VERSION=2.24
 !
       implicit none
 !
@@ -41,20 +43,36 @@
      &  mpcfreeold,ikmpc(*),ilmpc(*),id,idof,iline,ipol,inl,
      &  ipoinp(2,*),inp(3,*),ipoinpc(0:*),irefnode,
      &  k,ipos,kon(*),ipkon(*),nset,idir,newmpc,
-     &  istartset(*),iendset(*),ialset(*),indexm,ielem,impc1
+     &  istartset(*),iendset(*),ialset(*),indexm,ielem,impc1,
+     &  iversion,ndof
 !
       real*8 coefmpc(*),co(3,*),weight,totweight
 !
       elset(1:1)=' '
-      rotational=.false.
+      call ccx_compatibility_get_version(iversion)
+      if(iversion.eq.224) then
+         ndof=3
+      else
+         ndof=6
+      endif
       do i=2,n
          if(textpart(i)(1:6).eq.'ELSET=') then
             elset=textpart(i)(7:86)
             elset(81:81)=' '
             ipos=index(elset,' ')
             elset(ipos:ipos)='E'
-         elseif(textpart(i)(1:10).eq.'ROTATIONAL') then
-            rotational=.true.
+         elseif(textpart(i)(1:4).eq.'DOF=') then
+            if(textpart(i)(5:6).eq.'3 ') then
+               ndof=3
+            elseif(textpart(i)(5:6).eq.'6 ') then
+               ndof=6
+            else
+               write(*,*) '*ERROR reading *DISTRIBUTING COUPLING:'
+               write(*,*) '       DOF must be 3 or 6'
+               call inputerror(inpc,ipoinpc,iline,
+     &              "*DISTRIBUTING COUPLING%",ier)
+               return
+            endif
          else
             write(*,*) '*WARNING reading *DISTRIBUTING COUPLING:'
             write(*,*) '         parameter not recognized:'
@@ -363,6 +381,7 @@ c            enddo
 !     dofs 4 to 6; the element is marked for the knot generation in
 !     beam or shell nodes used as reference node (rotdofnodes)
 !
+      rotational=(ndof.eq.6)
       if(rotational) then
          call distributingrotations(irefnode,impc1,ipompc,nodempc,
      &        coefmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,co,ier)

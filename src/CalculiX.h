@@ -3972,6 +3972,8 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,ITG *ipoinp,
                ITG **inpp,ITG **ipoinpcp,ITG *ithermal,ITG *nuel_,
 	       ITG *inp_size); 
 
+void ccx_compatibility_scan(const char *inpc,const ITG *ipoinpc,ITG nline);
+
 void readnewmesh(char *jobnamec,ITG *nboun,ITG *nodeboun,ITG *iamboun,
 		 double *xboun,ITG *nload,char *sideload,ITG *iamload,
 		 ITG *nforc,ITG *nodeforc,

@@ -3370,8 +3370,8 @@ calculations)
 \item the node also belongs to an element with genuine rotational degrees of
 freedom: a native shell (e.g. FORM=MITC4+) or a user element with six degrees
 of freedom per node such as UBUSH or U1, or the node is the reference node of
-a \htmlref{*DISTRIBUTING COUPLING}{distributingcoupling} with the parameter
-ROTATIONAL. The rotations of the knot are then
+a \htmlref{*DISTRIBUTING COUPLING}{distributingcoupling} with DOF=6 (the
+default). The rotations of the knot are then
 exposed on the degrees of freedom 4 to 6 of the node, so that these elements
 are connected rigidly to the expanded element, including the rotations.
 \end{itemize}
@@ -3974,8 +3974,8 @@ calculations)
 \item the node also belongs to an element with genuine rotational degrees of
 freedom: a native shell (e.g. FORM=MITC4+) or a user element with six degrees
 of freedom per node such as UBUSH or U1, or the node is the reference node of
-a \htmlref{*DISTRIBUTING COUPLING}{distributingcoupling} with the parameter
-ROTATIONAL. The rotations of the knot are then
+a \htmlref{*DISTRIBUTING COUPLING}{distributingcoupling} with DOF=6 (the
+default). The rotations of the knot are then
 exposed on the degrees of freedom 4 to 6 of the node, so that these elements
 are connected rigidly to the expanded element, including the rotations.
 \end{itemize}
@@ -4327,9 +4327,10 @@ sense to extend the force-elongation curve to negative elongation values
 
 This type of element is used to define the reference node of a distributing
 coupling constraint (cf. \htmlref{*DISTRIBUTING COUPLING}{distributingcoupling}). The node should not belong to any other element. The
-coordinates of this node are immaterial. With the parameter ROTATIONAL on the
-*DISTRIBUTING COUPLING card the node also has rotational degrees of freedom,
-its coordinates matter, and it may be a node of a beam or shell element.
+coordinates of this node are immaterial. This applies to DOF=3 on the
+*DISTRIBUTING COUPLING card; with DOF=6 (the default) the node also has
+rotational degrees of freedom, its coordinates matter, and it may be a node of
+a beam or shell element.
  
 \subsubsection{One-node mass element (MASS)}
 
@@ -22499,15 +22500,22 @@ mean rotation MPC, Section \ref{meanrotationmpc}). There is one required paramet
 parameter ELSET an element set is referred to, which should contain exacty one
 element of type DCOUP3D. This type of element contains only one node, which is
 taken as the reference node of the distributing coupling.
- This node should not be used elsewhere in the model. In
-particular, it should not belong to any element. The coordinates of this node
-are immaterial. The distributing coupling forces or the distributing coupling
-displacements should be applied to the reference node 
+The distributing coupling forces and moments or the distributing coupling
+displacements and rotations should be applied to the reference node 
 with a \htmlref{*CLOAD}{cload} card or a  \htmlref{*BOUNDARY}{boundary} card,
 respectively. 
 
-The optional parameter ROTATIONAL (no value) also couples the rotations of the
-reference node (degrees of freedom 4 to 6), as in an RBE3 element. With the
+The optional parameter DOF selects the coupled degrees of freedom of the
+reference node: DOF=6 (default) couples the translations and the rotations
+(degrees of freedom 1 to 6), DOF=3 the translations only. If the deck contains
+a *COMPATIBILITY card with VERSION=2.24, the default is DOF=3; an explicit DOF
+parameter takes precedence. With DOF=3 the coupling is the one of CalculiX
+2.24: the reference node should not be used elsewhere in the model, in
+particular it should not belong to any element, and its coordinates are
+immaterial.
+
+With DOF=6 the rotations of the reference node (degrees of freedom 4 to 6)
+are coupled as in an RBE3 element. With the
 weighted centroid $\boldsymbol{c}$ of the coupling nodes,
 $\boldsymbol{r}_i=\boldsymbol{x}_i-\boldsymbol{c}$, $W=\sum_i w_i$ and
 $\boldsymbol{A}=\sum_i w_i (\boldsymbol{r}_i\cdot\boldsymbol{r}_i
@@ -22524,16 +22532,19 @@ W\boldsymbol{u}_{ref}=\sum_i w_i\boldsymbol{u}_i+W\boldsymbol{\theta}_{ref}\time
 Consequently, the coordinates of the reference node matter. A moment on the
 reference node is distributed as forces $w_i\,(\boldsymbol{A}^{-1}\boldsymbol{M})\times
 \boldsymbol{r}_i$, a force at an offset reference node also causes the
-corresponding moment. The coupling nodes must not lie on a line. Three more
+corresponding moment. The coupling nodes must not lie on a line or in a point
+(use DOF=3 in that case). Three more
 linear multiple point constraints are generated; each takes the degree of
 freedom of a coupling node with the largest coefficient which is not yet
 dependent as dependent term. The equations are linear in the displacements:
 they are valid for small rotations of the coupled region, also in a
 geometrically nonlinear calculation. As for the translational degrees of
 freedom, the coupling nodes must be supported by the structure: the coupling
-only constrains their mean motion.
+only constrains their mean motion. If other multiple point constraints, e.g.
+mean rotation MPCs, use the same few coupling nodes, no free dependent degree
+of freedom may be left for all equations; use DOF=3 in that case.
 
-With ROTATIONAL the reference node may also be a node of beam or shell
+With DOF=6 the reference node may also be a node of beam or shell
 elements, e.g. the end of a B32 beam. A knot is generated in such a node and its
 rotations are the rotations of the coupling (cf. the knot conditions in
 Sections \ref{B32} and \ref{S8}).
@@ -22596,8 +22607,8 @@ message will result in the form:
 First line:
 \begin{itemize}
 \item *DISTRIBUTING COUPLING
-\item Enter the ELSET parameter and its value and, if needed, the ROTATIONAL
-parameter
+\item Enter the ELSET parameter and its value and, if needed, the DOF
+parameter and its value (3 or 6)
 \end{itemize}
 
 Following line:

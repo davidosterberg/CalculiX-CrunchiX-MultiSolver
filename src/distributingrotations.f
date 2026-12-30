@@ -148,7 +148,8 @@
         write(*,*) '*ERROR reading *DISTRIBUTING COUPLING:'
         write(*,*) '       the coupling nodes lie on a line or in a'
         write(*,*) '       point; the rotations of the reference'
-        write(*,*) '       node',irefnode,' are not determined'
+        write(*,*) '       node',irefnode,' are not determined;'
+        write(*,*) '       use DOF=3 to couple the translations only'
         ier=1
         deallocate(nodes,w)
         return

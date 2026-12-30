@@ -341,9 +341,11 @@ Model: beam     Date: 10-Mar-1998
 *NODE
 262,0.,0.,0.
 263,0.,0.,0.
-*DISTRIBUTING COUPLING,ELSET=E1
+** CalculiX Enhanced: DOF=3 keeps the translation-only coupling of this test
+*DISTRIBUTING COUPLING,ELSET=E1,DOF=3
 LOAD,1.
-*DISTRIBUTING COUPLING,ELSET=E2
+** CalculiX Enhanced: DOF=3 keeps the translation-only coupling of this test
+*DISTRIBUTING COUPLING,ELSET=E2,DOF=3
 LOAD2,1.
 *NSET, NSET=FIX
     97,    96,    95,    94,    93,    20,    19,    18,    17,    16,    15,

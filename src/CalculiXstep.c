@@ -328,7 +328,8 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     /* conservative estimate of the fields to be allocated */
 
     readinput(jobnamec,&inpc,&nline,&nset_,ipoinp,&inp,&ipoinpc,ithermal,&nuel_,
-	      &inp_size); 
+	      &inp_size);
+  ccx_compatibility_scan(inpc,ipoinpc,nline); 
 
     /* saving the original input deck reading pointers */
 

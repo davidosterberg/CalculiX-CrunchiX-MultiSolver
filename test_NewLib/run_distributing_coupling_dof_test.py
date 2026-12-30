@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""*DISTRIBUTING COUPLING,ROTATIONAL: linearized RBE3 rotations.
+"""*DISTRIBUTING COUPLING with DOF=6 (default) and DOF=3.
 
-A ring of n equally weighted nodes (radius R, x-y plane), each grounded by
-springs k in x, y and z, is coupled to a reference node. Analytical answers:
+DOF=6 couples the reference rotations too (linearized RBE3). A ring of n
+equally weighted nodes (radius R, x-y plane), each grounded by springs k in
+x, y and z, is coupled to a reference node. Analytical answers:
 
 - force F at the centred reference:   u = F/(n k)
 - torque Mz:                          theta_z = Mz/(n k R^2)
@@ -14,8 +15,12 @@ springs k in x, y and z, is coupled to a reference node. Analytical answers:
 A B32 hanging from the reference node (a beam node, which gets a knot) passes
 a torque and a shear force from its free end into the ring: the reference
 rotations are the analytical ones and the free-end deflection is the coupling
-motion plus the deflection of the same beam clamped at a standard knot. Collinear coupling nodes are rejected, and a
-coupling without ROTATIONAL is unchanged (translations only).
+motion plus the deflection of the same beam clamped at a standard knot.
+
+DOF=3 and *COMPATIBILITY,VERSION=2.24 give the translation-only coupling of
+CalculiX 2.24 (an offset reference node carries no moment); DOF=6 overrides
+the compatibility default. Collinear coupling nodes are rejected with DOF=6
+and accepted with DOF=3; other DOF values are rejected.
 """
 
 from __future__ import annotations
@@ -32,15 +37,16 @@ RING = [(100 + i, R * math.cos(2 * math.pi * i / N), R * math.sin(2 * math.pi * 
         for i in range(N)]
 
 
-def ring_block(ref_z=0.0, rotational=True, springs=True, collinear=False):
-    nodes = ["*NODE", f"1,0.,0.,{ref_z}"]
+def ring_block(ref_z=0.0, dof=None, springs=True, collinear=False, compat=False):
+    nodes = (["*COMPATIBILITY", "VERSION=2.24"] if compat else []) + \
+        ["*NODE", f"1,0.,0.,{ref_z}"]
     for n, x, y in RING:
         if collinear:
             x, y = (n - 100) * 10.0, 0.0
         nodes.append(f"{n},{x:.12g},{y:.12g},0.")
     lines = nodes + ["*ELEMENT,TYPE=DCOUP3D,ELSET=EDC", "9,1",
                      "*NSET,NSET=RING", ",".join(str(n) for n, _, _ in RING),
-                     "*DISTRIBUTING COUPLING,ELSET=EDC" + (",ROTATIONAL" if rotational else ""),
+                     "*DISTRIBUTING COUPLING,ELSET=EDC" + (f",DOF={dof}" if dof else ""),
                      "RING,1."]
     if springs:
         eid = 200
@@ -113,18 +119,35 @@ def main() -> int:
     check("offset translation", rows[0][1][0], 100. / (N * K) + theta_y * h)
     print("PASS ring: reference node offset (moment of the force about the centroid)")
 
-    # without ROTATIONAL the reference rotations are not coupled (unchanged)
-    out, dat = solve(exe, ring_block(rotational=False) + "*NSET,NSET=PR\n1\n"
-                     + step("1,1,100.\n"))
-    check("translational coupling unchanged", node_rows(dat)[0][1][0], 100. / (N * K))
-    print("PASS coupling without ROTATIONAL unchanged")
+    # DOF=3 and the 2.24 compatibility default: translations only, the
+    # offset force carries no moment; DOF=6 overrides the compatibility
+    for label, kwargs in (("DOF=3", {"dof": 3}),
+                          ("*COMPATIBILITY,VERSION=2.24", {"compat": True})):
+        _, dat = solve(exe, ring_block(ref_z=h, **kwargs) + "*NSET,NSET=PR\n1\n"
+                       + step("1,1,100.\n"))
+        row = node_rows(dat)[0][1]
+        check(f"{label}: translation", row[0], 100. / (N * K))
+        if any(abs(v) > 1e-14 for v in row[3:6]):
+            raise SystemExit(f"{label}: reference rotations coupled: {row[3:6]}")
+    _, dat = solve(exe, ring_block(ref_z=h, dof=6, compat=True) + "*NSET,NSET=PR\n1\n"
+                   + step("1,1,100.\n"))
+    check("DOF=6 under compatibility", node_rows(dat)[0][1][4], theta_y)
+    print("PASS DOF=3 and *COMPATIBILITY,VERSION=2.24: translation-only coupling; "
+          "DOF=6 overrides")
 
-    # collinear coupling nodes
+    # collinear coupling nodes: rejected with DOF=6, accepted with DOF=3
     out, _ = solve(exe, ring_block(collinear=True) + "*NSET,NSET=PR\n1\n"
                    + step("1,1,100.\n"), expect_error=True)
-    if "lie on a line" not in out:
+    if "lie on a line" not in out or "DOF=3" not in out:
         raise SystemExit(f"collinear coupling nodes not rejected:\n{out[-2000:]}")
-    print("PASS collinear coupling nodes rejected")
+    _, dat = solve(exe, ring_block(collinear=True, dof=3) + "*NSET,NSET=PR\n1\n"
+                   + step("1,1,100.\n"))
+    check("collinear, DOF=3", node_rows(dat)[0][1][0], 100. / (N * K))
+    out, _ = solve(exe, ring_block(dof=4) + "*NSET,NSET=PR\n1\n" + step("1,1,100.\n"),
+                   expect_error=True)
+    if "DOF must be 3 or 6" not in out:
+        raise SystemExit(f"DOF=4 not rejected:\n{out[-2000:]}")
+    print("PASS collinear nodes rejected with DOF=6 and accepted with DOF=3; DOF=4 rejected")
 
     # B32 hanging from the reference node (node 1, z=0) to node 3 (z=-100),
     # loaded at its free end; the ring springs carry the load

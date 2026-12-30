@@ -651,12 +651,19 @@
         enddo    
       elseif(textpart(1)(1:21).eq.'*DISTRIBUTINGCOUPLING') then
 !
-!       ROTATIONAL: three more MPCs with up to three terms per node,
-!       plus the reference node terms and the offset terms
+!       DOF=6 (default unless *COMPATIBILITY,VERSION=2.24): three
+!       more MPCs with up to three terms per node, plus the reference
+!       node terms and the offset terms
 !
-        irotdcoup=0
+        call ccx_compatibility_get_version(irotdcoup)
+        if(irotdcoup.eq.224) then
+          irotdcoup=0
+        else
+          irotdcoup=1
+        endif
         do i=2,n
-          if(textpart(i)(1:10).eq.'ROTATIONAL') irotdcoup=1
+          if(textpart(i)(1:6).eq.'DOF=3 ') irotdcoup=0
+          if(textpart(i)(1:6).eq.'DOF=6 ') irotdcoup=1
         enddo
         nmpc_=nmpc_+3
         memmpc_=memmpc_+3

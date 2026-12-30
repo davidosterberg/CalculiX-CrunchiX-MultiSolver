@@ -43,12 +43,12 @@ see [contributing](CONTRIBUTING.md) and [fork workflow](docs/FORK_WORKFLOW.md).
   silently enabling geometric nonlinearity.
 - **Beam joints that carry moments.** B31/B32 beam nodes shared with native
   MITC shells, UBUSH bushings or U1 elements now transfer forces *and*
-  moments, also with `NLGEOM`. `*DISTRIBUTING COUPLING,ROTATIONAL` adds an
+  moments, also with `NLGEOM`. `*DISTRIBUTING COUPLING` is now a six-DOF,
   RBE3-style coupling whose reference node can be the beam end itself, e.g. to
   attach a beam bolt to the bores of solid nuts without rigidizing them.
 - **RBE3-style load application.** A force or moment on the reference node of
-  a `*DISTRIBUTING COUPLING,ROTATIONAL` is distributed over the coupling nodes
-  like a Nastran RBE3, including the moment of an offset force. Unlike
+  a `*DISTRIBUTING COUPLING` is distributed over the coupling nodes like a
+  Nastran RBE3, including the moment of an offset force. Unlike
   `*COUPLING` + `*DISTRIBUTING`, the reference node reports the mean
   translation and rotation, can be displacement-controlled, and can carry
   elements.
@@ -134,25 +134,34 @@ forces and moments like a standard CalculiX knot (the expanded cross-section
 is rigid at the node), in linear and `NLGEOM` analyses. Previously such nodes
 were not connected (UBUSH joints were singular).
 
-`*DISTRIBUTING COUPLING` accepts the new parameter `ROTATIONAL`. Besides the
-mean translation, the reference node then follows the weighted least-squares
+`*DISTRIBUTING COUPLING` couples **six DOFs by default** (`DOF=6`). Besides
+the mean translation, the reference node follows the weighted least-squares
 mean rotation of the coupling nodes (a linearized RBE3), including the
-rotation of its offset from their centroid. The reference node may be the end
-node of a beam:
+rotation of its offset from their centroid, so the position of the reference
+node now matters. The reference node may be the end node of a beam:
 
 ```text
 *ELEMENT,TYPE=DCOUP3D,ELSET=NUT1_DCOUP
 9001,<beam end node>
-*DISTRIBUTING COUPLING,ELSET=NUT1_DCOUP,ROTATIONAL
+*DISTRIBUTING COUPLING,ELSET=NUT1_DCOUP
 NUT1_BORE_NODES,1.
 ```
 
+`DOF=3` selects the translation-only coupling of CalculiX 2.24, in which the
+reference node position is immaterial; it is also the default under
+`*COMPATIBILITY` / `VERSION=2.24`, and an explicit `DOF=6` overrides that.
+Use `DOF=3` for coupling nodes on a line or in a point (rejected with six
+DOFs), and when other MPCs on the same few nodes leave no free dependent DOFs
+(e.g. mean-rotation MPCs on the same four nodes). Seven official test decks
+that place the reference node arbitrarily or combine the coupling with
+mean-rotation MPCs on the same nodes now state `DOF=3`.
+
 Limits: the coupling equations are linear, valid for small rotations of the
-coupled region (also inside an `NLGEOM` analysis); the coupling nodes must not
-be collinear and must be supported by the structure, since only their mean
-motion is constrained. Unchanged from upstream: `*COUPLING` + `*DISTRIBUTING`
-only redistributes concentrated loads applied at its reference node and
-creates no kinematic connection, so it cannot attach elements.
+coupled region (also inside an `NLGEOM` analysis); the coupling nodes must be
+supported by the structure, since only their mean motion is constrained.
+Unchanged from upstream: `*COUPLING` + `*DISTRIBUTING` only redistributes
+concentrated loads applied at its reference node and creates no kinematic
+connection, so it cannot attach elements.
 
 ### RBE3-style load application
 
@@ -167,8 +176,8 @@ weighted centroid and **A** = Σ wᵢ(|**r**ᵢ|²**I** − **r**ᵢ**r**ᵢᵀ)
 and rotation of the loaded nodes, a `*BOUNDARY` on it prescribes their mean
 motion, and elements can be attached to it.
 
-Points to observe: use `ROTATIONAL` (without it, only forces are distributed
-and an offset force loses its moment); the weights are entered per node (there
+Points to observe: with `DOF=3` only forces are distributed and an offset
+force loses its moment; the weights are entered per node (there
 is no automatic area weighting from a surface yet); six DOFs of coupling nodes
 become dependent and cannot also carry a `*BOUNDARY` or another MPC; every
 coupling equation spans all coupling nodes, so very large node sets add a
@@ -181,7 +190,7 @@ A related correction: forces in MPCs whose dependent DOF is a rotation (user
 equations on rotations, rigid-body reference nodes, the joints above) are now
 kept in the internal-force vector and residual; previously they were dropped.
 See the regressions [`run_beam_rotdof_joint_test.py`](test_NewLib/run_beam_rotdof_joint_test.py)
-and [`run_dcoup_rotational_test.py`](test_NewLib/run_dcoup_rotational_test.py).
+and [`run_distributing_coupling_dof_test.py`](test_NewLib/run_distributing_coupling_dof_test.py).
 
 ## Nonlinear diagnostics
 
@@ -220,9 +229,15 @@ legacy behavior. The currently supported setting is:
 VERSION=2.24
 ```
 
-This restores the historical global contact pressure-check gate and pressure
-ratio scope. Enhanced normally excludes TIED pressure-overclosure interactions
-from that ratio while still checking eligible non-TIED contact interactions.
+This has two effects, independent of where the card appears in the deck:
+
+- It restores the historical global contact pressure-check gate and pressure
+  ratio scope. Enhanced normally excludes TIED pressure-overclosure
+  interactions from that ratio while still checking eligible non-TIED contact
+  interactions.
+- `*DISTRIBUTING COUPLING` defaults to the translation-only `DOF=3` instead of
+  `DOF=6`; an explicit `DOF=` on the card takes precedence.
+
 The compatibility setting does **not** disable all Enhanced features, undo
 every solver change, or guarantee numerical equivalence to stock 2.24.
 Unsupported versions are rejected. See the

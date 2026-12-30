@@ -51,7 +51,7 @@
         elseif((lakon(i)(1:7).eq.'DCOUP3D').and.
      &         (lakon(i)(8:8).eq.'R')) then
 !
-!         reference node of a *DISTRIBUTING COUPLING,ROTATIONAL
+!         reference node of a *DISTRIBUTING COUPLING with DOF=6
 !
           nope=1
         endif
