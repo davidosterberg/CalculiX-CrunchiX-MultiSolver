@@ -25,7 +25,7 @@
 !     
       implicit none
 !     
-      logical dependent
+      logical dependent,isrotdofmpc
 !     
       character*8 lakon(*)
       character*20 labmpc(*)
@@ -40,6 +40,11 @@
       real*8 coefmpc(*),xnor(*)
 !     
       do i=1,nmpc
+!
+!       knot-rotation equations of gen3drotmpc already refer to the
+!       rotation node; redirecting them would cancel them
+!
+        if(isrotdofmpc(i,ipompc,nodempc,rig,iponoel2dmax)) cycle
         index1=ipompc(i)
         dependent=.true.
         loop: do

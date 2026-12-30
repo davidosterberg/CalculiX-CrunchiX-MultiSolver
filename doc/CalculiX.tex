@@ -3367,6 +3367,11 @@ nonlinearity.
 \item the offset is not the same in all participating elements.
 \item a rotation or a moment is applied in the node (only for dynamic
 calculations)
+\item the node also belongs to an element with genuine rotational degrees of
+freedom: a native shell (e.g. FORM=MITC4+) or a user element with six degrees
+of freedom per node such as UBUSH or U1. The rotations of the knot are then
+exposed on the degrees of freedom 4 to 6 of the node, so that these elements
+are connected rigidly to the expanded element, including the rotations.
 \end{itemize}
 
 In CalculiX versions prior to and including version 2.7 a knot was also
@@ -3964,6 +3969,11 @@ consistent way to avoid the generation of knots.
 \item the section is not the same in all participating elements.
 \item a rotation or a moment is applied in the node (only for dynamic
 calculations)
+\item the node also belongs to an element with genuine rotational degrees of
+freedom: a native shell (e.g. FORM=MITC4+) or a user element with six degrees
+of freedom per node such as UBUSH or U1. The rotations of the knot are then
+exposed on the degrees of freedom 4 to 6 of the node, so that these elements
+are connected rigidly to the expanded element, including the rotations.
 \end{itemize}
 
 Similarly to shells applied rotations or moments (bending moments, torques) in
@@ -31058,6 +31068,14 @@ response objective under superimposed rigid-body motion. The nonlinear tangent
 and noncoincident linear initial tangent are evaluated numerically. UBUSH
 currently supports only the six uncoupled diagonal stiffness constants; it
 does not provide damping or hysteresis.
+
+A UBUSH node may coincide with a node of an expanded beam or shell element
+(e.g. B31, B32 or S8). A knot is generated in such a node and its rotations
+are exposed on the degrees of freedom 4 to 6 of the node, so that the bushing
+transfers forces and moments to the beam or shell; the same applies to native
+shells and to U1 elements. As for any knot, the expanded cross section is
+rigid in the node, and a knot in an expanded shell node keeps the rotation
+about the shell normal suppressed.
 
 \bigskip
 Example files: .

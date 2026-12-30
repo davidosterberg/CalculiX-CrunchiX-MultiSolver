@@ -56,7 +56,9 @@
      &     ielmat(mi(3),*),iponor(2,*),knor(*),ixfree,ikfree,icomposite,
      &     idefforc(*),idim,iamt1(*),norien,norien_,ielorien(mi(3),*),
      &     ielform(*),
-     &     ne2boun(2,*)
+     &     ne2boun(2,*),nkrotdof
+!
+      integer,allocatable :: irotdof(:)
 !     
       real*8 coefmpc(*),thicke(mi(3),*),xnor(*),thickn(2,*),tinc,
      &     tper,tmin,t0g(2,*),t1g(2,*),e1(3),e2(3),xt1(3),orab(7,*),
@@ -259,13 +261,19 @@
         nmpcold=nmpc
 !     
         if(inoel2dfree.gt.1) then
+!
+!       nodes shared with elements with genuine rotational dofs
+!
+        nkrotdof=nk
+        allocate(irotdof(nkrotdof))
+        call rotdofnodes(ne,ipkon,kon,lakon,ielform,nkrotdof,irotdof)
         call gen3dnor(nk,nk_,co,iponoel2d,inoel2d,iponoel2dmax,kon,
      &       ipkon,lakon,ne,thicke,offset,iponor,xnor,knor,rig,iperturb,
      &       tinc,tper,tmin,tmax,ctrl,ipompc,nodempc,coefmpc,nmpc,nmpc_,
      &       mpcfree,ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,nboun_,
      &       nodeboun,ndirboun,xboun,iamboun,typeboun,nam,ntrans,inotr,
      &       trab,ikfree,ixfree,nmethod,ithermal,istep,mi,icomposite,
-     &       ielmat,vold,iflagpl)
+     &       ielmat,vold,iflagpl,irotdof)
         endif
 !     
       endif
@@ -526,6 +534,16 @@ c     Bernhardi end
      &       nk_,co,thicke,nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
      &       iamboun,typeboun,xboun,nmethod,iperturb,istep,vold,mi,
      &       idefforc)
+      endif
+!
+!     exposing the knot rotations in nodes shared with elements with
+!     genuine rotational dofs; after gen3dmpc, which would otherwise
+!     redirect these equations to the rotation node
+!
+      if(allocated(irotdof)) then
+        call gen3drotmpc(nkrotdof,irotdof,rig,ipompc,nodempc,coefmpc,
+     &       nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc)
+        deallocate(irotdof)
       endif
 !     
       close(27)

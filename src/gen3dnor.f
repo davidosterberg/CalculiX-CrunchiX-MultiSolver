@@ -22,9 +22,15 @@
      &  tper,tmin,tmax,ctrl,ipompc,nodempc,coefmpc,nmpc,nmpc_,mpcfree,
      &  ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,nboun_,nodeboun,ndirboun,
      &  xboun,iamboun,typeboun,nam,ntrans,inotr,trab,ikfree,ixfree,
-     &  nmethod,ithermal,istep,mi,icomposite,ielmat,vold,iflagpl)
+     &  nmethod,ithermal,istep,mi,icomposite,ielmat,vold,iflagpl,
+     &  irotdof)
 !     
 !     calculates normals on 1-D and 2-D elements
+!
+!     irotdof(i)=1 flags nodes which also belong to elements with
+!     genuine rotational degrees of freedom (native shells, user
+!     elements with six dofs per node): a knot is generated in such
+!     nodes even if they are expanded only once (cf. gen3drotmpc)
 !     
 !     degrees of freedom:
 !     0: Temperature
@@ -53,7 +59,8 @@
      &     jl(999),ial(999),ifi(999),idepnodes(800),indexx,k,l,ifix,
      &     jact,ixfree,ikfree,node,nelshell,irefnode,idof,id,mpcfreeold,
      &     irotnode,imax,iamplitude,nmethod,ithermal(*),iexpnode,idim,
-     &     iflagpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax
+     &     iflagpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax,
+     &     irotdof(*)
 !     
       real*8 co(3,*),thicke(mi(3),*),offset(2,*),xnor(*),tinc,tper,tmin,
      &     tmax,ctrl(*),coefmpc(*),xboun(*),trab(7,*),vold(0:mi(2),*),
@@ -831,9 +838,11 @@ c              beam=.false.
 !     
 !     storing the expanded nodes
 !     
-!     generate rigid MPC's if necessary
+!     generate rigid MPC's if necessary; a node shared with elements
+!     with genuine rotational dofs needs a knot for its rotations
 !     
-        if(nexp.gt.1) then
+        if((nexp.gt.1).or.
+     &     ((nexp.eq.1).and.(nnor.gt.0).and.(irotdof(i).ne.0))) then
           irefnode=i
 !     
           rig(i)=-1

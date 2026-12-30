@@ -34,6 +34,9 @@
 !
       real*8 yn(nfield,*),ratioe(3)
 !
+      logical rmapv
+!
+!
 !
 !
       include "gauss.f"
@@ -81,7 +84,7 @@ c         enddo
                node2d=kon(indexe2d+j)
                inum(node2d)=0
                do k=1,nfield
-                  if(nactdof(k,node2d).le.0) yn(k,node2d)=0.d0
+                  if(rmapv(nactdof(k,node2d),k)) yn(k,node2d)=0.d0
                enddo
             enddo
          elseif(lakonl(7:7).eq.'B') then
@@ -99,7 +102,7 @@ c         enddo
                node2d=kon(indexe2d+j)
                inum(node2d)=0
                do k=1,nfield
-                  if(nactdof(k,node2d).le.0) yn(k,node2d)=0.d0
+                  if(rmapv(nactdof(k,node2d),k)) yn(k,node2d)=0.d0
                enddo
             enddo
          else
@@ -117,7 +120,7 @@ c         enddo
                node2d=kon(indexe2d+j)
                inum(node2d)=0
                do k=1,nfield
-                  if(nactdof(k,node2d).le.0) yn(k,node2d)=0.d0
+                  if(rmapv(nactdof(k,node2d),k)) yn(k,node2d)=0.d0
                enddo
             enddo
          endif
@@ -173,7 +176,7 @@ c         enddo
                   do l=1,3
                      node3d=kon(indexe+node6(l,j))
                      do k=1,nfield
-                        if(nactdof(k,node2d).le.0) yn(k,node2d)=
+                        if(rmapv(nactdof(k,node2d),k)) yn(k,node2d)=
      &                       yn(k,node2d)+yn(k,node3d)*ratioe(l)
                      enddo
                   enddo
@@ -184,7 +187,7 @@ c         enddo
                   do l=1,3,2
                      node3d=kon(indexe+node6(l,j))
                      do k=1,nfield
-                        if(nactdof(k,node2d).le.0) yn(k,node2d)=
+                        if(rmapv(nactdof(k,node2d),k)) yn(k,node2d)=
      &                       yn(k,node2d)+yn(k,node3d)/2.d0
                      enddo
                   enddo
@@ -217,7 +220,7 @@ c         enddo
                      node3d=kon(indexe+node3(l,2*j-1))
                   endif
                   do k=1,nfield
-                     if(nactdof(k,node2d).le.0) yn(k,node2d)=
+                     if(rmapv(nactdof(k,node2d),k)) yn(k,node2d)=
      &                    yn(k,node2d)+yn(k,node3d)
                   enddo
                enddo
@@ -246,7 +249,7 @@ c         enddo
                   do l=1,3
                      node3d=kon(indexe+node8(l,j))
                      do k=1,nfield
-                        if(nactdof(k,node2d).le.0) yn(k,node2d)=
+                        if(rmapv(nactdof(k,node2d),k)) yn(k,node2d)=
      &                       yn(k,node2d)+yn(k,node3d)*ratioe(l)
                      enddo
                   enddo
@@ -257,7 +260,7 @@ c         enddo
                   do l=1,3,2
                      node3d=kon(indexe+node8(l,j))
                      do k=1,nfield
-                        if(nactdof(k,node2d).le.0) yn(k,node2d)=
+                        if(rmapv(nactdof(k,node2d),k)) yn(k,node2d)=
      &                       yn(k,node2d)+yn(k,node3d)/2.d0
                      enddo
                   enddo
@@ -274,11 +277,27 @@ c         enddo
          if(inum(i).lt.0) then
             inum(i)=-inum(i)
             do j=1,nfield
-               if(nactdof(j,i).le.0) yn(j,i)=yn(j,i)/inum(i)
+               if(rmapv(nactdof(j,i),j)) yn(j,i)=yn(j,i)/inum(i)
             enddo
          endif
       enddo
 !     
       return
       end
-      
+!
+      logical function rmapv(idof,k)
+!
+!     dofs of 1d/2d nodes which are not active are interpolated from
+!     the expanded nodes, except MPC-dependent rotations (k=5..7 for
+!     dofs 4..6): these are the knot rotations exposed in nodes shared
+!     with elements with genuine rotational dofs (gen3drotmpc)
+!
+      implicit none
+!
+      integer idof,k
+!
+      rmapv=(idof.le.0).and.
+     &     (.not.((k.ge.5).and.(k.le.7).and.(idof.ne.2*(idof/2))))
+!
+      return
+      end

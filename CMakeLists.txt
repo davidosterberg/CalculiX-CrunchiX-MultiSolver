@@ -1041,5 +1041,8 @@ if(BUILD_TESTING)
         add_test(NAME test_contact_stick_slope
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_stick_slope_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)
+        add_test(NAME test_beam_rotdof_joint
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_beam_rotdof_joint_test.py"
+                --ccx $<TARGET_FILE:CalculiX>)
     endif()
 endif()

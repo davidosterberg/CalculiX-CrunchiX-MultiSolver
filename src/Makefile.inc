@@ -379,6 +379,7 @@ gen3dfrom2d.f \
 gen3dmembrane.f \
 gen3dmpc.f \
 gen3dnor.f \
+gen3drotdofs.f \
 gen3dsurf.f \
 gen3dtemp.f \
 gen3dtruss.f \
