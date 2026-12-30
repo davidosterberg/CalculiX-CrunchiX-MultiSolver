@@ -19,8 +19,9 @@
       subroutine rotdofnodes(ne,ipkon,kon,lakon,ielform,nk,irotdof)
 !
 !     flags the nodes of elements with genuine nodal rotational degrees
-!     of freedom: native shells and user elements with at least six
-!     degrees of freedom per node (e.g. UBUSH, U1, US3). Such elements
+!     of freedom: native shells, user elements with at least six
+!     degrees of freedom per node (e.g. UBUSH, U1, US3) and the
+!     reference node of a rotational distributing coupling. Such elements
 !     are not expanded; if they share a node with an expanded beam or
 !     shell, a knot is generated in that node and its rotations are
 !     exposed on the nodal degrees of freedom 4 to 6 (gen3drotmpc).
@@ -47,6 +48,12 @@
           endif
         elseif(lakon(i)(1:1).eq.'U') then
           if(ichar(lakon(i)(7:7)).ge.6) nope=ichar(lakon(i)(8:8))
+        elseif((lakon(i)(1:7).eq.'DCOUP3D').and.
+     &         (lakon(i)(8:8).eq.'R')) then
+!
+!         reference node of a *DISTRIBUTING COUPLING,ROTATIONAL
+!
+          nope=1
         endif
         do j=1,nope
           node=kon(ipkon(i)+j)

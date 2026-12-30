@@ -3369,7 +3369,9 @@ nonlinearity.
 calculations)
 \item the node also belongs to an element with genuine rotational degrees of
 freedom: a native shell (e.g. FORM=MITC4+) or a user element with six degrees
-of freedom per node such as UBUSH or U1. The rotations of the knot are then
+of freedom per node such as UBUSH or U1, or the node is the reference node of
+a \htmlref{*DISTRIBUTING COUPLING}{distributingcoupling} with the parameter
+ROTATIONAL. The rotations of the knot are then
 exposed on the degrees of freedom 4 to 6 of the node, so that these elements
 are connected rigidly to the expanded element, including the rotations.
 \end{itemize}
@@ -3971,7 +3973,9 @@ consistent way to avoid the generation of knots.
 calculations)
 \item the node also belongs to an element with genuine rotational degrees of
 freedom: a native shell (e.g. FORM=MITC4+) or a user element with six degrees
-of freedom per node such as UBUSH or U1. The rotations of the knot are then
+of freedom per node such as UBUSH or U1, or the node is the reference node of
+a \htmlref{*DISTRIBUTING COUPLING}{distributingcoupling} with the parameter
+ROTATIONAL. The rotations of the knot are then
 exposed on the degrees of freedom 4 to 6 of the node, so that these elements
 are connected rigidly to the expanded element, including the rotations.
 \end{itemize}
@@ -4323,7 +4327,9 @@ sense to extend the force-elongation curve to negative elongation values
 
 This type of element is used to define the reference node of a distributing
 coupling constraint (cf. \htmlref{*DISTRIBUTING COUPLING}{distributingcoupling}). The node should not belong to any other element. The
-coordinates of this node are immaterial.
+coordinates of this node are immaterial. With the parameter ROTATIONAL on the
+*DISTRIBUTING COUPLING card the node also has rotational degrees of freedom,
+its coordinates matter, and it may be a node of a beam or shell element.
  
 \subsubsection{One-node mass element (MASS)}
 
@@ -22500,6 +22506,38 @@ displacements should be applied to the reference node
 with a \htmlref{*CLOAD}{cload} card or a  \htmlref{*BOUNDARY}{boundary} card,
 respectively. 
 
+The optional parameter ROTATIONAL (no value) also couples the rotations of the
+reference node (degrees of freedom 4 to 6), as in an RBE3 element. With the
+weighted centroid $\boldsymbol{c}$ of the coupling nodes,
+$\boldsymbol{r}_i=\boldsymbol{x}_i-\boldsymbol{c}$, $W=\sum_i w_i$ and
+$\boldsymbol{A}=\sum_i w_i (\boldsymbol{r}_i\cdot\boldsymbol{r}_i
+\boldsymbol{I}-\boldsymbol{r}_i\otimes\boldsymbol{r}_i)$, the rotation of the
+reference node is the weighted least-squares mean rotation of the coupling
+nodes and its translation is their mean translation plus the rotation of its
+offset $\boldsymbol{d}=\boldsymbol{x}_{ref}-\boldsymbol{c}$:
+\begin{equation}
+\boldsymbol{\theta}_{ref}=\boldsymbol{A}^{-1}\sum_i w_i\,\boldsymbol{r}_i\times
+\boldsymbol{u}_i,\qquad
+W\boldsymbol{u}_{ref}=\sum_i w_i\boldsymbol{u}_i+W\boldsymbol{\theta}_{ref}\times
+\boldsymbol{d}.
+\end{equation}
+Consequently, the coordinates of the reference node matter. A moment on the
+reference node is distributed as forces $w_i\,(\boldsymbol{A}^{-1}\boldsymbol{M})\times
+\boldsymbol{r}_i$, a force at an offset reference node also causes the
+corresponding moment. The coupling nodes must not lie on a line. Three more
+linear multiple point constraints are generated; each takes the degree of
+freedom of a coupling node with the largest coefficient which is not yet
+dependent as dependent term. The equations are linear in the displacements:
+they are valid for small rotations of the coupled region, also in a
+geometrically nonlinear calculation. As for the translational degrees of
+freedom, the coupling nodes must be supported by the structure: the coupling
+only constrains their mean motion.
+
+With ROTATIONAL the reference node may also be a node of beam or shell
+elements, e.g. the end of a B32 beam. A knot is generated in such a node and its
+rotations are the rotations of the coupling (cf. the knot conditions in
+Sections \ref{B32} and \ref{S8}).
+
 Underneath the keyword card the user can enter the nodes on which the load is
 to be distributed, together with a weight. 
 Internally, for each coordinate direction a multiple point constraint is generated between these nodes with
@@ -22558,7 +22596,8 @@ message will result in the form:
 First line:
 \begin{itemize}
 \item *DISTRIBUTING COUPLING
-\item Enter the ELSET parameter and its value
+\item Enter the ELSET parameter and its value and, if needed, the ROTATIONAL
+parameter
 \end{itemize}
 
 Following line:

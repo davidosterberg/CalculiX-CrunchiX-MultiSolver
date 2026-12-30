@@ -90,6 +90,13 @@ void mastructcs(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
 	continue;
       }
     }
+	else if((strcmp1(&lakon[8*i],"DCOUP3D")==0)&&
+		(strcmp1(&lakon[8*i+7],"R")==0)){
+
+	  /* reference node of a rotational distributing coupling:
+	     its rotations are degrees of freedom of the coupling */
+
+	  nope=1;ndof=6;}
     /* Bernhardi start */
     else if (strcmp1(&lakon[8*i+3],"8I")==0){nope=11;ndof=3;}
     else if(strcmp1(&lakon[8*i+3],"20")==0){nope=20;ndof=3;}
@@ -204,6 +211,13 @@ void mastructcs(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
 		       matname,labmpc,mcs,cs,ics,&icalcnactdof);
       }
     }
+    else if((strcmp1(&lakon[8*i],"DCOUP3D")==0)&&
+	    (strcmp1(&lakon[8*i+7],"R")==0)){
+
+      /* reference node of a rotational distributing coupling:
+	 its rotations are degrees of freedom of the coupling */
+
+      nope=1;ndof=6;}
     /*  Bernhardi start  */
     else if(strcmp1(&lakon[8*i],"C3D8I")==0){nope=11;ndof=3;}
     else if(strcmp1(&lakon[8*i+3],"20")==0){nope=20;ndof=3;}

@@ -23,7 +23,12 @@
 !
 !     reading the input deck: *DISTRIBUTING COUPLING
 !
+!     with the parameter ROTATIONAL the rotations of the reference
+!     node (dofs 4 to 6) are coupled too (distributingrotations)
+!
       implicit none
+!
+      logical rotational
 !
       character*1 inpc(*)
       character*8 lakon(*)
@@ -36,17 +41,20 @@
      &  mpcfreeold,ikmpc(*),ilmpc(*),id,idof,iline,ipol,inl,
      &  ipoinp(2,*),inp(3,*),ipoinpc(0:*),irefnode,
      &  k,ipos,kon(*),ipkon(*),nset,idir,newmpc,
-     &  istartset(*),iendset(*),ialset(*),indexm,ielem
+     &  istartset(*),iendset(*),ialset(*),indexm,ielem,impc1
 !
       real*8 coefmpc(*),co(3,*),weight,totweight
 !
       elset(1:1)=' '
+      rotational=.false.
       do i=2,n
          if(textpart(i)(1:6).eq.'ELSET=') then
             elset=textpart(i)(7:86)
             elset(81:81)=' '
             ipos=index(elset,' ')
             elset(ipos:ipos)='E'
+         elseif(textpart(i)(1:10).eq.'ROTATIONAL') then
+            rotational=.true.
          else
             write(*,*) '*WARNING reading *DISTRIBUTING COUPLING:'
             write(*,*) '         parameter not recognized:'
@@ -298,6 +306,7 @@ c            enddo
 !
 !     dofs 2 and 3
 !
+      impc1=nmpc
       do idir=2,3
 !
          indexm=ipompc(nmpc)
@@ -350,6 +359,16 @@ c            enddo
             endif
          enddo
       enddo
+!
+!     dofs 4 to 6; the element is marked for the knot generation in
+!     beam or shell nodes used as reference node (rotdofnodes)
+!
+      if(rotational) then
+         call distributingrotations(irefnode,impc1,ipompc,nodempc,
+     &        coefmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,co,ier)
+         if(ier.eq.1) return
+         lakon(ielem)(8:8)='R'
+      endif
 !
       return
       end

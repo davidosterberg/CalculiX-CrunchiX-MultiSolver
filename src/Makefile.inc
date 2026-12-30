@@ -242,6 +242,7 @@ distattach_2d.f \
 distattach_3d.f \
 distattachline.f \
 distributingcouplings.f \
+distributingrotations.f \
 distributions.f \
 dKdm.f \
 dKdp.f \

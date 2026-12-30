@@ -55,6 +55,7 @@
      &     nmat_,ntmat_,npmat_,norien_,nam_,nprint_,kode,iline,
      &     istat,n,key,meminset(*),i,js,inoset,mi(*),ii,ipol,inl,
      &     ibounstart,ibounend,ibound,ntrans_,ntmatl,npmatl,ityp,l,
+     &     irotdcoup,
      &     ielset,nope,nteller,nterm,ialset(16),ncs_,rmeminset(*),
      &     islavset,imastset,namtot_,ncmat_,nconstants,memmpc_,j,ipos,
      &     maxrmeminset,ne1d,ne2d,necper,necpsr,necaxr,nesr,ndmat_,
@@ -649,8 +650,21 @@
           nobject_=nobject_+1
         enddo    
       elseif(textpart(1)(1:21).eq.'*DISTRIBUTINGCOUPLING') then
+!
+!       ROTATIONAL: three more MPCs with up to three terms per node,
+!       plus the reference node terms and the offset terms
+!
+        irotdcoup=0
+        do i=2,n
+          if(textpart(i)(1:10).eq.'ROTATIONAL') irotdcoup=1
+        enddo
         nmpc_=nmpc_+3
         memmpc_=memmpc_+3
+        if(irotdcoup.eq.1) then
+          mi(2)=max(mi(2),6)
+          nmpc_=nmpc_+3
+          memmpc_=memmpc_+12
+        endif
         do
           call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &         ipoinp,inp,ipoinpc)
@@ -658,7 +672,7 @@
 !     
           read(textpart(1)(1:10),'(i10)',iostat=istat) l
           if(istat.eq.0) then
-            memmpc_=memmpc_+3
+            memmpc_=memmpc_+3*(1+3*irotdcoup)
           else
             read(textpart(1)(1:80),'(a80)',iostat=istat) noset
             noset(81:81)=' '
@@ -667,7 +681,7 @@
             call cident81(set,noset,nset_,i)
             if(i.gt.0) then
               if(set(i).eq.noset) then
-                memmpc_=memmpc_+3*meminset(i)
+                memmpc_=memmpc_+3*(1+3*irotdcoup)*meminset(i)
               endif
             endif
           endif
