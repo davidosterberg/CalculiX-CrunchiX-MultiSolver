@@ -1032,6 +1032,9 @@ if(BUILD_TESTING)
     endforeach()
     add_executable(test_plane_eq test_NewLib/test_plane_eq.f90 src/plane_eq.f)
     add_test(NAME test_plane_eq COMMAND test_plane_eq)
+    add_executable(test_beam_circular_stress
+        test_NewLib/test_beam_circular_stress.f90 src/beam_circular_stress.f)
+    add_test(NAME test_beam_circular_stress COMMAND test_beam_circular_stress)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
         add_test(NAME test_enhanced_identity
@@ -1047,5 +1050,10 @@ if(BUILD_TESTING)
         add_test(NAME test_distributing_coupling_dof
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_distributing_coupling_dof_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)
+        add_test(NAME test_elvtu_beam
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_elvtu_beam_test.py"
+                --ccx $<TARGET_FILE:CalculiX>
+                --input "${CMAKE_CURRENT_SOURCE_DIR}/test/section4.inp"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/tests/elvtu_beam")
     endif()
 endif()

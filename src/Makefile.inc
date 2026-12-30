@@ -42,6 +42,7 @@ autocovmatrix.f \
 basemotions.f \
 basis.f \
 beamextscheme.f \
+beam_circular_stress.f \
 beamgeneralsections.f \
 beamintscheme.f \
 beammpc.f \

@@ -27,6 +27,9 @@
 #include <math.h>
 #include "CalculiX.h"
 
+void FORTRAN(beam_circular_stress,(double *resultant,double *radius,
+                                    double *y,double *z,double *stress));
+
 #ifdef _WIN32
 #define VTU_SEEK(f,p) _fseeki64(f,(long long)(p),SEEK_SET)
 #define VTU_TELL(f) _ftelli64(f)
@@ -41,12 +44,15 @@
 #define VTU_STRAIN 2
 #define VTU_UR 4
 #define VTU_URMAX 8
+#define VTU_SBEAM 16
 
 typedef struct{
   char name[82];       /* element set, empty for all elements */
   ITG labels;          /* requested results, 0: inactive */
   ITG nframes;
   double *times;       /* time of each frame */
+  ITG nbeamframes;
+  double *beam_times;
 }VtuRequest;
 
 static VtuRequest *requests=NULL;
@@ -58,6 +64,18 @@ static ITG nrequests=0,request_step=0;
 
 static double *mat_elcon=NULL;
 static ITG *mat_nelcon=NULL,*mat_ncmat_=NULL,*mat_ntmat_=NULL;
+static double *beam_force_cache=NULL,beam_force_cache_time=NAN;
+static ITG beam_force_cache_nk=0;
+
+void FORTRAN(elvtu_beam_force_cache,(double *forces,ITG *nk,double *time)){
+  if(beam_force_cache_nk!=*nk){
+    SFREE(beam_force_cache);
+    NNEW(beam_force_cache,double,6*(*nk));
+    beam_force_cache_nk=*nk;
+  }
+  memcpy(beam_force_cache,forces,6*(size_t)(*nk)*sizeof(double));
+  beam_force_cache_time=*time;
+}
 
 void mitc_set_material(double *elcon,ITG *nelcon,ITG *ncmat_,ITG *ntmat_){
   mat_elcon=elcon;mat_nelcon=nelcon;mat_ncmat_=ncmat_;mat_ntmat_=ntmat_;
@@ -167,7 +185,8 @@ void FORTRAN(elvtu_results,(char *filab)){
     filab[5]='G';
   }
   /* Ply utilization also needs the stress recovery buffer. */
-  if((labels&(VTU_STRESS|VTU_UR|VTU_URMAX))&&(filab[174]==' ')){
+  if((labels&(VTU_STRESS|VTU_SBEAM|VTU_UR|VTU_URMAX))&&
+     (filab[174]==' ')){
     memcpy(&filab[174],"S   ",4);
     filab[179]='G';
   }
@@ -262,6 +281,20 @@ static int node_count(VtuModel *m,ITG e){
 
 static int is_ubush(VtuModel *m,ITG e){
   return (m->ipkon[e]>=0)&&strncmp(&m->lakon[8*e],"UBUSH",5)==0;
+}
+
+static int is_expanded_beam(VtuModel *m,ITG e){
+  return (m->ipkon[e]>=0)&&(m->lakon[8*e+6]=='B');
+}
+
+static int is_circular_b32(VtuModel *m,ITG e){
+  char *l=&m->lakon[8*e];
+  return (strncmp(l,"C3D20",5)==0)&&
+    ((l[5]==' ')||(l[5]=='R'))&&(l[6]=='B')&&(l[7]=='C');
+}
+
+static ITG beam_center_node(VtuModel *m,ITG e,ITG station){
+  return m->kon[m->ipkon[e]+node_count(m,e)+station]-1;
 }
 
 static int is_shell(VtuModel *m,ITG e){return m->lakon[8*e]=='S';}
@@ -903,21 +936,246 @@ static int write_pvd(VtuRequest *r,char *base){
   return 1;
 }
 
-void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
+static double beam_norm3(double a[3]){
+  return sqrt(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]);
+}
+
+static void beam_cross3(double a[3],double b[3],double c[3]){
+  c[0]=a[1]*b[2]-a[2]*b[1];
+  c[1]=a[2]*b[0]-a[0]*b[2];
+  c[2]=a[0]*b[1]-a[1]*b[0];
+}
+
+static void beam_stress(double resultant[6],double radius,double y,double z,
+                        double stress[6]){
+  FORTRAN(beam_circular_stress,(resultant,&radius,&y,&z,stress));
+}
+
+/* Beams have their own dataset: unsupported sections are centerline cells;
+   circular B32 elements are two 12-wedge fans with stress on every point. */
+static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
+                          double *forces,double *time,ITG *istep,ITG *iinc,
+                          ITG *mode,char *base){
+  char path[300],beambase[280];
+  ITG i,j,k,e,nsource,npoints=0,ncells=0,point=0,cell=0;
+  ITG connectivity_offset=0;
+  ITG *point_node=NULL,*connect=NULL,*types=NULL,*cell_element=NULL;
+  ITG *offsets=NULL;
+  float *xyz=NULL,*disp=NULL,*stress=NULL,*mises=NULL;
+  int has_stress=0,failed=0;
+  FILE *f=NULL;
+  double axis[3],u[3],w[3],ref[3],norm,radius,resultant[6],s[6],vm;
+  ITG frame=r->nbeamframes+1;
+
+  for(i=0;i<nbeams;i++){
+    e=beams[i];
+    if(is_circular_b32(m,e)){
+      npoints+=39;
+      ncells+=24;
+      if(r->labels&(VTU_STRESS|VTU_SBEAM)) has_stress=1;
+    }else{
+      nsource=(strncmp(&m->lakon[8*e],"C3D20",5)==0)?3:2;
+      npoints+=nsource;
+      ncells++;
+    }
+  }
+  NNEW(point_node,ITG,npoints);
+  NNEW(connect,ITG,6*ncells);
+  NNEW(types,ITG,ncells);
+  NNEW(cell_element,ITG,ncells);
+  NNEW(offsets,ITG,ncells);
+  NNEW(xyz,float,3*npoints);
+  NNEW(disp,float,3*npoints);
+  NNEW(stress,float,6*npoints);
+  NNEW(mises,float,npoints);
+  for(i=0;i<6*npoints;i++) stress[i]=NAN;
+  for(i=0;i<npoints;i++) mises[i]=NAN;
+
+  for(i=0;i<nbeams;i++){
+    e=beams[i];
+    nsource=(strncmp(&m->lakon[8*e],"C3D20",5)==0)?3:2;
+    if(!is_circular_b32(m,e)){
+      for(j=0;j<nsource;j++){
+        ITG node=beam_center_node(m,e,j);
+        point_node[point]=node;
+        for(k=0;k<3;k++){
+          xyz[3*point+k]=(float)m->co[3*node+k];
+          disp[3*point+k]=(float)m->v[3*node+k];
+        }
+        point++;
+      }
+      for(j=0;j<nsource;j++) connect[6*cell+j]=point-nsource+j;
+      types[cell]=(nsource==3)?21:3;
+      cell_element[cell++]=e+1;
+      connectivity_offset+=nsource;
+      offsets[cell-1]=connectivity_offset;
+      continue;
+    }
+
+    {
+      ITG start=point;
+      ITG center[3];
+      double centerco[3][3];
+      double section[3],axisnorm;
+      radius=0.5*m->thicke[(size_t)m->mi[2]*(size_t)m->ipkon[e]];
+      if(!(radius>0.0)) radius=0.0;
+      for(j=0;j<3;j++){
+        center[j]=beam_center_node(m,e,j);
+        for(k=0;k<3;k++) centerco[j][k]=m->co[3*center[j]+k];
+      }
+      for(k=0;k<3;k++) axis[k]=centerco[2][k]-centerco[0][k];
+      axisnorm=beam_norm3(axis);
+      if(axisnorm>0.0) for(k=0;k<3;k++) axis[k]/=axisnorm;
+      else {axis[0]=1.0;axis[1]=0.0;axis[2]=0.0;}
+      /* The first expanded corner carries the section orientation. */
+      {
+        ITG corner=m->kon[m->ipkon[e]]-1;
+        for(k=0;k<3;k++) section[k]=m->co[3*corner+k]-centerco[0][k];
+      }
+      norm=section[0]*axis[0]+section[1]*axis[1]+section[2]*axis[2];
+      for(k=0;k<3;k++) u[k]=section[k]-norm*axis[k];
+      norm=beam_norm3(u);
+      if(norm<1.e-12){
+        ref[0]=0.;ref[1]=0.;ref[2]=1.;
+        if(fabs(axis[2])>0.9){ref[0]=0.;ref[1]=1.;ref[2]=0.;}
+        beam_cross3(axis,ref,u);
+        norm=beam_norm3(u);
+      }
+      for(k=0;k<3;k++) u[k]/=norm;
+      beam_cross3(axis,u,w);
+      norm=beam_norm3(w);
+      for(k=0;k<3;k++) w[k]/=norm;
+
+      for(j=0;j<3;j++){
+        point_node[point]=center[j];
+        for(k=0;k<3;k++){
+          xyz[3*point+k]=(float)centerco[j][k];
+          disp[3*point+k]=(float)m->v[3*center[j]+k];
+        }
+        point++;
+        for(ITG q=0;q<12;q++){
+          double theta=2.0*3.14159265358979323846*q/12.0;
+          ITG pnode=center[j];
+          point_node[point]=pnode;
+          for(k=0;k<3;k++){
+            xyz[3*point+k]=(float)(centerco[j][k]+radius*
+              (cos(theta)*u[k]+sin(theta)*w[k]));
+            disp[3*point+k]=(float)m->v[3*pnode+k];
+          }
+          point++;
+        }
+        if(has_stress){
+          double local[6];
+          for(k=0;k<6;k++) resultant[k]=forces[6*(size_t)center[j]+k];
+          local[0]=resultant[2];local[1]=resultant[0];
+          local[2]=resultant[1];local[3]=resultant[3];
+          local[4]=resultant[5];local[5]=resultant[4];
+          for(ITG q=0;q<13;q++){
+            double y=0.0,z=0.0;
+            ITG p=start+j*13+q;
+            if(q>0){
+              double theta=2.0*3.14159265358979323846*(q-1)/12.0;
+              y=radius*cos(theta);z=radius*sin(theta);
+            }
+            beam_stress(local,radius,y,z,s);
+            vm=sqrt(0.5*((s[0]-s[1])*(s[0]-s[1])+
+                         (s[1]-s[2])*(s[1]-s[2])+
+                         (s[2]-s[0])*(s[2]-s[0]))+
+                     3.0*(s[3]*s[3]+s[4]*s[4]+s[5]*s[5]));
+            for(k=0;k<6;k++) stress[6*p+k]=(float)s[k];
+            mises[p]=(float)vm;
+          }
+        }
+      }
+      for(j=0;j<2;j++) for(ITG q=0;q<12;q++){
+        ITG qn=(q+1)%12;
+        connect[6*cell+0]=start+j*13;
+        connect[6*cell+1]=start+j*13+1+q;
+        connect[6*cell+2]=start+j*13+1+qn;
+        connect[6*cell+3]=start+(j+1)*13;
+        connect[6*cell+4]=start+(j+1)*13+1+q;
+        connect[6*cell+5]=start+(j+1)*13+1+qn;
+        types[cell]=13;
+        cell_element[cell]=e+1;
+        connectivity_offset+=6;
+        offsets[cell]=connectivity_offset;
+        cell++;
+      }
+    }
+  }
+
+  snprintf(beambase,sizeof(beambase),"%s_beams",base);
+  snprintf(path,sizeof(path),"%s.%d.vtu",beambase,(int)frame);
+  f=fopen(path,"wb");
+  if(f==NULL){
+    printf(" *ERROR in elvtu: cannot open %s\n\n",path);
+    failed=1;
+    goto cleanup;
+  }
+  fprintf(f,"<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\">\n<UnstructuredGrid><FieldData><DataArray type=\"Float64\" Name=\"TimeValue\" NumberOfTuples=\"1\" format=\"ascii\">%.10g</DataArray><DataArray type=\"Int32\" Name=\"STEP\" NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray><DataArray type=\"Int32\" Name=\"%s\" NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray></FieldData>\n",*time,(int)*istep,(*mode>=0)?"MODE":"INCREMENT",(int)((*mode>=0)?*mode+1:*iinc));
+  fprintf(f,"<Piece NumberOfPoints=\"%d\" NumberOfCells=\"%d\"><PointData Vectors=\"U\"><DataArray type=\"Float32\" Name=\"U\" NumberOfComponents=\"3\" format=\"ascii\">",(int)npoints,(int)ncells);
+  for(i=0;i<npoints;i++) fprintf(f," %.8g %.8g %.8g",disp[3*i],disp[3*i+1],disp[3*i+2]);
+  fprintf(f,"</DataArray><DataArray type=\"Int32\" Name=\"NODE\" format=\"ascii\">");
+  for(i=0;i<npoints;i++) fprintf(f," %d",(int)point_node[i]+1);
+  fprintf(f,"</DataArray>");
+  if(has_stress){
+    fprintf(f,"<DataArray type=\"Float32\" Name=\"S\" NumberOfComponents=\"6\" format=\"ascii\">");
+    for(i=0;i<npoints;i++) fprintf(f," %.8g %.8g %.8g %.8g %.8g %.8g",stress[6*i],stress[6*i+1],stress[6*i+2],stress[6*i+3],stress[6*i+4],stress[6*i+5]);
+    fprintf(f,"</DataArray><DataArray type=\"Float32\" Name=\"S_MISES\" format=\"ascii\">");
+    for(i=0;i<npoints;i++) fprintf(f," %.8g",mises[i]);
+    fprintf(f,"</DataArray>");
+  }
+  fprintf(f,"</PointData><CellData><DataArray type=\"Int32\" Name=\"ELEMENT\" format=\"ascii\">");
+  for(i=0;i<ncells;i++) fprintf(f," %d",(int)cell_element[i]);
+  fprintf(f,"</DataArray></CellData><Points><DataArray type=\"Float32\" NumberOfComponents=\"3\" format=\"ascii\">");
+  for(i=0;i<npoints;i++) fprintf(f," %.8g %.8g %.8g",xyz[3*i],xyz[3*i+1],xyz[3*i+2]);
+  fprintf(f,"</DataArray></Points><Cells><DataArray type=\"Int32\" Name=\"connectivity\" format=\"ascii\">");
+  for(i=0;i<ncells;i++) for(j=0;j<(types[i]==13?6:(types[i]==21?3:2));j++) fprintf(f," %d",(int)connect[6*i+j]);
+  fprintf(f,"</DataArray><DataArray type=\"Int32\" Name=\"offsets\" format=\"ascii\">");
+  for(i=0;i<ncells;i++) fprintf(f," %d",(int)offsets[i]);
+  fprintf(f,"</DataArray><DataArray type=\"UInt8\" Name=\"types\" format=\"ascii\">");
+  for(i=0;i<ncells;i++) fprintf(f," %d",(int)types[i]);
+  fprintf(f,"</DataArray></Cells></Piece></UnstructuredGrid></VTKFile>\n");
+  if(ferror(f)) failed=1;
+  if(fclose(f)!=0) failed=1;
+  f=NULL;
+  if(failed){remove(path);goto cleanup;}
+  RENEW(r->beam_times,double,r->nbeamframes+1);
+  r->beam_times[r->nbeamframes++]=*time;
+  {
+    VtuRequest beam_request=*r;
+    beam_request.times=r->beam_times;
+    beam_request.nframes=r->nbeamframes;
+    if(!write_pvd(&beam_request,beambase)) failed=1;
+  }
+cleanup:
+  if(f!=NULL) fclose(f);
+  SFREE(point_node);SFREE(connect);SFREE(types);SFREE(cell_element);
+  SFREE(offsets);SFREE(xyz);SFREE(disp);SFREE(stress);SFREE(mises);
+  return !failed;
+}
+
+void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei,ITG *nk,
 	   ITG *nmpc,ITG *ipompc,ITG *nodempc,char *labmpc,
 	   ITG *kon,ITG *ipkon,
 	   char *lakon,ITG *ne,ITG *mi,ITG *ielmat,ITG *ielorien,ITG *norien,
 	   double *orab,double *thicke,ITG *nelcon,char *set,ITG *nset,ITG *istartset,
 	   ITG *iendset,ITG *ialset,char *jobnamec,double *time,ITG *istep,
-	   ITG *iinc,ITG *mode){
+	   ITG *iinc,ITG *mode,ITG *ielprop,double *prop){
 
   char base[250],path[300],name[48];
   int narrays,npoint_arrays,k,ratios,solid_results;
   int32_t *ints=NULL;
   ITG i,j,l,n,e,nelements,*elements=NULL,nbushes,*bushes=NULL;
+  ITG nbeams,*beams=NULL;
   ITG nlayer,nplies,nurplies,noutput,nope,nsection,nshells,
     *spidernodes=NULL,nspiders,ncells;
   ITG *criteria=NULL,ncriteria;
+  ITG *beam_inum=NULL,beam_nfield=6,beam_ndim=6,beam_iorienloc=0,
+    beam_iforce=0;
+  double *beam_forces=NULL;
+  int beam_forces_owned=0;
+  char beam_cflag='M';
   static int told=0;
   uint64_t npoints,offset,bytes;
   float x[3];
@@ -932,18 +1190,59 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
     if(r->labels==0) continue;
 
     if(!select_elements(r,&m,ne,set,nset,istartset,iendset,ialset,&elements,
-			&nelements,&bushes,&nbushes)){
+                        &nelements,&bushes,&nbushes)){
       printf(" *WARNING in elvtu: no supported elements for *EL VTU%s%s\n\n",
-	     (r->name[0]=='\0')?"":", ELSET=",r->name);
+             (r->name[0]=='\0')?"":", ELSET=",r->name);
       SFREE(elements);SFREE(bushes);
       r->labels=0;
       continue;
     }
 
+    NNEW(beams,ITG,nelements);
+    nbeams=0;
+    j=0;
+    for(i=0;i<nelements;i++){
+      e=elements[i];
+      if(is_expanded_beam(&m,e)) beams[nbeams++]=e;
+      else elements[j++]=e;
+    }
+    nelements=j;
+
     for(i=0;(i<132)&&(jobnamec[i]!='\0')&&(jobnamec[i]!=' ');i++)
       base[i]=jobnamec[i];
     snprintf(&base[i],sizeof(base)-i,"_%s",
-	     (r->name[0]=='\0')?"elements":r->name);
+             (r->name[0]=='\0')?"elements":r->name);
+
+    if(nbeams>0){
+      int has_circle=0;
+      for(i=0;i<nbeams;i++)
+        if(is_circular_b32(&m,beams[i])&&
+           (r->labels&(VTU_STRESS|VTU_SBEAM))) has_circle=1;
+      if(has_circle){
+        if((beam_force_cache!=NULL)&&(beam_force_cache_nk==*nk)&&
+           (fabs(beam_force_cache_time-*time)<=
+            1.e-10*fmax(1.0,fabs(*time)))){
+          beam_forces=beam_force_cache;
+        }else{
+          NNEW(beam_forces,double,6*(*nk));
+          NNEW(beam_inum,ITG,*nk);
+          beam_forces_owned=1;
+          FORTRAN(extrapolate,(stx,beam_forces,ipkon,beam_inum,kon,lakon,
+                   &beam_nfield,nk,ne,mi,&beam_ndim,orab,ielorien,co,
+                   &beam_iorienloc,&beam_cflag,vold,&beam_iforce,ielmat,
+                   thicke,ielprop,prop));
+        }
+      }
+      if(!write_beam_vtu(r,&m,beams,nbeams,beam_forces,time,istep,iinc,
+                         mode,base)) r->labels=0;
+      if(beam_forces_owned) SFREE(beam_forces);
+      SFREE(beam_inum);
+    }
+
+    if((nelements+nbushes)==0){
+      SFREE(beams);SFREE(elements);SFREE(bushes);
+      continue;
+    }
 
     npoints=0;nplies=0;nurplies=0;nsection=0;nshells=0;
     for(i=0;i<nelements;i++){
@@ -1187,7 +1486,7 @@ void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
       if(!write_pvd(r,base)) r->labels=0;
     }
     SFREE(spidernodes);
-    SFREE(elements);SFREE(bushes);SFREE(arrays);
+    SFREE(elements);SFREE(bushes);SFREE(beams);SFREE(arrays);
     SFREE(criteria);
   }
 }

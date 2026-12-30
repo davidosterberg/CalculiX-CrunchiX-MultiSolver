@@ -918,6 +918,9 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	NNEW(ipneigh,ITG,*nk);
       }
       ptime=*ttime+time;
+      elvtu(co,v,vold,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
+            thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,&iinc,
+            &mode,ielprop,prop);
       frd(co,nk,kon,ipkon,lakon,ne,v,stn,inum,nmethod,
 	  kode,filab,een,t1act,fn,&ptime,epn,ielmat,matname,enern,xstaten,
 	  nstate_,istep,&iinc,ithermal,qfn,&mode,&noddiam,trab,inotr,
@@ -925,11 +928,8 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	  mi,stx,vr,vi,stnr,stni,vmax,stnmax,&ngraph,veold,ener,ne,
 	  cs,set,nset,istartset,iendset,ialset,eenmax,fnr,fni,emn,
 	  thicke,jobnamec,output,qfx,cdn,mortar,cdnr,cdni,nmat,ielprop,
-	  prop,sti,damn,&errn,accold);
+          prop,sti,damn,&errn,accold);
 
-    elvtu(co,v,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
-	  thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,&iinc,
-	  &mode);
       if(strcmp1(&filab[1044],"ZZS")==0){SFREE(ipneigh);SFREE(neigh);}
     }
     SFREE(eei);

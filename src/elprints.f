@@ -68,7 +68,8 @@
      &         (prlab(i)(1:4).eq.'COOR').or.
      &         (prlab(i)(1:4).eq.'CENT').or.
      &         (prlab(i)(1:4).eq.'DUCT').or.
-     &         (prlab(i)(1:4).eq.'HFL ')) cycle
+     &         (prlab(i)(1:4).eq.'HFL ').or.
+     &         (prlab(i)(1:5).eq.'SBEAM')) cycle
             ii=ii+1
             prlab(ii)=prlab(i)
             prset(ii)=prset(i)
@@ -263,7 +264,7 @@ c          enddo
      &                 "*EL PRINT%",ier)
                   return
                endif
-            elseif((textpart(ii)(1:4).ne.'S   ').and.
+             elseif((textpart(ii)(1:4).ne.'S   ').and.
      &             (textpart(ii)(1:4).ne.'E   ').and.
      &             (textpart(ii)(1:4).ne.'ME  ').and.
      &             (textpart(ii)(1:4).ne.'EVOL').and.
@@ -272,7 +273,8 @@ c          enddo
      &             (textpart(ii)(1:4).ne.'CENT').and.
      &             (textpart(ii)(1:4).ne.'DUCT').and.
      &             (textpart(ii)(1:4).ne.'ELME').and.
-     &             (textpart(ii)(1:4).ne.'EBHE')) then
+     &             (textpart(ii)(1:4).ne.'EBHE').and.
+     &             (textpart(ii)(1:5).ne.'SBEAM')) then
                write(*,*) 
      &             '*ERROR reading *EL PRINT: label not applicable'
                write(*,*) '       or unknown; '
@@ -288,9 +290,12 @@ c          enddo
             endif
             prset(nprint)=elset
             prlab(nprint)(1:4)=textpart(ii)(1:4)
-             prlab(nprint)(5:5)=total
-             if(textpart(ii)(1:5).eq.'URALL')
-     &            prlab(nprint)(1:5)='URALL'
+            prlab(nprint)(5:5)=total
+            if(textpart(ii)(1:5).eq.'SBEAM') then
+               prlab(nprint)(1:5)='SBEAM'
+            elseif(textpart(ii)(1:5).eq.'URALL') then
+               prlab(nprint)(1:5)='URALL'
+            endif
             prlab(nprint)(6:6)=elemsys
          enddo
       enddo

@@ -64,7 +64,7 @@
 !     storing the elements for which *EL PRINT was selected
 !
       do m=1,nprint
-         if((prlab(m)(1:4).eq.'S   ').or.
+          if((prlab(m)(1:4).eq.'S   ').or.
      &        (prlab(m)(1:4).eq.'E   ').or.
      &        (prlab(m)(1:4).eq.'PEEQ').or.
      &        (prlab(m)(1:4).eq.'ENER').or.
@@ -72,7 +72,8 @@
      &        (prlab(m)(1:4).eq.'ELSE').or.
      &        (prlab(m)(1:4).eq.'ELKE').or.
      &        (prlab(m)(1:4).eq.'EVOL').or.
-     &        (prlab(m)(1:4).eq.'HFL ')) then
+     &        (prlab(m)(1:4).eq.'HFL ').or.
+     &        (prlab(m)(1:5).eq.'SBEAM')) then
             noset=prset(m)
 c            nrset=0
 c            do k=1,nset

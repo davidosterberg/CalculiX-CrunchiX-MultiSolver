@@ -285,7 +285,8 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
      &         (prlab(ii)(1:4).eq.'DUCT').or.
      &         (prlab(ii)(1:4).eq.'UR  ').or.
      &         (prlab(ii)(1:5).eq.'URALL').or.
-     &         (prlab(ii)(1:4).eq.'HFL ')) then
+     &         (prlab(ii)(1:4).eq.'HFL ').or.
+     &         (prlab(ii)(1:5).eq.'SBEAM')) then
 !     
           ipos=index(prset(ii),' ')
           elset='                    '
@@ -302,6 +303,13 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
               write(5,106) elset(1:ipos-2),ttime+time
  106          format(    ' stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sx
      &z,syz) for set ',A,' and time ',e14.7)
+              write(5,*)
+            elseif(prlab(ii)(1:5).eq.'SBEAM') then
+              write(5,*)
+              write(5,1071) elset(1:ipos-2),ttime+time
+ 1071         format(' recovered beam stresses (elem,station,point,',
+     &             's11,s22,s33,s12,s13,s23,smises) for set ',A,
+     &             ' and time ',e14.7)
               write(5,*)
             elseif(prlab(ii)(1:4).eq.'E   ') then
               write(5,*)
@@ -369,6 +377,13 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
 !     
 !     printing the data
 !     
+            if(prlab(ii)(1:5).eq.'SBEAM') then
+              call printout_sbeam(prset(ii),set,nset,istartset,
+     &             iendset,ialset,ipkon,kon,lakon,stx,mi,nk,ne,
+     &             orab,ielorien,co,vold,ielmat,thicke,ielprop,prop,
+     &             ttime+time)
+              cycle
+            endif
             call cident81(set,prset(ii),nset,id)
             iset=nset+1
             if(id.gt.0) then
@@ -701,6 +716,82 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
         endif
       enddo
 !     
+      return
+      end
+
+      subroutine printout_sbeam(elset,set,nset,istartset,iendset,
+     &     ialset,ipkon,kon,lakon,stx,mi,nk,ne,orab,ielorien,co,
+     &     vold,ielmat,thicke,ielprop,prop,current_time)
+      implicit none
+      character*81 elset,set(*)
+      character*8 lakon(*)
+      integer nset,istartset(*),iendset(*),ialset(*),ipkon(*),kon(*),
+     &     mi(*),nk,ne,ielorien(mi(3),*),ielmat(mi(3),*),ielprop(*),
+     &     inum(:),e,jj,iset,id,station,ipoint,node,ii,nfield,ndim,
+     &     iorienloc,iforce
+      real*8 stx(6,mi(1),*),orab(7,*),co(3,*),vold(0:mi(2),*),
+     &     thicke(mi(3),*),prop(*),forces(:,:),resultant(6),stress(6),
+     &     radius,y,z,theta,vm,pi,current_time
+      allocatable inum,forces
+      character*1 cflag
+
+      call cident81(set,elset,nset,id)
+      iset=nset+1
+      if(id.gt.0) then
+        if(elset.eq.set(id)) iset=id
+      endif
+      if(iset.gt.nset) return
+
+      allocate(forces(6,nk),inum(nk))
+      nfield=6
+      ndim=6
+      iorienloc=0
+      iforce=0
+      cflag='M'
+      call extrapolate(stx,forces,ipkon,inum,kon,lakon,nfield,nk,ne,
+     &     mi,ndim,orab,ielorien,co,iorienloc,cflag,vold,iforce,
+     &     ielmat,thicke,ielprop,prop)
+      call elvtu_beam_force_cache(forces,nk,current_time)
+      pi=4.d0*datan(1.d0)
+
+      do jj=istartset(iset),iendset(iset)
+        if(ialset(jj).le.0) cycle
+        e=ialset(jj)
+        if((lakon(e)(1:5).ne.'C3D20').or.
+     &     ((lakon(e)(6:6).ne.' ').and.(lakon(e)(6:6).ne.'R')).or.
+     &     (lakon(e)(7:7).ne.'B').or.
+     &     (lakon(e)(8:8).ne.'C')) cycle
+        radius=0.5d0*thicke(1,ipkon(e)+1)
+        if(radius.le.0.d0) cycle
+        do station=1,3
+          node=kon(ipkon(e)+20+station)
+          resultant(1)=forces(3,node)
+          resultant(2)=forces(1,node)
+          resultant(3)=forces(2,node)
+          resultant(4)=forces(4,node)
+          resultant(5)=forces(6,node)
+          resultant(6)=forces(5,node)
+          do ipoint=0,12
+            if(ipoint.eq.0) then
+              y=0.d0
+              z=0.d0
+            else
+              theta=2.d0*pi*(ipoint-1)/12.d0
+              y=radius*dcos(theta)
+              z=radius*dsin(theta)
+            endif
+            call beam_circular_stress(resultant,radius,y,z,stress)
+            vm=dsqrt(0.5d0*((stress(1)-stress(2))**2+
+     &           (stress(2)-stress(3))**2+
+     &           (stress(3)-stress(1))**2)+
+     &           3.d0*(stress(4)**2+stress(5)**2+stress(6)**2))
+            write(5,'(3i8,1p,7e14.6)') e,station,ipoint,
+     &           stress(1),stress(2),stress(3),stress(4),stress(5),
+     &           stress(6),vm
+          enddo
+        enddo
+      enddo
+      deallocate(forces,inum)
       return
       end
 

@@ -1862,12 +1862,14 @@ void frdselect(double *field1,double *field2,ITG *iset,ITG *nkcoords,ITG *inum,
      ITG *ifield,ITG *icomp,ITG *nfield,ITG *iselect,char *m2,FILE *f1,
      char *output,char *m3);
 
-void elvtu(double *co,double *v,double *stx,double *eme,double *eei,ITG *nk,
+void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei,ITG *nk,
 	   ITG *nmpc,ITG *ipompc,ITG *nodempc,char *labmpc,ITG *kon,ITG *ipkon,
 	   char *lakon,ITG *ne,ITG *mi,ITG *ielmat,ITG *ielorien,ITG *norien,
 	   double *orab,double *thicke,ITG *nelcon,char *set,ITG *nset,ITG *istartset,
 	   ITG *iendset,ITG *ialset,char *jobnamec,double *time,ITG *istep,
-	   ITG *iinc,ITG *mode);
+	   ITG *iinc,ITG *mode,ITG *ielprop,double *prop);
+
+void FORTRAN(elvtu_beam_force_cache,(double *forces,ITG *nk,double *time));
 
 void FORTRAN(mitc_layer_count,(ITG *mi,ITG *ielmat,ITG *nlayer));
 
