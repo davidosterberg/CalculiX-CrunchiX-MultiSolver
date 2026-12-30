@@ -17,16 +17,18 @@
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !
       subroutine elvtus(inpc,textpart,set,nset,jout,nmethod,istep,
-     &     istat,n,iline,ipol,inl,ipoinp,inp,itpamp,ipoinpc,ier)
+     &     istat,n,iline,ipol,inl,ipoinp,inp,itpamp,ipoinpc,ier,
+     &     mortar)
 !
 !     reading the *EL VTU cards in the input deck: element results of
 !     shells and solids in .vtu files, not averaged at the nodes; solids
 !     also with the nodal means
 !
 !     *EL VTU,ELSET=..,FREQUENCY=..
-!     S,SBEAM,E,UR,URMAX
+!     S,SBEAM,E,UR,URMAX,CSTR,CDIS
 !
-!     labels: 1=S, 2=E, 4=UR, 8=URMAX, 16=SBEAM, added up
+!     labels: 1=S, 2=E, 4=UR, 8=URMAX, 16=SBEAM, 32=CSTR,
+!     64=CDIS, added up
 !
       implicit none
 !
@@ -36,7 +38,7 @@
 !
       integer nset,jout(2),joutl,nmethod,istep,istat,n,iline,ipol,inl,
      &     ipoinp(2,*),inp(3,*),itpamp,ipoinpc(0:*),ier,i,ii,key,ipos,
-     &     labels
+     &     labels,mortar
 !
       if(istep.lt.1) then
         write(*,*) '*ERROR reading *EL VTU: *EL VTU should only be'
@@ -111,14 +113,29 @@
             labels=ior(labels,8)
           elseif(textpart(ii)(1:3).eq.'UR ') then
             labels=ior(labels,4)
+          elseif(textpart(ii)(1:5).eq.'CSTR ') then
+            labels=ior(labels,32)
+          elseif(textpart(ii)(1:5).eq.'CDIS ') then
+            labels=ior(labels,64)
           elseif(textpart(ii)(1:1).ne.' ') then
             write(*,*) '*WARNING reading *EL VTU: label not recognized:'
             write(*,*) '         ',textpart(ii)(1:20)
-            write(*,*) '         available: S, SBEAM, E, UR, URMAX'
+            write(*,*) '         available: S, SBEAM, E, UR, URMAX,'
+            write(*,*) '         CSTR, CDIS'
             call inputwarning(inpc,ipoinpc,iline,"*EL VTU%")
           endif
         enddo
       enddo
+!
+!     the other results are written nevertheless
+!
+      if((iand(labels,96).ne.0).and.(mortar.lt.0)) then
+        write(*,*) '*WARNING reading *EL VTU: no contact arrays for'
+        write(*,*) '         CSTR and CDIS: there is no *CONTACT PAIR'
+        write(*,*) '         or it is of TYPE=MASSLESS'
+        write(*,*)
+      endif
+!
       if(labels.gt.0) call elvtu_request(elset,istep,labels)
 !
       return

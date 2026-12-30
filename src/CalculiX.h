@@ -1867,7 +1867,8 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
 	   char *lakon,ITG *ne,ITG *mi,ITG *ielmat,ITG *ielorien,ITG *norien,
 	   double *orab,double *thicke,ITG *nelcon,char *set,ITG *nset,ITG *istartset,
 	   ITG *iendset,ITG *ialset,char *jobnamec,double *time,ITG *istep,
-	   ITG *iinc,ITG *mode,ITG *ielprop,double *prop);
+	   ITG *iinc,ITG *mode,ITG *ielprop,double *prop,double *cdn,
+	   ITG *mortar,ITG *necontact,ITG *islavnode,ITG *nslavnode,ITG *ntie);
 
 void FORTRAN(elvtu_beam_force_cache,(double *forces,ITG *nk,double *time));
 

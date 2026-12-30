@@ -991,7 +991,7 @@ arpackbu_restart:
 
     elvtu(co,v,vold,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,ne,mi,ielmat,ielorien,norien,orab,
 	  thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&d[j],istep,&iinc,
-	  &j,ielprop,prop);
+	  &j,ielprop,prop,cdn,&mortar,ne,islavnode,nslavnode,&ntie);
 
     if(strcmp1(&filab[1044],"ZZS")==0){SFREE(ipneigh);SFREE(neigh);}
   }

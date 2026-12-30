@@ -4280,7 +4280,7 @@ mitc3p_bubble_cutback:
 	    prop,sti,damn,&errn,accold);
 	elvtu(co,v,vold,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,&ne0,mi,ielmat,ielorien,norien,orab,
 	      thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,
-	      &iinc,&mode,ielprop,prop);
+	      &iinc,&mode,ielprop,prop,cdn,mortar,ne,islavnode,nslavnode,ntie);
 	if(*mortar>1){
 	  mortar_postfrd(ne,nslavs,mi,nk,nkon,fn,cfs,cfm);      
 	}
@@ -4430,7 +4430,7 @@ mitc3p_bubble_cutback:
 	  prop,sti,damn,&errn,accold);
 	elvtu(co,v,vold,stx,eme,eei,nk,nmpc,ipompc,nodempc,labmpc,kon,ipkon,lakon,&ne0,mi,ielmat,ielorien,norien,orab,
 	      thicke,nelcon,set,nset,istartset,iendset,ialset,jobnamec,&ptime,istep,
-	      &iinc,&mode,ielprop,prop);
+	      &iinc,&mode,ielprop,prop,cdn,mortar,ne,islavnode,nslavnode,ntie);
       if(*mortar>1){
 	mortar_postfrd(ne,nslavs,mi,nk,nkon,fn,cfs,cfm);      
       }

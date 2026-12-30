@@ -627,6 +627,10 @@ the step counts.
   `URMAX_PLY` (its ply, 1 at the bottom) and `URMAX_MODE`; `UR` gives `UR_PLY001`.. with `UR FIBRE INTERFIBRE
   MODE` per ply (see below). They are cell data and not written for eigenmodes.
   `URMAX` takes 12 bytes per element, `UR` 16 per ply and element.
+- `CSTR` writes `CPRESS`, `CSHEAR1`, `CSHEAR2` and `CDIS` writes `COPEN`, `CSLIP1`,
+  `CSLIP2`, the nodal values of the `CONTACT` block of the `.frd` file. Only slave
+  nodes have values, others are NaN. Slave nodes without contact element have zero
+  stresses and NaN for the opening and slip. See the `*EL VTU` entry of the manual.
 - An element without a result has NaN there. `NPLIES` is the number of layers.
 - Values are 32-bit, uncompressed. `S` takes 120 bytes per layer and S3 element,
   160 per S4 element: 736 MB for 100000 S3 elements with 60 layers.

@@ -45,6 +45,8 @@ void FORTRAN(beam_circular_stress,(double *resultant,double *radius,
 #define VTU_UR 4
 #define VTU_URMAX 8
 #define VTU_SBEAM 16
+#define VTU_CSTR 32
+#define VTU_CDIS 64
 
 typedef struct{
   char name[82];       /* element set, empty for all elements */
@@ -53,6 +55,7 @@ typedef struct{
   double *times;       /* time of each frame */
   ITG nbeamframes;
   double *beam_times;
+  int told_contact;    /* the lack of slave nodes has been reported */
 }VtuRequest;
 
 static VtuRequest *requests=NULL;
@@ -176,7 +179,7 @@ void FORTRAN(mitc_ur_criteria,(ITG *materials,ITG *nlayer,ITG *ids,ITG *capacity
 /* Register the buffers needed by active VTU requests with resultsini.
    Do this after input parsing, since FILE cards can reset filab.  Existing
    FRD coordinate systems and set selections are left alone. */
-void FORTRAN(elvtu_results,(char *filab)){
+void FORTRAN(elvtu_results,(char *filab,ITG *mortar,ITG *nmethod)){
   ITG i,labels=0;
   for(i=0;i<nrequests;i++) labels|=requests[i].labels;
   if(!labels) return;
@@ -195,6 +198,14 @@ void FORTRAN(elvtu_results,(char *filab)){
     memcpy(&filab[261],"E   ",4);
     filab[266]='G';
   }
+  /* Face-to-face contact needs the nodal contact field cdn; the other
+     formulations have their results in the contact elements. Buckling steps
+     have no contact results. */
+  if((labels&(VTU_CSTR|VTU_CDIS))&&(*mortar==1)&&(*nmethod!=3)&&
+     (filab[2175]==' ')){
+    memcpy(&filab[2175],"CONT",4);
+    filab[2180]='G';
+  }
 }
 
 /* the arrays of a file are described first, because their positions precede
@@ -208,6 +219,7 @@ typedef struct{
 }VtuArray;
 
 enum{A_DISP,A_ROT,A_NODE,A_THICKNESS,A_PLY,A_FACE,A_MISES,A_SOLID,A_SOLID_MISES,
+      A_CONTACT,
       C_UR,C_URMAX,C_URMAX_PLY,C_URMAX_MODE,C_URMAX_CRITERION};
 
 typedef struct{
@@ -217,6 +229,7 @@ typedef struct{
   char *labmpc;
   char *lakon;
   ITG nk,ne;
+  double *contact;     /* contact_values(), NULL: no contact arrays */
 }VtuModel;
 
 static int node_count(VtuModel *m,ITG e);
@@ -298,6 +311,67 @@ static ITG beam_center_node(VtuModel *m,ITG e,ITG station){
 }
 
 static int is_shell(VtuModel *m,ITG e){return m->lakon[8*e]=='S';}
+
+/* Contact results of the slave nodes, those of the CONTACT block of the .frd
+   file: COPEN,CSLIP1,CSLIP2,CPRESS,CSHEAR1,CSHEAR2 for every node.
+   - no slave node: NaN
+   - slave node without contact element: no stress (zero), and NaN for the
+     opening and slip, which are not calculated there
+   NULL if there is no contact with such results. ne includes the contact
+   elements. */
+
+static double *contact_values(VtuModel *m,ITG ne,double *cdn,ITG mortar,
+			      ITG *islavnode,ITG *nslavnode,ITG ntie,
+			      ITG mode){
+
+  /* extrapolatecontact.f interchanges the shear components, as in stn */
+
+  static const int order[6]={0,1,2,3,5,4};
+  double *out=NULL,*value;
+  ITG i,j,node,first,last,*konl;
+  int k;
+
+  if(mortar<0) return NULL;
+  NNEW(out,double,6*m->nk);
+  for(i=0;i<6*m->nk;i++) out[i]=NAN;
+  if((nslavnode==NULL)||(islavnode==NULL)) return out;
+  if((mortar==1)?(cdn==NULL):(mode>=0)) return out;
+
+  for(i=0;i<nslavnode[ntie];i++)
+    for(k=3;k<6;k++) out[6*(islavnode[i]-1)+k]=0.;
+
+  /* the contact elements are the last ones */
+
+  for(i=ne-1;i>=0;i--){
+    char *l=&m->lakon[8*i];
+    if((l[1]!='S')||(l[6]!='C')) break;
+    if(m->ipkon[i]<0) continue;
+
+    /* Topology: master nodes followed by the slave nodes of the face
+       (face-to-face, the total number of nodes precedes them) or by the
+       slave node (node-to-face; mortar has the slave node only) */
+
+    konl=&m->kon[m->ipkon[i]];
+    first=l[7]-'0';             /* behind the master nodes */
+    last=(mortar==1)?konl[-1]-1:first;
+    for(j=first;j<=last;j++){
+      node=konl[j]-1;
+      value=&out[6*node];
+      if(mortar==1){
+	for(k=0;k<6;k++) value[k]=cdn[6*node+order[k]];
+      }else{
+
+	/* slave node of several contact pairs: that with the largest
+	   pressure */
+
+	double *s=&m->stx[6*m->mi[0]*i];
+	if(isnan(value[0])||(s[3]>value[3]))
+	  for(k=0;k<6;k++) value[k]=s[k];
+      }
+    }
+  }
+  return out;
+}
 
 static double shell_thickness(VtuModel *m,ITG e,ITG point){
   char *l=&m->lakon[8*e];
@@ -565,6 +639,12 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
     }
     if(a->kind==A_THICKNESS){
       for(j=0;j<nope;j++) out[j]=(float)shell_thickness(m,e,j);
+      fwrite(out,4,nope,f);
+      continue;
+    }
+    if(a->kind==A_CONTACT){
+      for(j=0;j<nope;j++)
+	out[j]=(float)m->contact[6*(m->kon[m->ipkon[e]+j]-1)+a->layer];
       fwrite(out,4,nope,f);
       continue;
     }
@@ -1191,7 +1271,11 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
 	   char *lakon,ITG *ne,ITG *mi,ITG *ielmat,ITG *ielorien,ITG *norien,
 	   double *orab,double *thicke,ITG *nelcon,char *set,ITG *nset,ITG *istartset,
 	   ITG *iendset,ITG *ialset,char *jobnamec,double *time,ITG *istep,
-	   ITG *iinc,ITG *mode,ITG *ielprop,double *prop){
+	   ITG *iinc,ITG *mode,ITG *ielprop,double *prop,double *cdn,
+	   ITG *mortar,ITG *necontact,ITG *islavnode,ITG *nslavnode,ITG *ntie){
+
+  /* ne is the number of elements that can be written, necontact also counts
+     the contact elements behind them */
 
   char base[250],path[300],name[48];
   int narrays,npoint_arrays,k,ratios,solid_results;
@@ -1213,7 +1297,12 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
   VtuRequest *r;
   VtuArray *arrays=NULL;
   VtuModel m={co,v,stx,eme,eei,orab,thicke,kon,ipkon,mi,ielmat,ielorien,norien,
-	      nelcon,nmpc,ipompc,nodempc,labmpc,lakon,*nk,*ne};
+	      nelcon,nmpc,ipompc,nodempc,labmpc,lakon,*nk,*ne,NULL};
+
+  for(n=0;n<nrequests;n++) if(requests[n].labels&(VTU_CSTR|VTU_CDIS)) break;
+  if(n<nrequests)
+    m.contact=contact_values(&m,*necontact,cdn,*mortar,islavnode,nslavnode,
+			     *ntie,*mode);
 
   for(n=0;n<nrequests;n++){
     r=&requests[n];
@@ -1319,7 +1408,7 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
         }
       }
     }
-    NNEW(arrays,VtuArray,24+(3+ncriteria)*noutput);
+    NNEW(arrays,VtuArray,30+(3+ncriteria)*noutput);
     narrays=0;
     add_array(arrays,&narrays,"U",A_DISP,0,0,3);
     if((nshells>0)||(nbushes>0))
@@ -1354,6 +1443,35 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
       if(r->labels&VTU_STRAIN){
 	snprintf(name,sizeof(name),"E_PLY%03d",(int)l);
 	add_array(arrays,&narrays,name,A_PLY,(int)l,0,6);
+      }
+    }
+
+    /* contact: nodal values, layer is the component in contact_values */
+
+    if((m.contact!=NULL)&&(r->labels&(VTU_CSTR|VTU_CDIS))){
+      if(r->labels&VTU_CSTR){
+	add_array(arrays,&narrays,"CPRESS",A_CONTACT,3,0,1);
+	add_array(arrays,&narrays,"CSHEAR1",A_CONTACT,4,0,1);
+	add_array(arrays,&narrays,"CSHEAR2",A_CONTACT,5,0,1);
+      }
+      if(r->labels&VTU_CDIS){
+	add_array(arrays,&narrays,"COPEN",A_CONTACT,0,0,1);
+	add_array(arrays,&narrays,"CSLIP1",A_CONTACT,1,0,1);
+	add_array(arrays,&narrays,"CSLIP2",A_CONTACT,2,0,1);
+      }
+      if(!r->told_contact){
+	int found=0;
+	for(i=0;(i<nelements)&&!found;i++){
+	  e=elements[i];
+	  for(j=0;j<node_count(&m,e);j++)
+	    if(!isnan(m.contact[6*(kon[ipkon[e]+j]-1)+3])){found=1;break;}
+	}
+	if(!found){
+	  printf(" *INFO in elvtu: no contact results in the elements of *EL VTU%s%s;\n"
+		 "        they exist at slave nodes only, all other values are NaN\n\n",
+		 (r->name[0]=='\0')?"":", ELSET=",r->name);
+	  r->told_contact=1;
+	}
       }
     }
 
@@ -1519,4 +1637,5 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
     SFREE(elements);SFREE(bushes);SFREE(beams);SFREE(arrays);
     SFREE(criteria);
   }
+  SFREE(m.contact);
 }

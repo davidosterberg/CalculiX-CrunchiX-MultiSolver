@@ -1055,6 +1055,9 @@ if(BUILD_TESTING)
                 --ccx $<TARGET_FILE:CalculiX>
                 --input "${CMAKE_CURRENT_SOURCE_DIR}/test/section4.inp"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/tests/elvtu_beam")
+        add_test(NAME test_elvtu_contact
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/native_shells/run_el_vtu_contact_test.py"
+                --ccx $<TARGET_FILE:CalculiX>)
         add_test(NAME test_sbeam_physics
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_sbeam_physics_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)

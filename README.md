@@ -267,6 +267,11 @@ instead of averaging incompatible neighboring ply results. UBUSH connectors
 and rigid-body spiders can be shown as lines; UBUSH does not supply stress or
 strain results.
 
+`CSTR` adds the contact pressure `CPRESS` and shear `CSHEAR1`, `CSHEAR2`, and
+`CDIS` the opening `COPEN` and slip `CSLIP1`, `CSLIP2`, as in the `CONTACT` block
+of the FRD file. Values exist on the slave surface only. All other nodes,
+including the master surface, are NaN rather than zero.
+
 Beams go to a separate `<job>_<set>_beams.pvd` collection: circular B32
 elements as tubes, other beams as centre lines. The label `SBEAM` (or `S`)
 adds stresses recovered with beam theory from the section forces, as the

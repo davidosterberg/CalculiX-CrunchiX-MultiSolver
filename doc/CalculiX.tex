@@ -24165,7 +24165,7 @@ Keyword type: step
 This option writes element-local results to VTU files for ParaView, with
 a PVD time-series collection. The optional ELSET parameter restricts the
 export to that element set; without it all supported elements are selected.
-Data lines select S, SBEAM, E, UR and/or URMAX. Utilization output for native MITC
+Data lines select S, SBEAM, E, UR, URMAX, CSTR and/or CDIS. Utilization output for native MITC
 shells is described under \htmlref{*FAIL STRESS}{failstress}, including
 criterion-specific UR\_PLY arrays, URMAX\_CRITERION and UR\_CRITERIA when
 several criteria apply.
@@ -24216,6 +24216,53 @@ with a fine mesh the bending moment can be several percent too high and the
 torque up to about ten percent, and the transverse shear forces are not
 reliable. The sections are drawn in their undeformed orientation and
 displaced with the centre-line displacement U; their rotation is not shown.
+
+CSTR and CDIS request the contact results of \htmlref{*CONTACT
+FILE}{contactfile} as scalar point data with the names used there. CSTR writes
+the contact stresses CPRESS, CSHEAR1 and CSHEAR2, CDIS the relative
+displacements COPEN, CSLIP1 and CSLIP2:
+
+\begin{verbatim}
+*EL VTU
+S,CSTR,CDIS
+\end{verbatim}
+
+A *CONTACT FILE card is not needed. The values, units, signs and tangential
+directions are those of the CONTACT block in the .frd file: CPRESS is positive
+in compression (tied contact can also transmit tension, i.e. a negative
+value). They are nodal values, i.e. every element has the same value at a
+common node. For face-to-face penalty contact they are extrapolated from the
+integration points of the slave faces to the slave nodes and averaged there;
+for node-to-face and mortar contact they are the values in the slave node, and in a slave
+node belonging to several contact pairs those of the pair with the largest
+pressure. The conventions are:
+
+\begin{itemize}
+\item Only the slave side carries values. All nodes which do not belong to a
+  slave surface of a contact pair are NaN, not zero. This includes the master
+  surface, the interior of the slave body and parts without contact.
+\item Slave nodes which are presently not in contact (no contact element was
+  generated for them) have zero contact stresses. COPEN, CSLIP1 and CSLIP2 are not
+  calculated in such nodes and are NaN; a zero opening of such a node in the .frd
+  file does not mean that the surfaces touch. With mortar contact all slave nodes
+  have results.
+\item Tied contact (PRESSURE-OVERCLOSURE=TIED) is treated like any other
+  contact pair. Surfaces connected by *TIE have no contact results.
+\item If the model has contact pairs the arrays are written in every frame. They
+  are completely NaN if ELSET does not contain slave nodes (a message is
+  issued), in buckling modes, and in eigenmodes which were not calculated with
+  frozen face-to-face contact (step with the parameter PERTURBATION).
+\item Without a *CONTACT PAIR, and for TYPE=MASSLESS, a warning is issued and the
+  contact arrays are left out. The other results are written.
+\item The separate files for beams have no contact arrays.
+\end{itemize}
+
+In ParaView, color the surface by CPRESS: the slave surface shows the
+pressure and all other faces have the NaN color of the color map, which can be
+made transparent. Usually the slave surface is hidden behind the master part;
+use an element set with the slave part, Clip, or Threshold on CPRESS. For
+face-to-face contact CSTR and CDIS also generate the CONTACT block in the
+.frd file, in the same way as S and E.
 
 \subsection{\label{elset}*ELSET}
 

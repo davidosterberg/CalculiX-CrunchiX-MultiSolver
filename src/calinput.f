@@ -690,7 +690,7 @@ c
 !     
       elseif(textpart(1)(1:6).eq.'*ELVTU') then
         call elvtus(inpc,textpart,set,nset,jout,nmethod,istep,istat,n,
-     &       iline,ipol,inl,ipoinp,inp,itpamp,ipoinpc,ier)
+     &       iline,ipol,inl,ipoinp,inp,itpamp,ipoinpc,ier,mortar)
 !     
       elseif(textpart(1)(1:8).eq.'*ELPRINT') then
         call elprints(inpc,textpart,set,
@@ -1296,7 +1296,7 @@ c
 !     Apply VTU result requirements after all output cards have been read:
 !     a later *NODE FILE or *EL FILE may reset the ordinary requests.
 !
-      call elvtu_results(filab)
+      call elvtu_results(filab,mortar,nmethod)
 !     
       if(ier.ge.1) then
         write(*,*) '*ERROR in calinput: at least one fatal'

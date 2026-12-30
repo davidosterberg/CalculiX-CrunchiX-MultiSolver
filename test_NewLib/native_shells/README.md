@@ -485,6 +485,15 @@ To check `*EL VTU` for solids against the `.frd` file, run:
 python test_NewLib/native_shells/run_el_vtu_solid_test.py   --ccx build/mitc3p/CalculiX.exe
 ```
 
+To check the contact results `CSTR` and `CDIS` of `*EL VTU` against the `CONTACT`
+block of the `.frd` file, run the test below. `--reference <older executable>`
+also compares the bytes of files with only `S`; it must be built with the same
+compiler options.
+
+```bash
+python test_NewLib/native_shells/run_el_vtu_contact_test.py   --ccx build/enhanced-dev/ccxe.exe
+```
+
 `run_rigidbody_vtu_test.py` checks that rigid-body MPCs produce line cells from
 the reference node to selected dependent nodes, and that endpoint displacement
 values—including the reference-node `U`—are present in the VTU point data.
