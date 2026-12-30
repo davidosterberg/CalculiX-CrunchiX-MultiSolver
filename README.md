@@ -58,6 +58,7 @@ see [contributing](CONTRIBUTING.md) and [fork workflow](docs/FORK_WORKFLOW.md).
 - **Native VTU/PVD export for ParaView.** The preferred graphical output path
   preserves element-local and ply-resolved results and includes shell thickness
   automatically, without an FRD conversion step for supported results.
+  Circular B32 beams are shown as tubes with beam-theory stresses.
 - **MUMPS by default on Linux and Windows.** Carlo's MultiSolver foundation
   provides the MUMPS backend and cross-platform build infrastructure; macOS
   defaults to Apple Accelerate. Thank you, Carlo!
@@ -265,6 +266,15 @@ solids, ply-resolved shell fields, utilization arrays, and automatic
 instead of averaging incompatible neighboring ply results. UBUSH connectors
 and rigid-body spiders can be shown as lines; UBUSH does not supply stress or
 strain results.
+
+Beams go to a separate `<job>_<set>_beams.pvd` collection: circular B32
+elements as tubes, other beams as centre lines. The label `SBEAM` (or `S`)
+adds stresses recovered with beam theory from the section forces, as the
+global tensor `S` and `S_MISES`. Their accuracy is that of CalculiX's section
+forces for expanded circular beams (bending moment several percent high even
+with a fine mesh, torque up to about 10 %, transverse shear not reliable).
+`*EL PRINT,...` with `SBEAM` lists the same values in local beam axes. See
+[`run_sbeam_physics_test.py`](test_NewLib/run_sbeam_physics_test.py).
 
 FRD and the legacy text outputs remain available for compatibility and results
 not covered by the native exporter. VTU is the preferred visualization

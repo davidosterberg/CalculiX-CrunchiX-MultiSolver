@@ -307,7 +307,9 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
             elseif(prlab(ii)(1:5).eq.'SBEAM') then
               write(5,*)
               write(5,1071) elset(1:ipos-2),ttime+time
- 1071         format(' recovered beam stresses (elem,station,point,',
+ 1071         format(' recovered beam stresses in local beam axes',
+     &             ' (1=beam axis, y/2 and z/3 along the section axes)',
+     &             /,' (elem,station,point,y,z,',
      &             's11,s22,s33,s12,s13,s23,smises) for set ',A,
      &             ' and time ',e14.7)
               write(5,*)
@@ -785,7 +787,7 @@ c     &           ne,cflag,co,vold,iforce,mi,ielprop,prop)
      &           (stress(2)-stress(3))**2+
      &           (stress(3)-stress(1))**2)+
      &           3.d0*(stress(4)**2+stress(5)**2+stress(6)**2))
-            write(5,'(3i8,1p,7e14.6)') e,station,ipoint,
+            write(5,'(3i8,1p,9e14.6)') e,station,ipoint,y,z,
      &           stress(1),stress(2),stress(3),stress(4),stress(5),
      &           stress(6),vm
           enddo

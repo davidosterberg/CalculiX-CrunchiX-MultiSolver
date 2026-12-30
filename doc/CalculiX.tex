@@ -24022,6 +24022,12 @@ The following  variables can be selected:
 \item heat flux in CFD calculations(key=HFLF).
 \item equivalent plastic strain (key=PEEQ)
 \item true (Cauchy) stress in structures (key=S). 
+\item stresses of circular B32 beams recovered with beam theory from the
+  section forces (key=SBEAM; CalculiX Enhanced), cf.
+  \htmlref{*EL VTU}{elvtu}. For each element, station and point (centre and
+  twelve perimeter points) the line holds the local coordinates $y,z$ along
+  the section axes, the stress components in local beam axes (1 = beam axis)
+  and the von Mises stress.
 \item the internal state variables (key=SDV)
 \item viscous stress in CFD calculations (key=SVF). 
 \end{itemize}
@@ -24159,7 +24165,7 @@ Keyword type: step
 This option writes element-local results to VTU files for ParaView, with
 a PVD time-series collection. The optional ELSET parameter restricts the
 export to that element set; without it all supported elements are selected.
-Data lines select S, E, UR and/or URMAX. Utilization output for native MITC
+Data lines select S, SBEAM, E, UR and/or URMAX. Utilization output for native MITC
 shells is described under \htmlref{*FAIL STRESS}{failstress}, including
 criterion-specific UR\_PLY arrays, URMAX\_CRITERION and UR\_CRITERIA when
 several criteria apply.
@@ -24191,6 +24197,25 @@ S,E
 
 The resulting files contain THICKNESS automatically alongside the requested
 stress and strain arrays. In ParaView, select THICKNESS under Point Data.
+
+Beam elements are written to a separate collection
+\verb+<jobname>_<set>_beams.pvd+ (\verb+<set>+ is ELSET, or "elements"). B32
+elements with a circular section (SECTION=CIRC) are drawn as tubes of twelve
+wedges per element half; other beams are drawn as centre lines. The label
+SBEAM requests stresses for the circular B32 elements only; S requests them
+together with the stresses of the other elements. These stresses are
+recovered with beam theory from the section forces of CalculiX: the normal
+stress from the axial force and the bending moments, the shear stress from
+the torque ($Tr/J$) and from the transverse forces (parabolic distribution
+across the section). They are written as the global tensor S (components XX,
+YY, ZZ, XY, YZ, XZ) and S\_MISES at the centre and twelve perimeter points of
+the three stations of each element.
+
+The accuracy is that of the section forces of expanded circular beams: even
+with a fine mesh the bending moment can be several percent too high and the
+torque up to about ten percent, and the transverse shear forces are not
+reliable. The sections are drawn in their undeformed orientation and
+displaced with the centre-line displacement U; their rotation is not shown.
 
 \subsection{\label{elset}*ELSET}
 

@@ -965,7 +965,7 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
   int has_stress=0,failed=0;
   FILE *f=NULL;
   double axis[3],u[3],w[3],ref[3],norm,radius,resultant[6],s[6],vm;
-  ITG frame=r->nbeamframes+1;
+  ITG frame=r->nbeamframes+1,mt=m->mi[1]+1;
 
   for(i=0;i<nbeams;i++){
     e=beams[i];
@@ -1000,7 +1000,7 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
         point_node[point]=node;
         for(k=0;k<3;k++){
           xyz[3*point+k]=(float)m->co[3*node+k];
-          disp[3*point+k]=(float)m->v[3*node+k];
+          disp[3*point+k]=(float)m->v[mt*node+k+1];
         }
         point++;
       }
@@ -1027,10 +1027,19 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
       axisnorm=beam_norm3(axis);
       if(axisnorm>0.0) for(k=0;k<3;k++) axis[k]/=axisnorm;
       else {axis[0]=1.0;axis[1]=0.0;axis[2]=0.0;}
-      /* The first expanded corner carries the section orientation. */
+      /* Section axes e1 (u) and e2 (w) as in the section forces of
+         map3dto1d2d: corner nodes 1, 5, 8, 4 of the expanded element
+         at its first end, e1 = x1+x4-x5-x8, e2 = x8+x4-x1-x5. The
+         corner nodes lie on the diagonals of the section. */
       {
-        ITG corner=m->kon[m->ipkon[e]]-1;
-        for(k=0;k<3;k++) section[k]=m->co[3*corner+k]-centerco[0][k];
+        ITG c1=m->kon[m->ipkon[e]]-1,c5=m->kon[m->ipkon[e]+4]-1,
+          c8=m->kon[m->ipkon[e]+7]-1,c4=m->kon[m->ipkon[e]+3]-1;
+        for(k=0;k<3;k++){
+          section[k]=m->co[3*c1+k]+m->co[3*c4+k]-m->co[3*c5+k]-
+            m->co[3*c8+k];
+          ref[k]=m->co[3*c8+k]+m->co[3*c4+k]-m->co[3*c1+k]-
+            m->co[3*c5+k];
+        }
       }
       norm=section[0]*axis[0]+section[1]*axis[1]+section[2]*axis[2];
       for(k=0;k<3;k++) u[k]=section[k]-norm*axis[k];
@@ -1040,9 +1049,13 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
         if(fabs(axis[2])>0.9){ref[0]=0.;ref[1]=1.;ref[2]=0.;}
         beam_cross3(axis,ref,u);
         norm=beam_norm3(u);
+        beam_cross3(axis,u,ref);
       }
       for(k=0;k<3;k++) u[k]/=norm;
-      beam_cross3(axis,u,w);
+      norm=ref[0]*axis[0]+ref[1]*axis[1]+ref[2]*axis[2];
+      for(k=0;k<3;k++) w[k]=ref[k]-norm*axis[k];
+      norm=ref[0]*u[0]+ref[1]*u[1]+ref[2]*u[2];
+      for(k=0;k<3;k++) w[k]-=norm*u[k];
       norm=beam_norm3(w);
       for(k=0;k<3;k++) w[k]/=norm;
 
@@ -1050,7 +1063,7 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
         point_node[point]=center[j];
         for(k=0;k<3;k++){
           xyz[3*point+k]=(float)centerco[j][k];
-          disp[3*point+k]=(float)m->v[3*center[j]+k];
+          disp[3*point+k]=(float)m->v[mt*center[j]+k+1];
         }
         point++;
         for(ITG q=0;q<12;q++){
@@ -1060,7 +1073,7 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
           for(k=0;k<3;k++){
             xyz[3*point+k]=(float)(centerco[j][k]+radius*
               (cos(theta)*u[k]+sin(theta)*w[k]));
-            disp[3*point+k]=(float)m->v[3*pnode+k];
+            disp[3*point+k]=(float)m->v[mt*pnode+k+1];
           }
           point++;
         }
@@ -1082,7 +1095,24 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
                          (s[1]-s[2])*(s[1]-s[2])+
                          (s[2]-s[0])*(s[2]-s[0]))+
                      3.0*(s[3]*s[3]+s[4]*s[4]+s[5]*s[5]));
-            for(k=0;k<6;k++) stress[6*p+k]=(float)s[k];
+            /* local axes (beam axis, e1, e2) to global; VTK order
+               xx,yy,zz,xy,yz,xz as for the solid elements */
+            {
+              double q[3][3],sl[3][3],sg[3][3];
+              ITG a,b,c,d;
+              for(k=0;k<3;k++){q[k][0]=axis[k];q[k][1]=u[k];q[k][2]=w[k];}
+              sl[0][0]=s[0];sl[1][1]=s[1];sl[2][2]=s[2];
+              sl[0][1]=sl[1][0]=s[3];sl[0][2]=sl[2][0]=s[4];
+              sl[1][2]=sl[2][1]=s[5];
+              for(a=0;a<3;a++) for(b=0;b<3;b++){
+                sg[a][b]=0.0;
+                for(c=0;c<3;c++) for(d=0;d<3;d++)
+                  sg[a][b]+=q[a][c]*sl[c][d]*q[b][d];
+              }
+              stress[6*p+0]=(float)sg[0][0];stress[6*p+1]=(float)sg[1][1];
+              stress[6*p+2]=(float)sg[2][2];stress[6*p+3]=(float)sg[0][1];
+              stress[6*p+4]=(float)sg[1][2];stress[6*p+5]=(float)sg[0][2];
+            }
             mises[p]=(float)vm;
           }
         }
@@ -1119,7 +1149,7 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
   for(i=0;i<npoints;i++) fprintf(f," %d",(int)point_node[i]+1);
   fprintf(f,"</DataArray>");
   if(has_stress){
-    fprintf(f,"<DataArray type=\"Float32\" Name=\"S\" NumberOfComponents=\"6\" format=\"ascii\">");
+    fprintf(f,"<DataArray type=\"Float32\" Name=\"S\" NumberOfComponents=\"6\" ComponentName0=\"XX\" ComponentName1=\"YY\" ComponentName2=\"ZZ\" ComponentName3=\"XY\" ComponentName4=\"YZ\" ComponentName5=\"XZ\" format=\"ascii\">");
     for(i=0;i<npoints;i++) fprintf(f," %.8g %.8g %.8g %.8g %.8g %.8g",stress[6*i],stress[6*i+1],stress[6*i+2],stress[6*i+3],stress[6*i+4],stress[6*i+5]);
     fprintf(f,"</DataArray><DataArray type=\"Float32\" Name=\"S_MISES\" format=\"ascii\">");
     for(i=0;i<npoints;i++) fprintf(f," %.8g",mises[i]);
@@ -1190,9 +1220,9 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
     if(r->labels==0) continue;
 
     if(!select_elements(r,&m,ne,set,nset,istartset,iendset,ialset,&elements,
-                        &nelements,&bushes,&nbushes)){
+			&nelements,&bushes,&nbushes)){
       printf(" *WARNING in elvtu: no supported elements for *EL VTU%s%s\n\n",
-             (r->name[0]=='\0')?"":", ELSET=",r->name);
+	     (r->name[0]=='\0')?"":", ELSET=",r->name);
       SFREE(elements);SFREE(bushes);
       r->labels=0;
       continue;
@@ -1211,7 +1241,7 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
     for(i=0;(i<132)&&(jobnamec[i]!='\0')&&(jobnamec[i]!=' ');i++)
       base[i]=jobnamec[i];
     snprintf(&base[i],sizeof(base)-i,"_%s",
-             (r->name[0]=='\0')?"elements":r->name);
+	     (r->name[0]=='\0')?"elements":r->name);
 
     if(nbeams>0){
       int has_circle=0;

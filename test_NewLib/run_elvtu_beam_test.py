@@ -32,8 +32,9 @@ def run_case(executable, work, deck, label, expect_solid_stress):
     sbeam_center = None
     for line in dat.splitlines():
         fields = line.split()
-        if len(fields) == 10 and fields[:3] == ["2", "1", "0"]:
-            sbeam_center = float(fields[3])
+        # elem, station, point, y, z, s11 ... s23, smises
+        if len(fields) == 12 and fields[:3] == ["2", "1", "0"]:
+            sbeam_center = float(fields[5])
             break
     if sbeam_center is None:
         fail("*EL PRINT, SBEAM did not print centerline stress samples")
