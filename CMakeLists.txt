@@ -1048,6 +1048,9 @@ if(BUILD_TESTING)
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_contact_step_end_test.py"
                 --ccx $<TARGET_FILE:CalculiX>
                 --input "${CMAKE_CURRENT_SOURCE_DIR}/test/contact12.inp")
+        add_test(NAME test_contact_energy
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_contact_energy_test.py"
+                --ccx $<TARGET_FILE:CalculiX>)
         add_test(NAME test_beam_rotdof_joint
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_beam_rotdof_joint_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)

@@ -569,7 +569,7 @@ void *calcenergymt(ITG *i){
 
   FORTRAN(calcenergy,(ipkon1,lakon1,kon1,co1,ener1,mi1,ne1,
 		      thicke1,ielmat1,&energy1[indexenergy],
-		      ielprop1,prop1,&nea,&neb,mortar1));
+		      ielprop1,prop1,&nea,&neb,mortar1,ne01));
 
   return NULL;
 }
