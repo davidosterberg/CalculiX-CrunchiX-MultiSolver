@@ -627,8 +627,12 @@ the step counts.
   `URMAX_PLY` (its ply, 1 at the bottom) and `URMAX_MODE`; `UR` gives `UR_PLY001`.. with `UR FIBRE INTERFIBRE
   MODE` per ply (see below). They are cell data and not written for eigenmodes.
   `URMAX` takes 12 bytes per element, `UR` 16 per ply and element.
+- `PART` writes the integer cell data `part_id`, the number of the `*ELEMENT` card in
+  the order of the deck; the field data `part_names` lists the numbers and `ELSET`
+  names. Spider lines, and all elements after a restart, have `part_id` 0.
 - `CSTR` writes `CPRESS`, `CSHEAR1`, `CSHEAR2` and `CDIS` writes `COPEN`, `CSLIP1`,
-  `CSLIP2`, the nodal values of the `CONTACT` block of the `.frd` file. Only slave
+  `CSLIP2`, the nodal values of the `CONTACT` block of the `.frd` file, and `CSLIP`,
+  the magnitude of the net (not accumulated) slip. Only slave
   nodes have values, others are NaN. Slave nodes without contact element have zero
   stresses and NaN for the opening and slip. See the `*EL VTU` entry of the manual.
 - An element without a result has NaN there. `NPLIES` is the number of layers.

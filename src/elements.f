@@ -49,6 +49,7 @@
       four=4
       iparent=0
       dload=.false.
+      elset=' '
 !     
       label='        '
 !     
@@ -303,6 +304,10 @@ c     Bernhardi end
      &       "*ELEMENT%")
       endif
       enddo loop
+!
+!     every *ELEMENT card is a part in the .vtu files (label PART)
+!
+      call elvtu_part_card(elset)
 !     
       if(label.eq.'        ') then
         write(*,*) '*ERROR reading *ELEMENT: element type is lacking'
@@ -543,6 +548,7 @@ c     Bernhardi end
           enddo
         endif
         ne=max(ne,i)
+        call elvtu_part_element(i)
 !     
         if(iparent.gt.0) iparentel(i)=iparent
 !     

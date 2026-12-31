@@ -494,6 +494,8 @@ compiler options.
 python test_NewLib/native_shells/run_el_vtu_contact_test.py   --ccx build/enhanced-dev/ccxe.exe
 ```
 
+`run_el_vtu_part_test.py` (same `--ccx`) checks the part numbers of the label `PART`.
+
 `run_rigidbody_vtu_test.py` checks that rigid-body MPCs produce line cells from
 the reference node to selected dependent nodes, and that endpoint displacement
 values—including the reference-node `U`—are present in the VTU point data.

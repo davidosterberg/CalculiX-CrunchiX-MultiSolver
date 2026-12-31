@@ -24165,7 +24165,7 @@ Keyword type: step
 This option writes element-local results to VTU files for ParaView, with
 a PVD time-series collection. The optional ELSET parameter restricts the
 export to that element set; without it all supported elements are selected.
-Data lines select S, SBEAM, E, UR, URMAX, CSTR and/or CDIS. Utilization output for native MITC
+Data lines select S, SBEAM, E, UR, URMAX, CSTR, CDIS and/or PART. Utilization output for native MITC
 shells is described under \htmlref{*FAIL STRESS}{failstress}, including
 criterion-specific UR\_PLY arrays, URMAX\_CRITERION and UR\_CRITERIA when
 several criteria apply.
@@ -24217,10 +24217,21 @@ torque up to about ten percent, and the transverse shear forces are not
 reliable. The sections are drawn in their undeformed orientation and
 displaced with the centre-line displacement U; their rotation is not shown.
 
+PART writes the integer cell data \verb+part_id+. The \htmlref{*ELEMENT}{element}
+cards are numbered from 1 in the order of the input deck (including files read
+with *INCLUDE), and the elements of a card get its number. Two cards are two parts,
+also if they have the same ELSET. The field data string \verb+part_names+ lists the
+number and the ELSET of every card, e.g. \verb+1=PLATE 2=BOLT+; the name is empty
+if the card has no ELSET. Sets defined with *ELSET have no influence. Rigid-body
+spider lines have part\_id 0, as have all elements after a \htmlref{*RESTART,READ}{restart},
+since the restart file does not contain the *ELEMENT cards. In ParaView, color
+or threshold the cells by \verb+part_id+.
+
 CSTR and CDIS request the contact results of \htmlref{*CONTACT
 FILE}{contactfile} as scalar point data with the names used there. CSTR writes
 the contact stresses CPRESS, CSHEAR1 and CSHEAR2, CDIS the relative
-displacements COPEN, CSLIP1 and CSLIP2:
+displacements COPEN, CSLIP1 and CSLIP2, and the magnitude of the slip CSLIP
+(not in the .frd file):
 
 \begin{verbatim}
 *EL VTU
@@ -24242,10 +24253,15 @@ pressure. The conventions are:
   slave surface of a contact pair are NaN, not zero. This includes the master
   surface, the interior of the slave body and parts without contact.
 \item Slave nodes which are presently not in contact (no contact element was
-  generated for them) have zero contact stresses. COPEN, CSLIP1 and CSLIP2 are not
+  generated for them) have zero contact stresses. COPEN and the slip are not
   calculated in such nodes and are NaN; a zero opening of such a node in the .frd
   file does not mean that the surfaces touch. With mortar contact all slave nodes
   have results.
+\item CSLIP is $\sqrt{CSLIP1^2+CSLIP2^2}$ of the nodal values, i.e. the net
+  tangential displacement and not the accumulated sliding path: it decreases if
+  the surfaces slide back. It includes the elastic slip (shear stress divided by the
+  stick slope), so that a nonzero value does not prove sliding. Without friction the
+  slip is not calculated and zero; for tied contact it is the elastic slip.
 \item Tied contact (PRESSURE-OVERCLOSURE=TIED) is treated like any other
   contact pair. Surfaces connected by *TIE have no contact results.
 \item If the model has contact pairs the arrays are written in every frame. They

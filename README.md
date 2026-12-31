@@ -267,8 +267,11 @@ instead of averaging incompatible neighboring ply results. UBUSH connectors
 and rigid-body spiders can be shown as lines; UBUSH does not supply stress or
 strain results.
 
+`PART` adds the integer cell data `part_id`: every `*ELEMENT` card is a part, numbered
+from 1 in deck order. The field data `part_names` maps the numbers to `ELSET` names.
+
 `CSTR` adds the contact pressure `CPRESS` and shear `CSHEAR1`, `CSHEAR2`, and
-`CDIS` the opening `COPEN` and slip `CSLIP1`, `CSLIP2`, as in the `CONTACT` block
+`CDIS` the opening `COPEN` and slip `CSLIP1`, `CSLIP2` (magnitude `CSLIP`), as in the `CONTACT` block
 of the FRD file. Values exist on the slave surface only. All other nodes,
 including the master surface, are NaN rather than zero.
 

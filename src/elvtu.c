@@ -47,6 +47,7 @@ void FORTRAN(beam_circular_stress,(double *resultant,double *radius,
 #define VTU_SBEAM 16
 #define VTU_CSTR 32
 #define VTU_CDIS 64
+#define VTU_PART 128
 
 typedef struct{
   char name[82];       /* element set, empty for all elements */
@@ -60,6 +61,67 @@ typedef struct{
 
 static VtuRequest *requests=NULL;
 static ITG nrequests=0,request_step=0;
+
+/* Parts: the *ELEMENT cards, numbered from 1 in the order of the input deck.
+   An element which is not on such a card (restart) has part 0. */
+
+static char (*part_names)[82]=NULL;      /* ELSET of the card or empty */
+static ITG nparts=0,*element_part=NULL,nelement_part=0;
+
+void FORTRAN(elvtu_part_card,(char *elset)){
+
+  /* elset is blank padded to 81 characters and ends with the CalculiX
+     suffix E, or is completely blank */
+
+  int i;
+  char *name;
+
+  part_names=realloc(part_names,(nparts+1)*sizeof(*part_names));
+  if(part_names==NULL){
+    printf(" *ERROR in elvtu: no memory left\n");
+    exit(201);
+  }
+  name=part_names[nparts++];
+  memcpy(name,elset,81);
+  for(i=81;(i>0)&&(name[i-1]==' ');i--);
+  name[(i>0)?i-1:0]='\0';
+}
+
+void FORTRAN(elvtu_part_element,(ITG *element)){
+  ITG i,size;
+
+  if(*element>nelement_part){
+    size=2*nelement_part;
+    if(size<*element) size=*element;
+    if(size<1000) size=1000;
+    RENEW(element_part,ITG,size);
+    for(i=nelement_part;i<size;i++) element_part[i]=0;
+    nelement_part=size;
+  }
+  element_part[*element-1]=nparts;
+}
+
+static ITG part_number(ITG e){
+  return (e<nelement_part)?element_part[e]:0;
+}
+
+static void write_part_names(FILE *f){
+
+  /* field data "1=PLATE 2=BOLT .."; a card without ELSET has no name */
+
+  ITG i;
+  int k;
+  char text[120];
+
+  fprintf(f,"      <Array type=\"String\" Name=\"part_names\" "
+	  "NumberOfTuples=\"1\" format=\"ascii\">\n");
+  for(i=0;i<nparts;i++){
+    snprintf(text,sizeof(text),"%d=%s ",(int)(i+1),part_names[i]);
+    for(k=0;text[k]!='\0';k++) fprintf(f,"%d ",(unsigned char)text[k]);
+    fprintf(f,"\n");
+  }
+  fprintf(f,"0\n      </Array>\n");
+}
 
 /* The results contain a strain record per composite element, not the layers;
    these are recovered at output with the material data of the last call of
@@ -643,8 +705,11 @@ static void write_point_array(FILE *f,VtuArray *a,VtuModel *m,ITG *elements,
       continue;
     }
     if(a->kind==A_CONTACT){
-      for(j=0;j<nope;j++)
-	out[j]=(float)m->contact[6*(m->kon[m->ipkon[e]+j]-1)+a->layer];
+      for(j=0;j<nope;j++){
+	double *value=&m->contact[6*(m->kon[m->ipkon[e]+j]-1)];
+	out[j]=(float)((a->layer<6)?value[a->layer]:
+		       sqrt(value[1]*value[1]+value[2]*value[2]));
+      }
       fwrite(out,4,nope,f);
       continue;
     }
@@ -1222,7 +1287,9 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
     failed=1;
     goto cleanup;
   }
-  fprintf(f,"<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\">\n<UnstructuredGrid><FieldData><DataArray type=\"Float64\" Name=\"TimeValue\" NumberOfTuples=\"1\" format=\"ascii\">%.10g</DataArray><DataArray type=\"Int32\" Name=\"STEP\" NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray><DataArray type=\"Int32\" Name=\"%s\" NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray></FieldData>\n",*time,(int)*istep,(*mode>=0)?"MODE":"INCREMENT",(int)((*mode>=0)?*mode+1:*iinc));
+  fprintf(f,"<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\">\n<UnstructuredGrid><FieldData><DataArray type=\"Float64\" Name=\"TimeValue\" NumberOfTuples=\"1\" format=\"ascii\">%.10g</DataArray><DataArray type=\"Int32\" Name=\"STEP\" NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray><DataArray type=\"Int32\" Name=\"%s\" NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray>",*time,(int)*istep,(*mode>=0)?"MODE":"INCREMENT",(int)((*mode>=0)?*mode+1:*iinc));
+  if(r->labels&VTU_PART) write_part_names(f);
+  fprintf(f,"</FieldData>\n");
   fprintf(f,"<Piece NumberOfPoints=\"%d\" NumberOfCells=\"%d\"><PointData Vectors=\"U\"><DataArray type=\"Float32\" Name=\"U\" NumberOfComponents=\"3\" format=\"ascii\">",(int)npoints,(int)ncells);
   for(i=0;i<npoints;i++) fprintf(f," %.8g %.8g %.8g",disp[3*i],disp[3*i+1],disp[3*i+2]);
   fprintf(f,"</DataArray><DataArray type=\"Int32\" Name=\"NODE\" format=\"ascii\">");
@@ -1237,6 +1304,10 @@ static int write_beam_vtu(VtuRequest *r,VtuModel *m,ITG *beams,ITG nbeams,
   }
   fprintf(f,"</PointData><CellData><DataArray type=\"Int32\" Name=\"ELEMENT\" format=\"ascii\">");
   for(i=0;i<ncells;i++) fprintf(f," %d",(int)cell_element[i]);
+  if(r->labels&VTU_PART){
+    fprintf(f,"</DataArray><DataArray type=\"Int32\" Name=\"part_id\" format=\"ascii\">");
+    for(i=0;i<ncells;i++) fprintf(f," %d",(int)part_number(cell_element[i]-1));
+  }
   fprintf(f,"</DataArray></CellData><Points><DataArray type=\"Float32\" NumberOfComponents=\"3\" format=\"ascii\">");
   for(i=0;i<npoints;i++) fprintf(f," %.8g %.8g %.8g",xyz[3*i],xyz[3*i+1],xyz[3*i+2]);
   fprintf(f,"</DataArray></Points><Cells><DataArray type=\"Int32\" Name=\"connectivity\" format=\"ascii\">");
@@ -1446,7 +1517,8 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
       }
     }
 
-    /* contact: nodal values, layer is the component in contact_values */
+    /* contact: nodal values, layer is the component in contact_values,
+       6 the magnitude of the slip */
 
     if((m.contact!=NULL)&&(r->labels&(VTU_CSTR|VTU_CDIS))){
       if(r->labels&VTU_CSTR){
@@ -1458,6 +1530,7 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
 	add_array(arrays,&narrays,"COPEN",A_CONTACT,0,0,1);
 	add_array(arrays,&narrays,"CSLIP1",A_CONTACT,1,0,1);
 	add_array(arrays,&narrays,"CSLIP2",A_CONTACT,2,0,1);
+	add_array(arrays,&narrays,"CSLIP",A_CONTACT,6,0,1);
       }
       if(!r->told_contact){
 	int found=0;
@@ -1522,6 +1595,7 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
 	    "NumberOfTuples=\"1\" format=\"ascii\">%d</DataArray>\n",*time,(int)*istep,
 	    (*mode>=0)?"MODE":"INCREMENT",(int)((*mode>=0)?*mode+1:*iinc));
     if(narrays>npoint_arrays) write_mode_legend(f,criteria,ncriteria);
+    if(r->labels&VTU_PART) write_part_names(f);
     fprintf(f,"    </FieldData>\n    <Piece NumberOfPoints=\"%llu\" NumberOfCells=\"%lld\">\n"
 	    "      <PointData Vectors=\"U\">\n",(unsigned long long)npoints,
 	    (long long)ncells);
@@ -1536,6 +1610,11 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
     fprintf(f,"        <DataArray type=\"Int32\" Name=\"NPLIES\" "
 	    "format=\"appended\" offset=\"%llu\"/>\n",(unsigned long long)offset);
     offset+=8+4*(uint64_t)ncells;
+    if(r->labels&VTU_PART){
+      fprintf(f,"        <DataArray type=\"Int32\" Name=\"part_id\" "
+	      "format=\"appended\" offset=\"%llu\"/>\n",(unsigned long long)offset);
+      offset+=8+4*(uint64_t)ncells;
+    }
     fprintf(f,"      </CellData>\n      <Points>\n"
 	    "        <DataArray type=\"Float32\" NumberOfComponents=\"3\" "
 	    "format=\"appended\" offset=\"%llu\"/>\n      </Points>\n"
@@ -1569,6 +1648,12 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
     }
     for(i=nelements;i<ncells;i++) ints[i]=0;
     fwrite(&bytes,8,1,f);fwrite(ints,4,ncells,f);
+    if(r->labels&VTU_PART){
+      for(i=0;i<nelements;i++) ints[i]=(int32_t)part_number(elements[i]);
+      for(i=0;i<nbushes;i++)
+	ints[nelements+nspiders+i]=(int32_t)part_number(bushes[i]);
+      fwrite(&bytes,8,1,f);fwrite(ints,4,ncells,f);
+    }
     SFREE(ints);
 
     bytes=12*npoints;

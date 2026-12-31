@@ -25,10 +25,10 @@
 !     also with the nodal means
 !
 !     *EL VTU,ELSET=..,FREQUENCY=..
-!     S,SBEAM,E,UR,URMAX,CSTR,CDIS
+!     S,SBEAM,E,UR,URMAX,CSTR,CDIS,PART
 !
 !     labels: 1=S, 2=E, 4=UR, 8=URMAX, 16=SBEAM, 32=CSTR,
-!     64=CDIS, added up
+!     64=CDIS, 128=PART, added up
 !
       implicit none
 !
@@ -117,11 +117,13 @@
             labels=ior(labels,32)
           elseif(textpart(ii)(1:5).eq.'CDIS ') then
             labels=ior(labels,64)
+          elseif(textpart(ii)(1:5).eq.'PART ') then
+            labels=ior(labels,128)
           elseif(textpart(ii)(1:1).ne.' ') then
             write(*,*) '*WARNING reading *EL VTU: label not recognized:'
             write(*,*) '         ',textpart(ii)(1:20)
             write(*,*) '         available: S, SBEAM, E, UR, URMAX,'
-            write(*,*) '         CSTR, CDIS'
+            write(*,*) '         CSTR, CDIS, PART'
             call inputwarning(inpc,ipoinpc,iline,"*EL VTU%")
           endif
         enddo

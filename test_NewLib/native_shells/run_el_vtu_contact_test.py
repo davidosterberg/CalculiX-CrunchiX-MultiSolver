@@ -4,9 +4,9 @@
 A small block is pressed onto a larger one, whose top is the slave surface, so
 that a part of the slave nodes is not in contact.
 
-* In every frame CPRESS, CSHEAR1/2, COPEN and CSLIP1/2 are those of the CONTACT
-  block of the .frd file, for face-to-face (hard, tied, C3D8 and C3D10),
-  node-to-face and mortar contact.
+* In every frame CPRESS, CSHEAR1/2, COPEN and CSLIP1/2 (and the magnitude CSLIP of
+  the latter) are those of the CONTACT block of the .frd file, for face-to-face
+  (hard, tied, C3D8 and C3D10), node-to-face and mortar contact.
 * CPRESS is NaN away from the slave surface, and zero at slave nodes without
   contact, where the opening is NaN.
 * Uniform pressure equals the normal stress; compression is positive.
@@ -29,7 +29,7 @@ from run_native_laminate_test import read_vtu
 
 FACE = {"C3D8": ("S1", "S2")}  # bottom and top of the brick
 STRESSES = {"CPRESS": 3, "CSHEAR1": 4, "CSHEAR2": 5}
-RELATIVE = {"COPEN": 0, "CSLIP1": 1, "CSLIP2": 2}
+RELATIVE = {"COPEN": 0, "CSLIP1": 1, "CSLIP2": 2, "CSLIP": 6}
 CONTACT = {**STRESSES, **RELATIVE}
 BASIC = ["U", "NODE", "THICKNESS", "S", "S_MISES", "S_AVG", "S_AVG_MISES", "ELEMENT", "NPLIES", "points",
          "connectivity", "offsets", "types"]
@@ -127,7 +127,7 @@ def calculate(exe: Path, folder: Path, job: str, lines: list[str]) -> str:
 
 
 def frd_contact(path: Path) -> list[dict[int, list[float]]]:
-    """The CONTACT blocks of an ascii .frd file, one for every frame."""
+    """The CONTACT blocks of an ascii .frd file, one for every frame, with the magnitude of the slip."""
     blocks: list[dict[int, list[float]]] = []
     active = False
     for line in path.read_text().splitlines():
@@ -138,7 +138,8 @@ def frd_contact(path: Path) -> list[dict[int, list[float]]]:
         elif line.startswith(" -5") and active:
             continue
         elif line.startswith(" -1") and active:
-            blocks[-1][int(line[3:13])] = [float(line[k:k + 12]) for k in range(13, 85, 12)]
+            row = [float(line[k:k + 12]) for k in range(13, 85, 12)]
+            blocks[-1][int(line[3:13])] = row + [math.hypot(row[1], row[2])]
         elif line.startswith(" -3"):
             active = False
     return blocks
@@ -167,7 +168,7 @@ def compare(folder: Path, job: str, slave: set[int], count: int) -> tuple[float,
             assert parts == 1 and len(values) == len(nodes), name
             size = max([abs(r[column]) for r in block.values()] + [1e-30])
             for node, value in zip(nodes, values):
-                expected = block.get(node, [0.0] * 6)[column]
+                expected = block.get(node, [0.0] * 7)[column]
                 if node not in slave:
                     good = math.isnan(value) and expected == 0.0
                 elif node in missing:
@@ -189,7 +190,8 @@ def against_frd(exe: Path, folder: Path) -> None:
         pressure, closed, open_ = compare(folder, job, set(low.nodes(True)), 4)
         data, _ = read_vtu(frames(folder, f"{job}_elements")[-1])
         shear = max(abs(v) for v in data["CSHEAR1"][1] if not math.isnan(v))
-        check(pressure > 1.0 and shear > 0.1 and closed > 0 and (open_ > 0) == (contact != MORTAR)
+        slip = max(v for v in data["CSLIP"][1] if not math.isnan(v))
+        check(pressure > 1.0 and shear > 0.1 and slip > 1e-6 and closed > 0 and (open_ > 0) == (contact != MORTAR)
               and set(BASIC + list(CONTACT)) == set(data),
               f"{job}: {kind}, {contact.lower()}: contact arrays are those of the .frd file, pressure up to "
               f"{pressure:.0f}, {closed} points of slave nodes in contact, {open_} without")
