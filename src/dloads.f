@@ -57,7 +57,6 @@
       isector=0
       submodel=.false.
       iglobstep=0
-      edgeload=.false.
       surface=.false.
 !     
       if(istep.lt.1) then
@@ -71,7 +70,10 @@
         if((textpart(i)(1:6).eq.'OP=NEW').and.(.not.dload_flag)) then
           do j=1,nload
             if((sideload(j)(1:1).eq.'P').or.
-     &           (sideload(j)(1:1).eq.'I')) then
+     &           (sideload(j)(1:1).eq.'I').or.
+     &           (sideload(j)(1:2).eq.'BX').or.
+     &           (sideload(j)(1:2).eq.'BY').or.
+     &           (sideload(j)(1:2).eq.'BZ')) then
               sideload(j)(3:4)='  '
               xload(1,j)=0.d0
             endif
@@ -236,6 +238,10 @@
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)
         if((istat.lt.0).or.(key.eq.1)) return
+!
+!     an EDNOR label only applies to its own line
+!
+        edgeload=.false.
 !     
         read(textpart(2)(1:20),'(a20)',iostat=istat) label
 !     
@@ -375,6 +381,8 @@ c     BernhardiEnd
               if(label(1:2).eq.'P2') label(1:2)='P5'
             elseif((lakon(l)(1:1).eq.'S').or.
      &             (lakon(l)(1:3).eq.'US3').or.
+     &             ((lakon(l)(1:3).eq.'M3D').and.
+     &              (label(1:1).eq.'P')).or.
      &             (lakon(l)(7:7).eq.'L')) then
 c     BernhardiStart
               if(label(1:6).eq.'EDNOR1') then
@@ -392,6 +400,12 @@ c     BernhardiStart
               elseif(label(1:1).eq.'I') then
                 label(1:2)='I1'
                 if(interfaceload.le.0) interfaceload=1
+              elseif(label(1:1).eq.'B') then
+!
+!               body forces (BX, BY, BZ) are volumetric loads: they
+!               are integrated over the expanded element
+!
+                continue
               elseif(ielform(l).eq.0) then
                 label(1:2)='P1'
               endif
@@ -411,6 +425,14 @@ c     BernhardiStart
                 xxmagnitude=xmagnitude/thickness
               endif
 c     BernhardiEnd
+            endif
+            if(label(1:2).eq.'P ') then
+              write(*,*) '*ERROR reading *DLOAD: label P without'
+              write(*,*) '       face number can only be used for'
+              write(*,*) '       shell and membrane elements'
+              call inputerror(inpc,ipoinpc,iline,
+     &             "*DLOAD%",ier)
+              return
             endif
             if(lc.ne.1) then
               jsector=isector+maxsectors
@@ -495,6 +517,8 @@ c     BernhardiEnd
               if(label(1:2).eq.'P2') label(1:2)='P5'
             elseif((lakon(l)(1:1).eq.'S').or.
      &             (lakon(l)(1:3).eq.'US3').or.
+     &             ((lakon(l)(1:3).eq.'M3D').and.
+     &              (label(1:1).eq.'P')).or.
      &             (lakon(l)(7:7).eq.'L')) then
 c     BernhardiStart
               if(label(1:6).eq.'EDNOR1') then
@@ -512,10 +536,24 @@ c     BernhardiStart
               elseif(label(1:1).eq.'I') then
                 label(1:2)='I1'
                 if(interfaceload.le.0) interfaceload=1
+              elseif(label(1:1).eq.'B') then
+!
+!               body forces (BX, BY, BZ) are volumetric loads: they
+!               are integrated over the expanded element
+!
+                continue
               elseif(ielform(l).eq.0) then
                 label(1:2)='P1'
               endif
 c     BernhardiEnd
+            endif
+            if(label(1:2).eq.'P ') then
+              write(*,*) '*ERROR reading *DLOAD: label P without'
+              write(*,*) '       face number can only be used for'
+              write(*,*) '       shell and membrane elements'
+              call inputerror(inpc,ipoinpc,iline,
+     &             "*DLOAD%",ier)
+              return
             endif
 !     
             do j=istartset(i),iendset(i)

@@ -30,8 +30,12 @@
 !
       integer ogden,hyperfoam,taylor
 !
+      integer ieq1,ieq2,ieq3
+!
+      real*8 sdev(3,3),qeq(3,3),emeq,ceq1,ceq2,coefeq
+!
       integer nelconst,kode,kk(84),i,j,k,l,m,nt,icmd,istart,iend,
-     &  nc,n,ithermal(*),ii,jj,mm,neig,ncmat_
+     &  nc,n,ithermal(*),ii,jj,mm,neig,ncmat_,j1,j2
 !
       real*8 elconloc(*),stiff(*),emec(*),didc(3,3,3),
      &  d2idc2(3,3,3,3,3),dibdc(3,3,3),d2ibdc2(3,3,3,3,3),dudc(3,3),
@@ -39,7 +43,8 @@
      &  d2lbdc2(3,3,3,3,3),v1,v2,v3,c(3,3),cinv(3,3),d(3,3),djth,
      &  coef,bb,cc,cm,cn,tt,pi,dd,al(3),v1b,v2b,v3b,
      &  alb(3),beta(*),v33,v36,all(3),term,stre(*),total,coefa,
-     &  coefb,coefd,coefm,constant(21)
+     &  coefb,coefd,coefm,constant(21),em,s11,s22,s33,ald(3),
+     &  sd(3,3),ss(3,3),pr(3,3,3),d2c
 !
       kk=(/1,1,1,1,1,1,2,2,2,2,2,2,1,1,3,3,2,2,3,3,3,3,3,3,
      &  1,1,1,2,2,2,1,2,3,3,1,2,1,2,1,2,1,1,1,3,2,2,1,3,3,3,1,3,
@@ -122,6 +127,10 @@ c      if(icmd.eq.1) then
 !     major loop
 !
       do ii=istart,iend
+!
+!        neig is set for the Ogden and the hyperfoam form below
+!
+         neig=3
 !
 !        calculation of the Green deformation tensor for the total
 !        strain and the thermal strain
@@ -271,8 +280,20 @@ c      if(icmd.eq.1) then
 !
             neig=3
 !
-            bb=v2-v1*v1/3.d0
-            cc=-2.d0*v1**3/27.d0+v1*v2/3.d0-v3
+!           bb=v2-v1*v1/3 and cc=-2*v1**3/27+v1*v2/3-v3 are
+!           the invariants of the deviator of c; they are computed
+!           from the deviatoric strain, so that they keep their
+!           digits when the stretches are nearly equal
+!
+            em=(emec(1)+emec(2)+emec(3))/3.d0
+            s11=2.d0*(emec(1)-em)
+            s22=2.d0*(emec(2)-em)
+            s33=2.d0*(emec(3)-em)
+            bb=-(s11*s11+s22*s22+s33*s33)/2.d0
+     &         -(c(1,2)*c(1,2)+c(1,3)*c(1,3)+c(2,3)*c(2,3))
+            cc=-s11*(s22*s33-c(2,3)*c(2,3))
+     &         +c(1,2)*(c(1,2)*s33-c(1,3)*c(2,3))
+     &         -c(1,3)*(c(1,2)*c(2,3)-c(1,3)*s22)
             if(dabs(bb).le.1.d-10) then
                if(dabs(cc).gt.1.d-10) then
                   al(1)=-cc**(1.d0/3.d0)
@@ -306,10 +327,69 @@ c      if(icmd.eq.1) then
                al(2)=cm*al(2)
                al(3)=cm*al(3)
             endif
+!
+!           ald(i) are the eigenvalues of the deviator of c;
+!           all(i)=6*al(i)**5-4*v1*al(i)**3+2*al(i)*v2 (times dd) is
+!           2*al(i) times the product of the differences of the
+!           eigenvalues of c, and is formed as such
+!
             do i=1,3
+               ald(i)=al(i)
                al(i)=dsqrt(al(i)+v1/3.d0)
-               all(i)=(6.d0*al(i)**5-4.d0*v1*al(i)**3+2.d0*al(i)*v2)*dd
             enddo
+            do i=1,3
+               j1=mod(i,3)+1
+               j2=mod(i+1,3)+1
+               all(i)=2.d0*al(i)*(ald(i)-ald(j1))*(ald(i)-ald(j2))*dd
+            enddo
+!
+!           for equal stretches the derivatives of the single
+!           stretches below miss part of the derivatives of a sum
+!           of functions of the stretches; this is corrected in the
+!           Ogden and the hyperfoam form (neig=1: stress and
+!           stiffness, neig=2: stiffness), using the deviator sdev
+!           of c (computed from the strain to keep its digits) and,
+!           for neig=2, the projection qeq onto the plane of the two
+!           equal stretches; ceq1 is the eigenvalue of c of the
+!           single stretch, ceq2 the one of the two equal stretches
+!
+            if(neig.ne.3) then
+               emeq=(emec(1)+emec(2)+emec(3))/3.d0
+               do i=1,3
+                  sdev(i,i)=2.d0*(emec(i)-emeq)
+               enddo
+               sdev(1,2)=c(1,2)
+               sdev(1,3)=c(1,3)
+               sdev(2,3)=c(2,3)
+               sdev(2,1)=sdev(1,2)
+               sdev(3,1)=sdev(1,3)
+               sdev(3,2)=sdev(2,3)
+            endif
+            ceq1=0.d0
+            ceq2=0.d0
+            if(neig.eq.2) then
+               ieq1=3
+               ieq2=1
+               ieq3=2
+               if(dabs(al(1)-al(3)).lt.dabs(al(ieq2)-al(ieq3))) then
+                  ieq1=2
+                  ieq2=1
+                  ieq3=3
+               endif
+               if(dabs(al(2)-al(3)).lt.dabs(al(ieq2)-al(ieq3))) then
+                  ieq1=1
+                  ieq2=2
+                  ieq3=3
+               endif
+               ceq1=al(ieq1)**2
+               ceq2=(al(ieq2)**2+al(ieq3)**2)/2.d0
+               do l=1,3
+                  do k=1,3
+                     qeq(k,l)=d(k,l)-(sdev(k,l)-(ceq2-v1/3.d0)*d(k,l))
+     &                    /(ceq1-ceq2)
+                  enddo
+               enddo
+            endif
 !
 !        first derivative of the principal stretches w.r.t. c(k,l)
 !
@@ -317,11 +397,33 @@ c      if(icmd.eq.1) then
 !
 !              three different principal stretches
 !
+!              al(i)**4*didc(k,l,1)-al(i)**2*didc(k,l,2)+didc(k,l,3)
+!              is (c-c_j*I)*(c-c_k*I), c_j and c_k the other two
+!              eigenvalues of c; it is formed with the deviator sd of
+!              c and its eigenvalues ald
+!
+               sd(1,1)=s11
+               sd(2,2)=s22
+               sd(3,3)=s33
+               sd(1,2)=c(1,2)
+               sd(1,3)=c(1,3)
+               sd(2,3)=c(2,3)
+               sd(2,1)=sd(1,2)
+               sd(3,1)=sd(1,3)
+               sd(3,2)=sd(2,3)
+               do l=1,3
+                  do k=1,l
+                     ss(k,l)=sd(k,1)*sd(1,l)+sd(k,2)*sd(2,l)
+     &                    +sd(k,3)*sd(3,l)
+                  enddo
+               enddo
                do i=1,3
+                  j1=mod(i,3)+1
+                  j2=mod(i+1,3)+1
                   do l=1,3
                      do k=1,l
-                        dldc(k,l,i)=(al(i)**4*didc(k,l,1)
-     &                       -al(i)**2*didc(k,l,2)+didc(k,l,3))/all(i)
+                        dldc(k,l,i)=(ss(k,l)-(ald(j1)+ald(j2))*sd(k,l)
+     &                       +ald(j1)*ald(j2)*d(k,l))/all(i)
                      enddo
                   enddo
                enddo
@@ -345,7 +447,7 @@ c      if(icmd.eq.1) then
                      do k=1,l
                         dldc(k,l,i)=(dcos(tt+(i-1)*2.d0*pi/3.d0)*
      &                    (2.d0*v1*didc(k,l,1)-3.d0*didc(k,l,2))/
-     &                    (3.d0*dsqrt(v1*v1-3.d0*v2))+didc(k,l,1)/3.d0)/
+     &                    (3.d0*dsqrt(-3.d0*bb))+didc(k,l,1)/3.d0)/
      &                    (2.d0*al(i))
                      enddo
                   enddo
@@ -358,9 +460,25 @@ c      if(icmd.eq.1) then
             if(icmd.ne.3) then
                if(neig.eq.3) then
 !
-!              three different principal stretches
+!              three different principal stretches: the second
+!              derivative of the eigenvalue c_i=al(i)**2 of c is the
+!              sum over j.ne.i of (P_i x P_j + P_j x P_i)/(c_i-c_j)
+!              (symmetric products of the eigenprojections
+!              P_i=2*al(i)*dldc(.,.,i)); it keeps its digits for
+!              nearly equal stretches. Then
+!              d2ldc2=(d2c-2*dldc*dldc)/(2*al(i))
 !
                   do i=1,3
+                     do l=1,3
+                        do k=1,l
+                           pr(k,l,i)=2.d0*al(i)*dldc(k,l,i)
+                           pr(l,k,i)=pr(k,l,i)
+                        enddo
+                     enddo
+                  enddo
+                  do i=1,3
+                     j1=mod(i,3)+1
+                     j2=mod(i+1,3)+1
                      nt=0
                      do j=1,21
                         k=kk(nt+1)
@@ -368,17 +486,14 @@ c      if(icmd.eq.1) then
                         m=kk(nt+3)
                         n=kk(nt+4)
                         nt=nt+4
-                        d2ldc2(k,l,m,n,i)=(-30.d0*al(i)**4
-     &                    *dldc(k,l,i)*dldc(m,n,i)+al(i)**4
-     &                    *d2idc2(k,l,m,n,1)
-     &                    +4.d0*al(i)**3*(didc(k,l,1)*dldc(m,n,i)
-     &                    +didc(m,n,1)
-     &                    *dldc(k,l,i))+12.d0*v1*al(i)**2*dldc(k,l,i)*
-     &                    dldc(m,n,i)-d2idc2(k,l,m,n,2)*al(i)**2-2.d0
-     &                    *al(i)*
-     &                    didc(k,l,2)*dldc(m,n,i)-2.d0*v2*dldc(k,l,i)*
-     &                    dldc(m,n,i)-2.d0*al(i)*didc(m,n,2)*dldc(k,l,i)
-     &                    +d2idc2(k,l,m,n,3))/all(i)
+                        d2c=(pr(k,m,i)*pr(l,n,j1)+pr(k,n,i)*pr(l,m,j1)
+     &                      +pr(k,m,j1)*pr(l,n,i)+pr(k,n,j1)*pr(l,m,i))
+     &                      /(2.d0*(ald(i)-ald(j1)))
+     &                     +(pr(k,m,i)*pr(l,n,j2)+pr(k,n,i)*pr(l,m,j2)
+     &                      +pr(k,m,j2)*pr(l,n,i)+pr(k,n,j2)*pr(l,m,i))
+     &                      /(2.d0*(ald(i)-ald(j2)))
+                        d2ldc2(k,l,m,n,i)=(d2c-2.d0*dldc(k,l,i)
+     &                       *dldc(m,n,i))/(2.d0*al(i))
                      enddo
                   enddo
                elseif(neig.eq.1) then
@@ -412,10 +527,10 @@ c      if(icmd.eq.1) then
                         d2ldc2(k,l,m,n,i)=(dcos(tt+(i-1)*2.d0*pi/3.d0)*
      &                   (-(2.d0*v1*didc(k,l,1)-3.d0*didc(k,l,2))*
      &                    (2.d0*v1*didc(m,n,1)-3.d0*didc(m,n,2))/
-     &                    (6.d0*(v1*v1-3.d0*v2)**1.5d0)+
+     &                    (6.d0*(-3.d0*bb)**1.5d0)+
      &                    (2.d0*didc(k,l,1)*didc(m,n,1)+2.d0*v1*
      &                     d2idc2(k,l,m,n,1)-3.d0*d2idc2(k,l,m,n,2))/
-     &                     (3.d0*dsqrt(v1*v1-3.d0*v2)))
+     &                     (3.d0*dsqrt(-3.d0*bb)))
      &                     +d2idc2(k,l,m,n,1)/3.d0)/(2.d0*al(i))-
      &                     dldc(k,l,i)*dldc(m,n,i)/al(i)
                      enddo
@@ -647,6 +762,25 @@ c      if(icmd.eq.1) then
                enddo
             enddo
 !
+!        three equal principal stretches (neig=1): each stretch was
+!        taken as sqrt(v1/3), which drops the term of second order
+!        in the deviator sdev of c from the sum of the
+!        stretches**alpha; its first derivative is added
+!
+            if(neig.eq.1) then
+               do m=1,nelconst
+                  coefa=constant(2*m)
+                  coefm=constant(2*m-1)
+                  coefeq=coefm*(coefa-2.d0)/(2.d0*coefa)*v36**coefa*
+     &                 (v1/3.d0)**(coefa/2.d0-2.d0)
+                  do l=1,3
+                     do k=1,l
+                        dudc(k,l)=dudc(k,l)+coefeq*sdev(k,l)
+                     enddo
+                  enddo
+               enddo
+            endif
+!
 !        tangent stiffness matrix
 !        second derivative of U w.r.t. c(k,l) and c(m,n)
 !
@@ -688,6 +822,47 @@ c      if(icmd.eq.1) then
      &                    *(v3b-1.d0)**(2*mm-1)*d2ibdc2(k,l,m,n,3)
                   enddo
                enddo
+!
+!              equal principal stretches: correction of the second
+!              derivative of the sum of the stretches**alpha
+!              (neig=1: three equal stretches, see the stress above;
+!              neig=2: the shear in the plane of the two equal
+!              stretches, with the second derivative and the divided
+!              difference of the first derivative of c**(alpha/2))
+!
+               if(neig.ne.3) then
+                  do mm=1,nelconst
+                     coefa=constant(2*mm)
+                     coefm=constant(2*mm-1)
+                     if(neig.eq.1) then
+                        coefeq=coefm*(coefa-2.d0)/(2.d0*coefa)*
+     &                       (v1/3.d0)**(coefa/2.d0-2.d0)
+                     else
+                        coefeq=coefm*(coefa-2.d0)/(2.d0*coefa)*
+     &                       ceq2**(coefa/2.d0-2.d0)-coefm/coefa*
+     &                       (ceq1**(coefa/2.d0-1.d0)
+     &                       -ceq2**(coefa/2.d0-1.d0))/(ceq1-ceq2)
+                     endif
+                     coefeq=coefeq*v36**coefa
+                     nt=0
+                     do jj=1,21
+                        k=kk(nt+1)
+                        l=kk(nt+2)
+                        m=kk(nt+3)
+                        n=kk(nt+4)
+                        nt=nt+4
+                        if(neig.eq.1) then
+                           d2udc2(k,l,m,n)=d2udc2(k,l,m,n)+coefeq*
+     &                          ((d(k,m)*d(l,n)+d(k,n)*d(l,m))/2.d0
+     &                          -d(k,l)*d(m,n)/3.d0)
+                        else
+                           d2udc2(k,l,m,n)=d2udc2(k,l,m,n)+coefeq*
+     &                          ((qeq(k,m)*qeq(l,n)+qeq(k,n)*qeq(l,m))
+     &                          /2.d0-qeq(k,l)*qeq(m,n)/2.d0)
+                        endif
+                     enddo
+                  enddo
+               endif
             endif
          endif
 !
@@ -773,6 +948,25 @@ c      if(icmd.eq.1) then
                enddo
             enddo
 !
+!        three equal principal stretches (neig=1): each stretch was
+!        taken as sqrt(v1/3), which drops the term of second order
+!        in the deviator sdev of c from the sum of the
+!        stretches**alpha; its first derivative is added
+!
+            if(neig.eq.1) then
+               do m=1,nelconst
+                  coefa=constant(2*m)
+                  coefm=constant(2*m-1)
+                  coefeq=coefm*(coefa-2.d0)/(2.d0*coefa)*
+     &                 (v1/3.d0)**(coefa/2.d0-2.d0)
+                  do l=1,3
+                     do k=1,l
+                        dudc(k,l)=dudc(k,l)+coefeq*sdev(k,l)
+                     enddo
+                  enddo
+               enddo
+            endif
+!
 !        tangent stiffness matrix
 !        second derivative of U w.r.t. c(k,l) and c(m,n)
 !
@@ -812,6 +1006,46 @@ c      if(icmd.eq.1) then
      &                    *d2ibdc2(k,l,m,n,3))
                   enddo
                enddo
+!
+!              equal principal stretches: correction of the second
+!              derivative of the sum of the stretches**alpha
+!              (neig=1: three equal stretches, see the stress above;
+!              neig=2: the shear in the plane of the two equal
+!              stretches, with the second derivative and the divided
+!              difference of the first derivative of c**(alpha/2))
+!
+               if(neig.ne.3) then
+                  do mm=1,nelconst
+                     coefa=constant(2*mm)
+                     coefm=constant(2*mm-1)
+                     if(neig.eq.1) then
+                        coefeq=coefm*(coefa-2.d0)/(2.d0*coefa)*
+     &                       (v1/3.d0)**(coefa/2.d0-2.d0)
+                     else
+                        coefeq=coefm*(coefa-2.d0)/(2.d0*coefa)*
+     &                       ceq2**(coefa/2.d0-2.d0)-coefm/coefa*
+     &                       (ceq1**(coefa/2.d0-1.d0)
+     &                       -ceq2**(coefa/2.d0-1.d0))/(ceq1-ceq2)
+                     endif
+                     nt=0
+                     do jj=1,21
+                        k=kk(nt+1)
+                        l=kk(nt+2)
+                        m=kk(nt+3)
+                        n=kk(nt+4)
+                        nt=nt+4
+                        if(neig.eq.1) then
+                           d2udc2(k,l,m,n)=d2udc2(k,l,m,n)+coefeq*
+     &                          ((d(k,m)*d(l,n)+d(k,n)*d(l,m))/2.d0
+     &                          -d(k,l)*d(m,n)/3.d0)
+                        else
+                           d2udc2(k,l,m,n)=d2udc2(k,l,m,n)+coefeq*
+     &                          ((qeq(k,m)*qeq(l,n)+qeq(k,n)*qeq(l,m))
+     &                          /2.d0-qeq(k,l)*qeq(m,n)/2.d0)
+                        endif
+                     enddo
+                  enddo
+               endif
             endif
          endif
 !

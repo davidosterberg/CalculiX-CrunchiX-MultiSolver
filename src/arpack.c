@@ -48,6 +48,74 @@
 #include "accelerate_solver.h"
 #endif
 
+/* dneupd returns the eigenvalues of a nonsymmetric problem in no
+   defined order. They are sorted here, together with the eigenmodes,
+   in ascending order of their size, as arpackcs.c does for cyclic
+   symmetry. A complex conjugate pair (di!=0) is stored by dneupd in
+   two consecutive columns of z (real and imaginary part of the
+   eigenmode) and is moved as one block. Nothing is changed if the
+   eigenvalues are already in ascending order. */
+
+static void sortnonsymev(double *d,double *di,double *z,ITG nev,ITG neq){
+
+  ITG i,j,k,l,nblock=0,sorted=1,kflag=2,*istart=NULL,*isize=NULL,
+    *iperm=NULL;
+
+  double *size=NULL,*dstorage=NULL,*distorage=NULL,*zstorage=NULL;
+
+  NNEW(istart,ITG,nev);
+  NNEW(isize,ITG,nev);
+  NNEW(size,double,nev);
+
+  /* blocks consisting of one real eigenvalue or one complex
+     conjugate pair; a pair cut off by nev is a block of one */
+
+  i=0;
+  while(i<nev){
+    istart[nblock]=i;
+    if((di[i]!=0.)&&(i+1<nev)){isize[nblock]=2;}else{isize[nblock]=1;}
+    size[nblock]=sqrt(d[i]*d[i]+di[i]*di[i]);
+    if((nblock>0)&&(size[nblock]<size[nblock-1])) sorted=0;
+    i+=isize[nblock];
+    nblock++;
+  }
+
+  if(sorted==0){
+    printf(" Eigenfrequencies are not in ascending order; sorting;\n\n");
+
+    /* sorting the blocks; iperm[i] is the block which comes i-th */
+
+    NNEW(iperm,ITG,nblock);
+    for(i=0;i<nblock;i++){iperm[i]=i;}
+    FORTRAN(dsort,(size,iperm,&nblock,&kflag));
+
+    /* reordering the eigenvalues and eigenmodes */
+
+    NNEW(dstorage,double,nev);
+    NNEW(distorage,double,nev);
+    NNEW(zstorage,double,(long long)nev*neq);
+    k=0;
+    for(i=0;i<nblock;i++){
+      for(j=0;j<isize[iperm[i]];j++){
+        l=istart[iperm[i]]+j;
+        dstorage[k]=d[l];
+        distorage[k]=di[l];
+        memcpy(&zstorage[(long long)k*neq],&z[(long long)l*neq],
+               sizeof(double)*neq);
+        k++;
+      }
+    }
+    memcpy(d,dstorage,sizeof(double)*nev);
+    memcpy(di,distorage,sizeof(double)*nev);
+    memcpy(z,zstorage,sizeof(double)*(long long)nev*neq);
+    SFREE(dstorage);SFREE(distorage);SFREE(zstorage);SFREE(iperm);
+  }
+
+  SFREE(istart);SFREE(isize);SFREE(size);
+
+  return;
+}
+
 void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 	    ITG *ielform,
 	    ITG *ne, 
@@ -115,6 +183,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     *epn=NULL,*fnr=NULL,*fni=NULL,*emn=NULL,*emeini=NULL,
     *xstateini=NULL,*xstiff=NULL,*stiini=NULL,*vini=NULL,freq,*stx=NULL,
     *enern=NULL,*xstaten=NULL,*eei=NULL,*enerini=NULL,*fnext=NULL,
+    *enersav=NULL,
     *physcon=NULL,*qfx=NULL,*qfn=NULL,tol,fmin,fmax,pi,*cgr=NULL,
     *xloadold=NULL,reltime=1.,*vr=NULL,*vi=NULL,*stnr=NULL,*stni=NULL,
     *vmax=NULL,*stnmax=NULL,*springarea=NULL,*eenmax=NULL,
@@ -401,6 +470,14 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     NNEW(qfx,double,3*mi[0]**ne);
   }
   NNEW(inum,ITG,*nk);
+
+  /* the eigenmodes do not change the internal energy of the
+     model: it is restored after the loop over the modes */
+
+  if(*nener==1){
+    NNEW(enersav,double,2*mi[0]**ne);
+    memcpy(&enersav[0],&ener[0],sizeof(double)*2*mi[0]**ne);
+  }
 
   /* following fields are needed if *ener==1 or kode<-100 */
     
@@ -955,6 +1032,11 @@ arpack_restart:
 		      workev,bmat,&neq[1],which,&nev,&tol,resid,
 		      &ncv,z,&ldz,iparam,ipntr,workd,workl,&lworkl,&info));
       SFREE(workev);
+
+      /* sorting the eigenvalues and eigenmodes in ascending order */
+
+      sortnonsymev(d,di,z,nev,neq[1]);
+
       NNEW(dc,double,2*nev);
       
       /* storing as complex number and taking the square root */
@@ -1328,6 +1410,11 @@ arpack_restart:
 	xstate[k]=xstateini[k];
       }	  
     }
+  }
+
+  if(*nener==1){
+    memcpy(&ener[0],&enersav[0],sizeof(double)*2*mi[0]**ne);
+    SFREE(enersav);
   }
 
   if(iprestrsav!=0){*iprestr=iprestrsav;}

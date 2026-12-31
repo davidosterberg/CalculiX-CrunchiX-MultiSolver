@@ -90,7 +90,6 @@ void massless(ITG *kslav,ITG *lslav,ITG *ktot,ITG *ltot,double *au,double *ad,
 #endif
     }else if(*isolver==8){
 #ifdef PASTIX
-      pastix_solve_cp(qb,neqtot,&symmetryflag,&nrhs);
 #endif
     }else if(*isolver==9){
 #ifdef MUMPS
@@ -659,7 +658,6 @@ void massless(ITG *kslav,ITG *lslav,ITG *ktot,ITG *ltot,double *au,double *ad,
 #endif
       }else if(*isolver==8){
 #ifdef PASTIX
-	pastix_solve_cp(qb,neqtot,&symmetryflag,&nrhs);
 #endif
       }else if(*isolver==9){
 #ifdef MUMPS

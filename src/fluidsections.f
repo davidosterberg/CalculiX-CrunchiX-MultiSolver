@@ -57,6 +57,8 @@
 !     
       typename='
      &'
+      material=' '
+      nconstants=-1
 !     
       do i=2,n
         if(textpart(i)(1:9).eq.'MATERIAL=') then
@@ -485,6 +487,11 @@ C     ndprop=20
           elname='RCVL   '
         else if(typename(15:23).eq.'NONLINEAR')then
           elname='RCVN   '
+        else
+          write(*,*) '*ERROR reading *FLUID SECTION: ',typename
+          write(*,*) '       is an unknown fluid section type'
+          ier=1
+          return
         endif
         ndprop=6
 !     
@@ -503,12 +510,24 @@ C     ndprop=20
         elseif(typename(7:12).eq.'FORCED') then
           elname='VOFO   '
           ndprop=10
+        else
+          write(*,*) '*ERROR reading *FLUID SECTION: ',typename
+          write(*,*) '       is an unknown fluid section type'
+          ier=1
+          return
         endif
 !     
       elseif(typename(1:1).eq.' ') then
         elname='       '
         ndprop=0
       elseif(typename(1:1).eq.'U') then
+        if(nconstants.lt.0) then
+          write(*,*) '*ERROR reading *FLUID SECTION: user element ',
+     &         typename(1:7)
+          write(*,*) '       needs a CONSTANTS parameter'
+          ier=1
+          return
+        endif
         elname(1:7)=typename(1:7)
         ndprop=nconstants
       else
@@ -891,26 +910,26 @@ c     enddo
 !     
 !     gas type elements used for liquids are labeled with LP
 !     
-            if((liquid.and.(lakon(ialset(j))(2:3).eq.'RE')).or.
-     &           (liquid.and.(lakon(ialset(j))(2:3).eq.'OR'))) 
-     &           lakon(ialset(j))(2:3)='LP'
+            if((liquid.and.(lakon(k)(2:3).eq.'RE')).or.
+     &           (liquid.and.(lakon(k)(2:3).eq.'OR'))) 
+     &           lakon(k)(2:3)='LP'
 !     
-            if(liquid.and.(lakon(ialset(j))(2:3).eq.'VO')) then
-              lakon(ialset(j))(2:3)='LP'
-              if(lakon(ialset(j))(4:5).eq.'FR') then 
-                lakon(ialset(j))(4:5)='VF'
-              else if(lakon(ialset(j))(4:5).eq.'FO') then 
-                lakon(ialset(j))(4:5)='VS'
+            if(liquid.and.(lakon(k)(2:3).eq.'VO')) then
+              lakon(k)(2:3)='LP'
+              if(lakon(k)(4:5).eq.'FR') then 
+                lakon(k)(4:5)='VF'
+              else if(lakon(k)(4:5).eq.'FO') then 
+                lakon(k)(4:5)='VS'
               endif
             endif
 !     
-            if(liquid.and.((lakon(ialset(j))(4:5).eq.'BG').or.
-     &           (lakon(ialset(j))(4:5).eq.'BT').or.
-     &           (lakon(ialset(j))(4:5).eq.'MA').or.
-     &           (lakon(ialset(j))(4:5).eq.'MM').or.
-     &           (lakon(ialset(j))(4:5).eq.'PA').or.
-     &           (lakon(ialset(j))(4:5).eq.'PM').or.
-     &           (lakon(ialset(j))(4:5).eq.'PN'))) then
+            if(liquid.and.((lakon(k)(4:5).eq.'BG').or.
+     &           (lakon(k)(4:5).eq.'BT').or.
+     &           (lakon(k)(4:5).eq.'MA').or.
+     &           (lakon(k)(4:5).eq.'MM').or.
+     &           (lakon(k)(4:5).eq.'PA').or.
+     &           (lakon(k)(4:5).eq.'PM').or.
+     &           (lakon(k)(4:5).eq.'PN'))) then
               write(*,*) ''
               write(*,*)'*ERROR reading *FLUID SECTION: element ',k,
      &             ' is no valid incompressible orifice element.'
