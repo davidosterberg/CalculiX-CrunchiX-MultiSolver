@@ -426,7 +426,10 @@ c     BernhardiStart
               endif
 c     BernhardiEnd
             endif
-            if(label(1:2).eq.'P ') then
+!
+!           native shells (ielform.ne.0) keep the label P
+!
+            if((label(1:2).eq.'P ').and.(ielform(l).eq.0)) then
               write(*,*) '*ERROR reading *DLOAD: label P without'
               write(*,*) '       face number can only be used for'
               write(*,*) '       shell and membrane elements'
@@ -547,7 +550,10 @@ c     BernhardiStart
               endif
 c     BernhardiEnd
             endif
-            if(label(1:2).eq.'P ') then
+!
+!           native shells (ielform.ne.0) keep the label P
+!
+            if((label(1:2).eq.'P ').and.(ielform(l).eq.0)) then
               write(*,*) '*ERROR reading *DLOAD: label P without'
               write(*,*) '       face number can only be used for'
               write(*,*) '       shell and membrane elements'

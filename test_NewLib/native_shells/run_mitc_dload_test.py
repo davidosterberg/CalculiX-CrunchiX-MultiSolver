@@ -101,9 +101,10 @@ def displacements(dat: str) -> dict[int, list[float]]:
 
 
 def run(executable: Path, folder: Path, kind: str, label: str,
-        nlgeom: bool) -> dict[int, list[float]]:
-    job = f"{kind.lower()}_{label.lower()}_{'nl' if nlgeom else 'lin'}"
-    (folder / f"{job}.inp").write_text(deck(kind, label, nlgeom))
+        nlgeom: bool, target: str = "E") -> dict[int, list[float]]:
+    job = f"{kind.lower()}_{label.lower()}_{'nl' if nlgeom else 'lin'}_{target.lower()}"
+    text = deck(kind, label, nlgeom).replace(f"\nE,{label},", f"\n{target},{label},")
+    (folder / f"{job}.inp").write_text(text)
     proc = subprocess.run([str(executable), job], cwd=folder,
                           capture_output=True, text=True, check=False)
     if proc.returncode or "Job finished" not in proc.stdout:
@@ -163,6 +164,8 @@ def main() -> int:
         folder = Path(temp)
         for kind in ("S3", "S4"):
             p = run(exe, folder, kind, "P", False)
+            if run(exe, folder, kind, "P", False, "1") != p:
+                raise AssertionError(f"{kind} P on an element number and on a set differ")
             p1 = run(exe, folder, kind, "P1", False)
             p2 = run(exe, folder, kind, "P2", False)
             if max(abs(row[2]) for row in p.values()) < 1.e-8:
