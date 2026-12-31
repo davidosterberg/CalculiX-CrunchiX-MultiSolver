@@ -24240,8 +24240,8 @@ displaced with the centre-line displacement U; their rotation is not shown.
 PART writes the integer cell data \verb+part_id+. The \htmlref{*ELEMENT}{element}
 cards are numbered from 1 in the order of the input deck (including files read
 with *INCLUDE), and the elements of a card get its number. Two cards are two parts,
-also if they have the same ELSET. The field data string \verb+part_names+ lists the
-number and the ELSET of every card, e.g. \verb+1=PLATE 2=BOLT+; the name is empty
+also if they have the same ELSET. The field data array \verb+part_names+ has one string
+per card with its number and ELSET, e.g. \verb+1=PLATE+; the name is empty
 if the card has no ELSET. Sets defined with *ELSET have no influence. Rigid-body
 spider lines have part\_id 0, as have all elements after a \htmlref{*RESTART,READ}{restart},
 since the restart file does not contain the *ELEMENT cards. In ParaView, color

@@ -268,7 +268,8 @@ and rigid-body spiders can be shown as lines; UBUSH does not supply stress or
 strain results.
 
 `PART` adds the integer cell data `part_id`: every `*ELEMENT` card is a part, numbered
-from 1 in deck order. The field data `part_names` maps the numbers to `ELSET` names.
+from 1 in deck order. The field data `part_names` maps the numbers to `ELSET` names,
+one string per part.
 
 `CSTR` adds the contact pressure `CPRESS` and shear `CSHEAR1`, `CSHEAR2`, and
 `CDIS` the opening `COPEN` and slip `CSLIP1`, `CSLIP2` (magnitude `CSLIP`), as in the `CONTACT` block

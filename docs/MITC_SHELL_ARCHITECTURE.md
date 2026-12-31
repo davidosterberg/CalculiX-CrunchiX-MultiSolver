@@ -629,7 +629,8 @@ the step counts.
   `URMAX` takes 12 bytes per element, `UR` 16 per ply and element.
 - `PART` writes the integer cell data `part_id`, the number of the `*ELEMENT` card in
   the order of the deck; the field data `part_names` lists the numbers and `ELSET`
-  names. Spider lines, and all elements after a restart, have `part_id` 0.
+  names, one string per part (ParaView repeats single-valued field data in every
+  tooltip). Spider lines, and all elements after a restart, have `part_id` 0.
 - `CSTR` writes `CPRESS`, `CSHEAR1`, `CSHEAR2` and `CDIS` writes `COPEN`, `CSLIP1`,
   `CSLIP2`, the nodal values of the `CONTACT` block of the `.frd` file, and `CSLIP`,
   the magnitude of the net (not accumulated) slip. Only slave

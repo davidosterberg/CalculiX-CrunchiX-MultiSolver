@@ -107,20 +107,22 @@ static ITG part_number(ITG e){
 
 static void write_part_names(FILE *f){
 
-  /* field data "1=PLATE 2=BOLT .."; a card without ELSET has no name */
+  /* field data "1=PLATE","2=BOLT",..; a card without ELSET has no name.
+     One string per part: ParaView shows field data with a single value in
+     the tooltip of every point and cell */
 
   ITG i;
   int k;
   char text[120];
 
   fprintf(f,"      <Array type=\"String\" Name=\"part_names\" "
-	  "NumberOfTuples=\"1\" format=\"ascii\">\n");
+	  "NumberOfTuples=\"%d\" format=\"ascii\">\n",(int)nparts);
   for(i=0;i<nparts;i++){
-    snprintf(text,sizeof(text),"%d=%s ",(int)(i+1),part_names[i]);
+    snprintf(text,sizeof(text),"%d=%s",(int)(i+1),part_names[i]);
     for(k=0;text[k]!='\0';k++) fprintf(f,"%d ",(unsigned char)text[k]);
-    fprintf(f,"\n");
+    fprintf(f,"0\n");
   }
-  fprintf(f,"0\n      </Array>\n");
+  fprintf(f,"      </Array>\n");
 }
 
 /* The results contain a strain record per composite element, not the layers;

@@ -51,10 +51,13 @@ def step(output: list[str]) -> list[str]:
 
 def names(path: Path) -> list[str] | None:
     text = path.read_bytes().split(b"<AppendedData")[0].decode()
-    found = re.search(r'Name="part_names"[^>]*>([^<]*)<', text)
+    found = re.search(r'Name="part_names" NumberOfTuples="(\d+)"[^>]*>([^<]*)<', text)
     if not found:
         return None
-    entries = bytes(int(v) for v in found.group(1).split() if v != "0").decode().split(" ")[:-1]
+    # One string per part, not one for all: ParaView shows single values in its tooltip
+    entries = bytes(int(v) for v in found.group(2).split()).decode().split("\0")
+    if entries.pop() != "" or len(entries) != int(found.group(1)):
+        raise AssertionError((found.group(1), entries))
     if [e.split("=")[0] for e in entries] != [str(k + 1) for k in range(len(entries))]:
         raise AssertionError(entries)
     return [e.split("=")[1] for e in entries]
