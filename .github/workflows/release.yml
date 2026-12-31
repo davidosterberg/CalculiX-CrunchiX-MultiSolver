@@ -1,9 +1,7 @@
 name: Release Prebuilt Binaries
 
+# Manual only: nothing runs on GitHub after a push, a tag or a pull request.
 on:
-  push:
-    tags:
-      - 'v*-multisolver-*'
   workflow_dispatch:
     inputs:
       release_tag:

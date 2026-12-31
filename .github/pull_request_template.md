@@ -23,8 +23,7 @@ Fixes #
 
 ## CI Notes
 
-- Pull requests to `main` automatically run the official CalculiX verification suite across macOS (Accelerate), Linux x64/ARM64 (MUMPS, PARDISO, SPOOLES), and Windows MSYS2 (MUMPS), with zero-regression checks against `test_NewLib/ci_known_failures/`.
-- First-time contributor PRs require a maintainer to approve the workflow run before CI executes.
+- No CI runs automatically. Run the verification suite locally as described in `docs/VALIDATION.md` and state the result here.
 
 ## AI-Assisted Contribution Disclosure (Optional)
 
