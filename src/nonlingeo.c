@@ -277,7 +277,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     intpointvart,*jqbi=NULL,*irowbi=NULL,*jqib=NULL,*irowib=NULL,
     idispfrdonly,*inumcp=NULL,nmethodold=*nmethod,*inoel=NULL,
      materialchange=0,pressurecheckeveryinc=0,experimentalsettingsvalid=1,
-     legacypressurecheck=0,pressurecheckeligible=0,
+     legacypressurecheck=0,pressurecheckeligible=0,lastincrement=0,
       nonlinear_diagnostics=0,nonlinear_diagnostic_vectors=0,
       maxpressurerecoveries=1,pressurerecoveries=0;
   double newton_relaxation_factor=1.,correction_translation_norm,
@@ -3815,6 +3815,9 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	   for face-to-face contact
 	   only done at the end of a step */
 
+	/* theta and dtheta are advanced before the ratio is used */
+
+	lastincrement=(1.-theta-dtheta<=1.e-6);
 	if(*mortar==1){
 	  FORTRAN(negativepressure,(&ne0,ne,mi,stx,ielmat,elcon,
 				     ncmat_,ntmat_,&legacypressurecheck,
@@ -4159,7 +4162,7 @@ mitc3p_bubble_cutback:
       if(*ithermal!=2){
 	if(negpres==1) negpres=0;
 	if(pressurerecoveries<maxpressurerecoveries){
-	    if((*mortar==1)&&((1.-theta-dtheta<=1.e-6)||pressurecheckeveryinc)&&
+	    if((*mortar==1)&&(lastincrement||pressurecheckeveryinc)&&
 	     (legacypressurecheck ? itruecontact==1 : pressurecheckeligible>0)){
 	    printf(" pressure ratio (smallest/largest pressure over eligible contact areas) =%e\n\n",pressureratio);
 	      if(pressureratio<pressureratiothreshold){
@@ -4168,7 +4171,7 @@ mitc3p_bubble_cutback:
 	      ccx_nldiag_pressure_recovery(jobnamec,*istep,iinc,
 					   pressurerecoveries,pressureratio,pressureratiothreshold);
 	      negpres=1;
-	      if(1.-theta-dtheta<=1.e-6){
+	      if(lastincrement){
 	        theta=1.-1.e-6;dtheta=1.e-6;
 	      }else{
 	        dtheta=dtime/(*tper);
