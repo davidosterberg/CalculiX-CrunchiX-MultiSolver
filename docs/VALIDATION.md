@@ -102,6 +102,7 @@ Not every deck matches the reference files, even with plain CalculiX 2.24: on Li
 ```bash
 python3 test_NewLib/run_official_testsuite.py --solvers MUMPS \
   --known-failures test_NewLib/ci_known_failures/upstream.txt \
+  --known-failures test_NewLib/ci_known_failures/enhanced.txt \
   --known-failures test_NewLib/ci_known_failures/ubuntu-24.04-mumps.txt
 ```
 

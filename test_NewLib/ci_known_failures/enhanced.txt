@@ -1,0 +1,26 @@
+# CalculiX Enhanced: decks whose output differs from the reference by design, or without a reference.
+# Used in every job together with upstream.txt.
+#
+# The .dat file labels the real and the imaginary part of steady state dynamics results
+# (upstream PR #373), so it has more lines than the reference. The numbers were compared
+# block by block with plain CalculiX 2.24 (MultiSolver, Linux x86_64, MUMPS), which passes
+# all of these decks: identical.
+acou2 DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+beamdy10 DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+beamdy10bm DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+beamdy10dd DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+beamdy8 DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+beamdy9 DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+beamfstrucdamp DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+dashpot2 DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+dashpot3 DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+multistage DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+rotor3 DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+segststate DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+shellf DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+shellf2 DIFF extra lines REAL PART / IMAGINARY PART, values equal plain CalculiX 2.24
+#
+# Other
+beamprb DIFF three extra lines in the .frd: DISP has the rotations D4 to D6 (zero here); D1 to D3 equal the reference
+us3buckling_beam UNVERIFIED native US3 deck without a reference file
+us3buckling_plate UNVERIFIED native US3 deck without a reference file

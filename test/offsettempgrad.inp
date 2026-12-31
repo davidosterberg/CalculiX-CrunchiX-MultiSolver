@@ -49,6 +49,11 @@
 303, 20.0, 0.0, 0.5
 304, 20.0, 0.0, 0.75
 305, 20.0, 0.0, 1.0
+** The displacements of nodes 4 and 12 are not printed: the S8R element at
+** the free end has an in-plane hourglass mode, in which these midside nodes
+** move without resistance. The value depends on round-off.
+*NSET, NSET=NPLATEOUT
+1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 13
 *ELEMENT, TYPE=S8R, ELSET=EPLATE
 1, 1, 3, 11, 9, 2, 7, 10, 6
 2, 3, 5, 13, 11, 4, 8, 12, 7
@@ -98,7 +103,7 @@ NPLATE, 0., 0.
 NCOMP, 0., 0.
 NBEAM, 0., 0., 0.
 NCIRC, 0., 0., 0.
-*NODE PRINT, NSET=NPLATE
+*NODE PRINT, NSET=NPLATEOUT
 U
 *NODE PRINT, NSET=NCOMPOUT
 U
@@ -114,7 +119,7 @@ NPLATE, 10., 50.
 NCOMP, 10., 50.
 NBEAM, 20., 40., 80.
 NCIRC, 20., 40., 80.
-*NODE PRINT, NSET=NPLATE
+*NODE PRINT, NSET=NPLATEOUT
 U
 *NODE PRINT, NSET=NCOMPOUT
 U

@@ -13,6 +13,7 @@ same status, in the job's file:
 | File | Job |
 |:---|:---|
 | `upstream.txt` | Every job: decks on which plain CalculiX 2.24 differs too |
+| `enhanced.txt` | Every job: decks on which CalculiX Enhanced differs by design, or without a reference |
 | `arm64.txt` | macOS and Linux arm64 jobs: decks that differ on arm64 with every solver |
 | `macos-accelerate.txt` | macOS, Apple Accelerate |
 | `ubuntu-24.04-mumps.txt`, `ubuntu-24.04-pardiso.txt`, `ubuntu-24.04-spooles.txt` | Linux x86_64 |

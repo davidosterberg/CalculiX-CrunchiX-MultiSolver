@@ -55,6 +55,7 @@ jobs:
           python3 test_NewLib/run_official_testsuite.py --solvers ACCELERATE --threads-per-job 1 --max-workers $(sysctl -n hw.ncpu) \
             --timeout 180 \
             --known-failures test_NewLib/ci_known_failures/upstream.txt \
+            --known-failures test_NewLib/ci_known_failures/enhanced.txt \
             --known-failures test_NewLib/ci_known_failures/arm64.txt \
             --known-failures test_NewLib/ci_known_failures/macos-accelerate.txt \
             --write-known-failures nonpassing-macos-accelerate.txt 2>&1 | tee suite.log
@@ -165,6 +166,7 @@ jobs:
             --threads-per-job ${{ matrix.threads_per_job }} --max-workers $(nproc) \
             --timeout 180 \
             --known-failures test_NewLib/ci_known_failures/upstream.txt \
+            --known-failures test_NewLib/ci_known_failures/enhanced.txt \
             ${{ matrix.os == 'ubuntu-24.04-arm' && '--known-failures test_NewLib/ci_known_failures/arm64.txt' || '' }} \
             --known-failures test_NewLib/ci_known_failures/$JOB.txt \
             --write-known-failures nonpassing-$JOB.txt 2>&1 | tee suite.log
@@ -251,6 +253,7 @@ jobs:
           set +e
           python3 test_NewLib/run_official_testsuite.py --solvers "$SOLVER_FLAG" --timeout 180 \
             --known-failures test_NewLib/ci_known_failures/upstream.txt \
+            --known-failures test_NewLib/ci_known_failures/enhanced.txt \
             --known-failures test_NewLib/ci_known_failures/$JOB.txt \
             --write-known-failures nonpassing-$JOB.txt 2>&1 | tee suite.log
           STATUS=${PIPESTATUS[0]}
