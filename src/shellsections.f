@@ -571,7 +571,7 @@ c              offset(1,k)=offset1
      &             "*SHELL SECTION%",ier)
               return
             endif
-          elseif(nativecomposite) then
+          else
             iorientation=iorientation0
           endif
 !     
