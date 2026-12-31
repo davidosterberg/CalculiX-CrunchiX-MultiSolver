@@ -658,6 +658,14 @@ python test_NewLib/native_shells/run_mitc3p_restart_test.py \
   --ccx build/mitc3p/CalculiX.exe
 ```
 
+To check restarts of models with gaps in the element numbering (solids, beams,
+expanded and native shells), run:
+
+```bash
+python test_NewLib/native_shells/run_restart_element_gaps_test.py \
+  --ccx build/mitc3p/CalculiX.exe
+```
+
 Run the solver-level dynamics and stability checks with:
 
 ```bash
