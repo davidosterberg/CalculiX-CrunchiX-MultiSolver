@@ -713,12 +713,14 @@ int main(int argc,char *argv[])
 
     /* the restart file does not contain the shell formulation. Shells that are
        still S3 or S4 are native, all others were expanded into solids. Marking
-       them here stops a restart without .elstate file: it would drop them */
+       them here stops a restart without .elstate file: it would drop them.
+       strcmp1 cannot be used: the label of an unused element number consists
+       of null characters, which strcmp1 takes as equal to any string */
 
     if(element_state_restart_read){
       for(i=0;i<ne;i++){
-        if(strcmp1(&lakon[8*i],"S4 ")==0){ielform[i]=1;}
-        else if(strcmp1(&lakon[8*i],"S3 ")==0){ielform[i]=2;}
+        if(strncmp(&lakon[8*i],"S4 ",3)==0){ielform[i]=1;}
+        else if(strncmp(&lakon[8*i],"S3 ",3)==0){ielform[i]=2;}
       }
     }
 
