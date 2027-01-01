@@ -6,6 +6,7 @@ each editor or format.
 | Folder | Format | For |
 |---|---|---|
 | [`bat/`](bat/) | `.sublime-syntax` | [bat](https://github.com/sharkdp/bat); also the format of Sublime Text (not tested there) |
+| [`vscode/`](vscode/) | TextMate grammar in an extension | VS Code, with folding of cards and steps |
 
 ## bat
 
@@ -18,6 +19,20 @@ bat cache --build
 ```
 
 Then `bat model.inp`. For a deck with another extension: `bat -l inp model.inc`.
+
+## VS Code
+
+1. Open the command palette (Ctrl+Shift+P) and run
+   **Developer: Install Extension from Location...**
+2. Select the folder `tools/syntax/vscode`.
+3. Reload the window.
+
+The extension is used from that folder, so keep it there. If another extension
+also claims `.inp`, choose the language `CalculiX` in the status bar.
+
+A card folds down to its last data line, and a step down to the line before
+`*END STEP`. Comments just before a card stay with that card. Blocks of comment
+lines fold as well.
 
 ## What is highlighted
 
@@ -32,7 +47,8 @@ The colours depend on the theme.
 
 ## Keeping it up to date
 
-The names are lists in the syntax file. Update them when one of these changes:
+The names are lists in `bat/CalculiX.sublime-syntax`. Update them when one of
+these changes:
 
 | List | Source |
 |---|---|
@@ -40,6 +56,13 @@ The names are lists in the syntax file. Update them when one of these changes:
 | Output labels | `src/noelfiles.f`, `src/nodeprints.f`, `src/elprints.f`, `src/sectionprints.f`, `src/contactprints.f`, `src/elvtus.f` |
 | Load labels | `src/dloads.f`, `src/dfluxs.f`, `src/films.f`, `src/radiates.f` |
 | Settings | `src/nonlingeo.c`, `src/memlog.c` |
+
+The grammar for VS Code is generated from the same file. After a change, run this
+in this folder (needs PyYAML):
+
+```bash
+python3 make_textmate.py
+```
 
 ## Adding a format
 

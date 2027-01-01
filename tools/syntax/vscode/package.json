@@ -1,0 +1,31 @@
+{
+  "name": "calculix-syntax",
+  "displayName": "CalculiX input decks",
+  "description": "Syntax highlighting and folding of CalculiX Enhanced (ccxe) input decks",
+  "version": "0.1.0",
+  "publisher": "calculix-enhanced",
+  "license": "GPL-2.0-only",
+  "private": true,
+  "engines": { "vscode": "^1.60.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:calculix"],
+  "extensionKind": ["ui", "workspace"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "calculix",
+        "aliases": ["CalculiX"],
+        "extensions": [".inp"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "calculix",
+        "scopeName": "source.calculix",
+        "path": "./syntaxes/calculix.tmLanguage.json"
+      }
+    ]
+  }
+}
