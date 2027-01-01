@@ -1271,6 +1271,11 @@ int main(int argc,char *argv[])
       NNEW(ikmpcref,ITG,nmpc);memcpy(ikmpcref,ikmpc,sizeof(ITG)*nmpc);
     }
  
+    /* check whether the MPC's can be used with cyclic symmetry */
+
+    if(mcs>0) checkcyclicmpc(ipompc,nodempc,coefmpc,labmpc,&nmpc,ikmpc,ilmpc,
+			     ikboun,&nboun,cs,&mcs,ics,&istep);
+
     /* decascading MPC's only necessary if MPC's changed */
 
     if(((istep==1)||(ntrans>0)||(mpcend<0)||(nk!=nkold)||(nmpc!=nmpcold)||

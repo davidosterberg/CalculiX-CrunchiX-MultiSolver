@@ -589,6 +589,8 @@ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
   
   /* loop over the nodal diameters */
   
+  if(cs[2]>=1.) stopcyclicmpc();
+  
   for(nm=cs[1];nm<=cs[2];++nm){
       
     NNEW(ad,double,neq[1]);

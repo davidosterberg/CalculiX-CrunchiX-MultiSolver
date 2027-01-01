@@ -613,6 +613,12 @@ void FORTRAN(calinput_rfn,(double *co,char *filab,char *set,ITG *istartset,
 			   ITG *nk,ITG *nk_,ITG *ntie,char *tieset,
 			   ITG *iparentel,double *tietol));
 
+void checkcyclicmpc(ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
+		    ITG *nmpc,ITG *ikmpc,ITG *ilmpc,ITG *ikboun,ITG *nboun,
+		    double *cs,ITG *mcs,ITG *ics,ITG *istep);
+
+void stopcyclicmpc(void);
+
 void cascade(ITG *ipompc,double **coefmpcp,ITG **nodempcp,ITG *nmpc,
    ITG *mpcfree,ITG *nodeboun,ITG *ndirboun,ITG*nboun,ITG*ikmpc,
    ITG *ilmpc,ITG *ikboun,ITG *ilboun,ITG *mpcend,

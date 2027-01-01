@@ -55,6 +55,121 @@ static void cascade_cyclic_error(ITG node,ITG direction){
   FORTRAN(stop,());
 }
 
+/* check whether the phase shift of cyclic symmetry can be represented.
+
+   In a step with a nodal diameter larger than zero the shift is applied
+   (mafillsmcs.f, expand.c...) to
+   - all terms of a CYCLIC MPC
+   - the terms of a SUBCYCLIC MPC in a node on the independent side
+   Another MPC using nodes on the dependent side (which are replaced by
+   nodes on the independent side and need a shift) as well as nodes on the
+   independent side (no shift) does not fit in, nor does a MPC which is not
+   relabeled SUBCYCLIC by cascade.
+
+   This must be called before the MPC's are decascaded: afterwards both
+   kinds of terms cannot be distinguished any more. */
+
+static ITG cyclicmpcnode=0;
+
+/* kinds of independent terms of MPC i: bit 2*(number of shifts)+(node on
+   the independent side) */
+
+static ITG cyclicmpcterms(ITG i,ITG *kinds,ITG *ipompc,ITG *nodempc,
+			  double *coefmpc,char *labmpc,ITG *nmpc,ITG *ikmpc,
+			  ITG *ilmpc,ITG *ikboun,ITG *nboun,double *cs,
+			  ITG *mcs,ITG *ics){
+  ITG index,node,idof,id,ij,lprev,ilength,face,sub,
+    first=ipompc[i]-1,
+    cyclic=(strcmp1(&labmpc[20*i],"CYCLIC")==0),
+    subcyclic=(strcmp1(&labmpc[20*i],"SUBCYCLIC")==0);
+
+  if(kinds[i]>=0) return kinds[i];
+  kinds[i]=0;
+  
+  for(index=nodempc[3*first+2]-1;index>=0;index=nodempc[3*index+2]-1){
+    node=nodempc[3*index];
+
+    /* negligible terms; other components of the dependent node */
+    
+    if(fabs(coefmpc[index])<1.e-6*fabs(coefmpc[first])) continue;
+    if(cyclic&&(node==nodempc[3*first])) continue;
+    
+    idof=8*(node-1)+nodempc[3*index+1];
+    FORTRAN(nident,(ikboun,&idof,nboun,&id));
+    if((id>0)&&(ikboun[id-1]==idof)) continue;
+
+    FORTRAN(nident,(ikmpc,&idof,nmpc,&id));
+    if((id>0)&&(ikmpc[id-1]==idof)){
+      sub=cyclicmpcterms(ilmpc[id-1]-1,kinds,ipompc,nodempc,coefmpc,labmpc,
+			 nmpc,ikmpc,ilmpc,ikboun,nboun,cs,mcs,ics);
+      if(cyclic) sub=(4*sub&60)|(sub&48);
+    }else{
+      face=0;
+      for(ij=0;ij<*mcs;ij++){
+	lprev=cs[18*ij+13];
+	ilength=cs[18*ij+3];
+	FORTRAN(nident,(&ics[lprev],&node,&ilength,&id));
+	if((id>0)&&(ics[lprev+id-1]==node)) face=1;
+      }
+      sub=1<<(2*(cyclic||(subcyclic&&face))+face);
+    }
+    kinds[i]|=sub;
+  }
+  return kinds[i];
+}
+
+void checkcyclicmpc(ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
+		    ITG *nmpc,ITG *ikmpc,ITG *ilmpc,ITG *ikboun,ITG *nboun,
+		    double *cs,ITG *mcs,ITG *ics,ITG *istep){
+  ITG i,k,allowed,*kinds=NULL;
+
+  if(*istep==1) cyclicmpcnode=0;
+  
+  NNEW(kinds,ITG,*nmpc);
+  for(i=0;i<*nmpc;i++) kinds[i]=-1;
+  
+  for(i=0;(i<*nmpc)&&(cyclicmpcnode==0);i++){
+    if(nodempc[3*ipompc[i]-2]==0) continue;
+
+    /* the CYCLIC MPC's themselves, incl. those of a MULTISTAGE tie, are not
+       checked */
+    
+    if(strcmp1(&labmpc[20*i],"CYCLIC")==0) continue;
+    k=cyclicmpcterms(i,kinds,ipompc,nodempc,coefmpc,labmpc,nmpc,ikmpc,ilmpc,
+		     ikboun,nboun,cs,mcs,ics);
+    if((k>3)&&
+       ((strcmp1(&labmpc[20*i],"                    ")==0)||
+	(strcmp1(&labmpc[20*i],"SUBCYCLIC")==0))){
+
+      /* one shift on the independent side, none elsewhere */
+      
+      allowed=1|8;
+    }else{
+
+      /* no shift */
+      
+      allowed=1|2;
+    }
+    if(k&~allowed) cyclicmpcnode=nodempc[3*ipompc[i]-3];
+  }
+  SFREE(kinds);
+}
+
+/* to be called in a step with a nodal diameter larger than zero */
+
+void stopcyclicmpc(void){
+  if(cyclicmpcnode==0) return;
+  printf(" *ERROR: cyclic symmetry with nodal diameters larger than zero\n");
+  printf("        is not supported in combination with the equation,\n");
+  printf("        tie or coupling of dependent node %" ITGFORMAT ": it connects\n",
+	 cyclicmpcnode);
+  printf("        nodes on both cyclic symmetry faces, or its type does\n");
+  printf("        not allow nodes on the dependent face. For a tie, use at\n");
+  printf("        least two elements between these faces on the master\n");
+  printf("        side.\n\n");
+  FORTRAN(stop,());
+}
+
 void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 	     ITG *mpcfree, ITG *nodeboun, ITG *ndirboun, ITG*nboun, ITG*ikmpc,
 	     ITG *ilmpc, ITG *ikboun, ITG *ilboun, ITG *mpcend,
