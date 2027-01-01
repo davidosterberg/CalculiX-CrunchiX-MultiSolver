@@ -324,6 +324,24 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
+Three upstream crashes are corrected, checked by `test_NewLib/run_crashes_test.py`:
+
+- [#285](https://github.com/Dhondtguido/CalculiX/issues/285): plasticity, creep,
+  Mohr-Coulomb and user materials in `*BUCKLE`, `*STATIC,PERTURBATION`,
+  `*NO ANALYSIS`, `*MODAL DYNAMIC`, `*STEADY STATE DYNAMICS` and
+  `*COMPLEX FREQUENCY` steps. In these linear steps plastic materials are linear
+  elastic. The plastic and creep strains of previous steps are not part of the
+  response; they are kept for the steps which follow (`linearstate.f`,
+  `CalculiX.c`, `linstatic.c`, `arpackbu.c`, `dyna.c`, `steadystate.c`,
+  `complexfreq.c`, `expand.c`). SDV and PEEQ can be requested in these steps.
+- [#299](https://github.com/Dhondtguido/CalculiX/issues/299): `*MODAL DYNAMIC` with
+  nonlinear MPCs, as generated for shells, beams and rigid bodies. Their
+  coefficients are now constant during the step, as in the eigenmodes
+  (`dyna.c`).
+- [#317](https://github.com/Dhondtguido/CalculiX/issues/317): contact pairs which
+  together have more slave faces than expected from the mesh, for instance if a
+  whole surface is the slave of several pairs (`slavesize.f`, `inicont.c`).
+
 Two cases of cyclic symmetry with nodal diameters larger than zero are handled
 differently. In both, upstream uses a wrong phase shift without a message:
 
