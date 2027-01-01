@@ -1,0 +1,239 @@
+%YAML 1.2
+---
+# CalculiX / CalculiX Enhanced (ccxe) input decks; also usable for Abaqus decks.
+#
+# Follows the ccx parser (readinput.c, splitline.f, calinput.f):
+#  - upper/lower case and blanks are ignored: "*Node File" = "*NODEFILE"
+#  - a card ends at the end of its line; there is no continuation line
+#  - "**" is a comment only at the start of a line
+#  - more than 16 fields on a line is an error (the surplus is shown in red)
+# Cards which ccxe does not read (e.g. *PART, *ASSEMBLY) get another colour.
+#
+# After a change: bat cache --build
+name: CalculiX
+file_extensions:
+  - inp
+scope: source.calculix
+
+variables:
+  b: '[ \t]*'
+  # end of a card name or of a field
+  end: '(?=\s*(?:,|$))'
+  # start of a field
+  start: '(?<![^\s,=])'
+
+  step_cards: '(?:END{{b}}STEP|STEP)'
+
+  output_cards: |-
+    (?x:
+      (?:NODE|EL|CONTACT){{b}}(?:FILE|PRINT|OUTPUT) | ELEMENT{{b}}OUTPUT
+    | SECTION{{b}}PRINT | EL{{b}}VTU
+    )
+
+  load_cards: '(?:DLOAD|DSLOAD|DFLUX|FILM|RADIATE)'
+
+  option_cards: '(?:EXPERIMENTAL|COMPATIBILITY)'
+
+  other_cards: |-
+    (?x:
+      AMPLITUDE | BASE{{b}}MOTION | BEAM{{b}}(?:GENERAL{{b}})?SECTION
+    | BOUNDARYF? | BUCKLE | CFD | CFLUX
+    | CHANGE{{b}}(?:CONTACT{{b}}TYPE|FRICTION|MATERIAL|PLASTIC|SOLID{{b}}SECTION|SURFACE{{b}}BEHAVIOR)
+    | CLEARANCE | CLOAD | COMPLEX{{b}}FREQUENCY | CONDUCTIVITY | CONSTRAINT
+    | CONTACT{{b}}(?:DAMPING|PAIR) | CONTROLS | CORRELATION{{b}}LENGTH
+    | (?:UN)?COUPLED{{b}}TEMPERATURE{{b}}-{{b}}DISPLACEMENT | COUPLING
+    | CRACK{{b}}PROPAGATION | CREEP | CYCLIC{{b}}HARDENING
+    | CYCLIC{{b}}SYMMETRY{{b}}MODEL | DAMAGE{{b}}INITIATION | DAMPING | DASHPOT
+    | DEFORMATION{{b}}PLASTICITY | DENSITY | DEPVAR
+    | DESIGN{{b}}(?:RESPONSE|VARIABLES) | DISTRIBUTING(?:{{b}}COUPLING)?
+    | DISTRIBUTION(?:{{b}}TABLE)? | DYNAMIC | ELASTIC
+    | ELECTRICAL{{b}}CONDUCTIVITY | ELECTROMAGNETICS | ELEMENT | ELSET
+    | EQUATION | EXPANSION | FAIL{{b}}STRESS | FEASIBLE{{b}}DIRECTION | FILTER
+    | FLUID{{b}}(?:CONSTANTS|SECTION) | FREQUENCY | FRICTION
+    | GAP(?:{{b}}CONDUCTANCE|{{b}}HEAT{{b}}GENERATION)?
+    | GEOMETRIC{{b}}(?:CONSTRAINT|TOLERANCE) | GREEN | HCF
+    | HEAT{{b}}TRANSFER | HYPERELASTIC | HYPERFOAM | INCLUDE
+    | INITIAL{{b}}(?:CONDITIONS|MESH|STRAIN{{b}}INCREASE) | KINEMATIC
+    | MAGNETIC{{b}}PERMEABILITY | MASS(?:{{b}}FLOW)? | MATERIAL
+    | MATRIX{{b}}ASSEMBLE | MEMBRANE{{b}}SECTION
+    | MODAL{{b}}(?:DAMPING|DYNAMIC) | MODEL{{b}}CHANGE
+    | MOHR{{b}}COULOMB(?:{{b}}HARDENING)? | (?:NETWORK{{b}})?MPC
+    | NO{{b}}ANALYSIS | NODAL{{b}}THICKNESS | NODE | NORMAL | NSET
+    | OBJECTIVE | ORIENTATION | OUTPUT | PHYSICAL{{b}}CONSTANTS | PLASTIC
+    | PRE{{b}}-{{b}}TENSION{{b}}SECTION | RANDOM{{b}}FIELD
+    | RATE{{b}}DEPENDENT | REFINE{{b}}MESH | RESTART
+    | RETAINED{{b}}NODAL{{b}}DOFS | RIGID{{b}}BODY | ROBUST{{b}}DESIGN
+    | SELECT{{b}}CYCLIC{{b}}SYMMETRY{{b}}MODES | SENSITIVITY
+    | (?:SHELL|SOLID){{b}}SECTION | SPECIFIC{{b}}(?:GAS{{b}}CONSTANT|HEAT)
+    | SPRING | STATIC | STEADY{{b}}STATE{{b}}DYNAMICS | SUBMODEL
+    | SUBSTRUCTURE{{b}}(?:GENERATE|MATRIX{{b}}OUTPUT)
+    | SURFACE(?:{{b}}BEHAVIOR|{{b}}INTERACTION)? | TEMPERATURE | TIE
+    | TIME{{b}}POINTS | TRANSFORMF? | USE{{b}}REFINED{{b}}MESH
+    | USER{{b}}(?:ELEMENT|MATERIAL|SECTION) | VALUES{{b}}AT{{b}}INFINITY
+    | VIEW{{b}}FACTOR | VISCO
+    )
+
+  # *NODE/EL/CONTACT FILE and PRINT, *SECTION PRINT, *EL VTU
+  output_labels: |-
+    (?x:
+      A | CDIS | CE | CEEQ | CELS | CENT | CF | CFN | CFS | CNUM | COOR | CP
+    | CSTR | DEPF | DEPT | DRAG | DTF | DUCT | E | EBHE | ECD | ELKE | ELME
+    | ELSE | EMAS | EMFB | EMFE | ENER | ERR | EVOL | FLUX | HCRI | HER
+    | HFLF? | KEQ | MACH | MAXE | MAXS | MAXU | ME | MF | NOE | NT | PART
+    | PCON | PE | PEEQ | PHS | PNT? | POT | PRF | PSF? | PTF? | PU | RECU
+    | RFL? | RM | S | SBEAM | SDV | SEN | SF | SMID | SNEG | SOAREA | SOF
+    | SOM | SPOS | SVF | THE | TSF? | TTF? | TURB | U | UR | URALL | URMAX
+    | VF? | ZZS
+    )
+
+  load_labels: |-
+    (?x:
+      P[0-6]?(?:NU|NP|SM)? | B[XYZ](?:NU)? | BF(?:NU)? | EDNOR[1-4](?:NU)?
+    | GRAV | CENTRIF | NEWTON
+    | S[0-6]?(?:NU)? | S(?:POS|NEG)(?:NU)? | F[0-6]?(?:NU|FC)?
+    | F(?:POS|NEG)(?:NU)? | R[0-6]?(?:NU|CR|CRN)?
+    )
+
+  # settings of *EXPERIMENTAL and *COMPATIBILITY
+  options: |-
+    (?x:
+      COMPACT_ELEMENTS | MAX_PRESSURE_RECOVERY_INCREMENTS | MEMORY_LOG
+    | NEWTON_RELAXATION_FACTOR | NONLINEAR_DIAGNOSTICS
+    | NONLINEAR_DIAGNOSTIC_VECTORS | PRESSURE_CHECK_FREQUENCY | VERSION
+    )
+
+  file_parameters: '(?:FILE|INPUT|FILE{{b}}NAME|(?:MASS|STIFFNESS){{b}}FILE)'
+
+  # the value is a name chosen by the user
+  name_parameters: |-
+    (?x:
+      (?:GLOBAL{{b}})?ELSET | NSET | PIN{{b}}NSET | NAME | CONSTRAINT{{b}}NAME
+    | MATERIAL | MATRIX | ORIENTATION | SURFACE | INTERACTION | TIE | MASTER
+    | SLAVE | (?:(?:FILM|RADIATION){{b}})?AMPLITUDE | TIME{{b}}POINTS
+    | CAVITY | PARENT | TABLE | INSTANCE | PART
+    )
+
+contexts:
+  main:
+    - include: comments
+    - match: '(?i)^\s*(\*{{b}}HEADING){{end}}'
+      captures:
+        1: keyword.control.calculix
+      push: [heading, parameters]
+    - match: '(?i)^\s*(\*{{b}}{{step_cards}})(?=\s*(?:,|\*|$))'
+      captures:
+        1: entity.name.function.step.calculix
+      push: parameters
+    - match: '(?i)^\s*(\*{{b}}{{output_cards}}){{end}}'
+      captures:
+        1: keyword.control.calculix
+      push: [output, parameters]
+    - match: '(?i)^\s*(\*{{b}}{{load_cards}}){{end}}'
+      captures:
+        1: keyword.control.calculix
+      push: [load, parameters]
+    - match: '(?i)^\s*(\*{{b}}{{option_cards}}){{end}}'
+      captures:
+        1: keyword.control.calculix
+      push: [option, parameters]
+    # the parser only compares the start of most names: allow a plural
+    - match: '(?i)^\s*(\*{{b}}{{other_cards}}S?){{end}}'
+      captures:
+        1: keyword.control.calculix
+      push: parameters
+    - match: '^\s*(\*[^*,\r\n]*)'
+      captures:
+        1: storage.type.unknown-card.calculix
+      push: parameters
+    - include: data
+
+  comments:
+    - match: '^\s*\*\*.*$'
+      scope: comment.line.calculix
+
+  next_card:
+    - match: '^(?=\s*\*(?!\*))'
+      pop: true
+
+  heading:
+    - include: comments
+    - include: next_card
+    - match: '[^\r\n]+'
+      scope: string.unquoted.heading.calculix
+
+  output:
+    - include: comments
+    - include: next_card
+    - match: '(?i){{start}}{{output_labels}}{{end}}'
+      scope: support.constant.output.calculix
+    - include: data
+
+  load:
+    - include: comments
+    - include: next_card
+    # only after a comma: the first field is an element or a set
+    - match: '(?i)(,)\s*({{load_labels}}){{end}}'
+      captures:
+        1: punctuation.separator.calculix
+        2: support.constant.load.calculix
+    - include: data
+
+  option:
+    - include: comments
+    - include: next_card
+    - match: '(?i)^\s*({{options}})\s*(=)'
+      captures:
+        1: variable.parameter.calculix
+        2: keyword.operator.assignment.calculix
+    - match: '(?i){{start}}(?:ON|OFF|EVERY_INCREMENT|END_OF_STEP){{end}}'
+      scope: constant.language.calculix
+    - include: numbers
+    - include: separators
+
+  data:
+    - match: '^((?:[^,\r\n]*,){16})([\s,]*[^\s,][^\r\n]*)'
+      captures:
+        2: markup.deleted.too-many-fields.calculix
+    - include: numbers
+    - include: strings
+    - include: separators
+
+  parameters:
+    - match: '$'
+      pop: true
+    - match: '(?i){{start}}({{file_parameters}})\s*(=)\s*([^,\r\n]*)'
+      captures:
+        1: variable.parameter.calculix
+        2: keyword.operator.assignment.calculix
+        3: string.unquoted.file.calculix
+    - match: '(?i){{start}}({{name_parameters}})\s*(=)\s*([^,\r\n]*)'
+      captures:
+        1: variable.parameter.calculix
+        2: keyword.operator.assignment.calculix
+        3: string.unquoted.name.calculix
+    - match: '{{start}}([A-Za-z][\w \t-]*?)\s*(=)'
+      captures:
+        1: variable.parameter.calculix
+        2: keyword.operator.assignment.calculix
+    - include: numbers
+    - include: strings
+    # value of a parameter: TYPE=C3D20R, SOLVER=MUMPS, FORM=MITC
+    - match: '(?<==)\s*[^\s,=][^,=\r\n]*'
+      scope: constant.language.calculix
+    # parameter without a value: NLGEOM, GENERATE, PERTURBATION
+    - match: '{{start}}[A-Za-z][^,=\r\n]*'
+      scope: variable.parameter.calculix
+    - include: separators
+
+  # a whole field, so not the 2 in Set-2 or the 20 in C3D20
+  numbers:
+    - match: '{{start}}[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?{{end}}'
+      scope: constant.numeric.calculix
+
+  strings:
+    - match: '"[^"\r\n]*"'
+      scope: string.quoted.double.calculix
+
+  separators:
+    - match: ','
+      scope: punctuation.separator.calculix

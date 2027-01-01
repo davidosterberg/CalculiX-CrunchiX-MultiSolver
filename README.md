@@ -475,6 +475,7 @@ not changed.
 | [docs/NONLINEAR_DIAGNOSTICS.md](docs/NONLINEAR_DIAGNOSTICS.md) | Runtime diagnostics, contact-site data and interpretation |
 | [docs/CHANGES_VS_CCX.md](docs/CHANGES_VS_CCX.md) | Inherited MultiSolver changes, MUMPS options and upstream synchronization log |
 | [docs/MODERNIZATION.md](docs/MODERNIZATION.md) | Architecture and roadmap |
+| [tools/syntax/README.md](tools/syntax/README.md) | Syntax highlighting of input decks (bat) |
 | [CalculiX-CrunchiX-Benchmarks](https://github.com/carlomontec/CalculiX-CrunchiX-Benchmarks) | Benchmark models, runner, results, verification reports and studies (separate repository) |
 | [doc/](doc/) | Upstream CalculiX documentation (Dr. Dhondt) |
 
