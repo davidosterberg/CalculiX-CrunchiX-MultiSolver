@@ -572,6 +572,7 @@ mohrcoulombs.f \
 move.f \
 mpcadd.f \
 mpcrem.f \
+mpcsubtract.f \
 mpcs.f \
 msolve.f \
 msolve_struct.f \

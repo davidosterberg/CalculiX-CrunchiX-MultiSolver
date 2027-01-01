@@ -31,7 +31,7 @@
       implicit none
 !     
       logical boun_flag,user,massflowrate,fixed,submodel,lintemp,
-     &     master2d
+     &     master2d,found
 !     
       character*1 typeboun(*),type,inpc(*)
       character*20 labmpc(*),label
@@ -47,10 +47,14 @@
      &     ilmpc(*),nmpcold,id,idof,index1,ntrans,nk_,ipos,m,
      &     iline,ipol,inl,ipoinp(2,*),inp(3,*),nam_,namtot,namtot_,
      &     namta(3,*),idelay,nmethod,iperturb(*),lc,iaxial,ipoinpc(0:*),
-     &     ktrue,mi(*),iglobstep,iamplitudedefault,ier
+     &     ktrue,mi(*),iglobstep,iamplitudedefault,ier,nmpclist,impcspc,
+     &     idspc,nother,nothermin
 !     
       real*8 xboun(*),bounval,coefmpc(*),trab(7,*),co(3,*),amta(2,*),
      &     vold(0:mi(2),*),a,b,c,dd,d1,d2,temp1,temp2,gradient    
+!     
+      integer,dimension(:),allocatable::mpclist
+      integer,dimension(:,:),allocatable::nodeocc
 !     
       type='B'
       label='                    '
@@ -69,19 +73,51 @@
         if((textpart(i)(1:6).eq.'OP=NEW').and.(.not.boun_flag)) then
 !     
 !     spc's in nonglobal coordinates result in mpc's
-!     removing these mpc's
-!     necessary and sufficient condition for a MPC to be removed:
+!     removing these mpc's:
 !     - on the dependent side a node "a" corresponding to SPC "b"
 !     (no matter which DOF); SPC "b" is applied in direction "c" of
 !     node "a" and corresponds to node "d" to account for the
 !     inhomogeneous term
 !     - on the independent side a term for node "d" in direction "c".
 !     
+!     In a previous step such a MPC may have been substituted in other
+!     MPC's (equations, ties..., cf. cascade.c), which consequently
+!     contain node "d", too. They are not removed: the substitution is
+!     reversed.
+!     
           if(ntrans.gt.0) then
             nmpcold=nmpc
+!     
+!     mpclist: MPC's containing a node "d"
+!     nodeocc(k,d): number of these for direction k
+!     
+            allocate(mpclist(nmpc))
+            allocate(nodeocc(3,nk))
+            nodeocc=0
+            do j=1,nk
+              if(inotr(2,j).gt.0) nodeocc(1,inotr(2,j))=1
+            enddo
+            nmpclist=0
+            do j=1,nmpc
+              index1=ipompc(j)
+              do while(index1.ne.0)
+                if(nodeocc(1,nodempc(1,index1)).gt.0) then
+                  nmpclist=nmpclist+1
+                  mpclist(nmpclist)=j
+                  exit
+                endif
+                index1=nodempc(3,index1)
+              enddo
+            enddo
+            nodeocc=0
+            do j=1,nmpclist
+              call mpccount(mpclist(j),1,ipompc,nodempc,nodeocc)
+            enddo
+!     
             do j=1,nk
               if(inotr(2,j).gt.0) then
                 do k=1,3
+                  if(nodeocc(k,inotr(2,j)).eq.0) cycle
                   idof=8*(inotr(2,j)-1)+k
                   call nident(ikboun,idof,nboun,id)
                   if(id.gt.0) then
@@ -96,42 +132,80 @@
 !     since (j-1)*3+k might already be taken by another MPC, or
 !     the coefficient for this direction might be zero.
 !     
-                      loop: do l=1,3
+!     if another MPC with a dependent DOF in node j contains the
+!     term, too: the MPC of the SPC has the least number of terms in
+!     other nodes
+!     
+                      impcspc=0
+                      nothermin=0
+                      do l=1,3
                         idof=8*(j-1)+l
                         call nident(ikmpc,idof,nmpc,id)
-                        if(id.gt.0) then
-                          if(ikmpc(id).eq.idof) then
-                            index1=ipompc(ilmpc(id))
-                            if(index1.eq.0) cycle
-                            do
-                              if((nodempc(1,index1).eq.
-     &                             inotr(2,j)).and.
-     &                             (nodempc(2,index1).eq.k))
-     &                             then
-                                nodempc(3,index1)=mpcfree
-                                mpcfree=ipompc(ilmpc(id))
-                                ipompc(ilmpc(id))=0
-                                do m=id,nmpc-1
-                                  ikmpc(m)=ikmpc(m+1)
-                                  ilmpc(m)=ilmpc(m+1)
-                                enddo
-                                ikmpc(nmpc)=0
-                                ilmpc(nmpc)=0
-                                nmpc=nmpc-1
-                                exit
-                              endif
-                              index1=nodempc(3,index1)
-                              if(index1.eq.0) exit
-                            enddo
+                        if(id.eq.0) cycle
+                        if(ikmpc(id).ne.idof) cycle
+                        found=.false.
+                        nother=0
+                        index1=ipompc(ilmpc(id))
+                        do while(index1.ne.0)
+                          if(nodempc(1,index1).eq.inotr(2,j)) then
+                            if(nodempc(2,index1).eq.k) found=.true.
+                          elseif(nodempc(1,index1).ne.j) then
+                            nother=nother+1
                           endif
+                          index1=nodempc(3,index1)
+                        enddo
+                        if(.not.found) cycle
+                        if((impcspc.eq.0).or.
+     &                       (nother.lt.nothermin).or.
+     &                       ((nother.eq.nothermin).and.
+     &                       (ilmpc(id).gt.impcspc))) then
+                          impcspc=ilmpc(id)
+                          nothermin=nother
+                          idspc=id
                         endif
-                      enddo loop
+                      enddo
+                      if(impcspc.eq.0) cycle
+!     
+!     reversing the substitution in the other MPC's
+!     
+                      call mpccount(impcspc,-1,ipompc,nodempc,nodeocc)
+                      do m=1,nmpclist
+                        if(nodeocc(k,inotr(2,j)).eq.0) exit
+                        if(mpclist(m).eq.impcspc) cycle
+                        if(ipompc(mpclist(m)).eq.0) cycle
+                        call mpccount(mpclist(m),-1,ipompc,nodempc,
+     &                       nodeocc)
+                        call mpcsubtract(mpclist(m),impcspc,
+     &                       inotr(2,j),k,ipompc,nodempc,coefmpc,
+     &                       mpcfree)
+                        call mpccount(mpclist(m),1,ipompc,nodempc,
+     &                       nodeocc)
+                      enddo
+!     
+!     removing the MPC of the SPC
+!     
+                      index1=ipompc(impcspc)
+                      do while(nodempc(3,index1).ne.0)
+                        index1=nodempc(3,index1)
+                      enddo
+                      nodempc(3,index1)=mpcfree
+                      mpcfree=ipompc(impcspc)
+                      ipompc(impcspc)=0
+                      do m=idspc,nmpc-1
+                        ikmpc(m)=ikmpc(m+1)
+                        ilmpc(m)=ilmpc(m+1)
+                      enddo
+                      ikmpc(nmpc)=0
+                      ilmpc(nmpc)=0
+                      nmpc=nmpc-1
 !     
                     endif
                   endif
                 enddo
               endif
             enddo
+            deallocate(mpclist)
+            deallocate(nodeocc)
 !     
 !     getting rid of the superfluous lines in ipompc and labmpc
 !     
