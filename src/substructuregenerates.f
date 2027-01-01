@@ -46,6 +46,11 @@
          return
       endif
 !
+!     the matrix is that of a linear calculation
+!
+      if(iperturb(1).gt.1) iperturb(1)=0
+      iperturb(2)=0
+!
       if(istep.lt.1) then
          write(*,*) '*ERROR reading *SUBSTRUCTURE GENERATE:'
          write(*,*) '       *SUBSTRUCTURE GENERATE can only be used'

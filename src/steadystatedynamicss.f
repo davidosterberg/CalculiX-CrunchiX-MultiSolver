@@ -41,6 +41,7 @@
       real*8 fmin,fmax,bias,tmin,tmax,xmodal(*),cs(18,*),t0(*),t1(*)
 !
       iexpl=0
+      if(iperturb(1).gt.1) iperturb(1)=0
       iperturb(2)=0
       harmonic='YES'
       if(mcs.ne.0) then

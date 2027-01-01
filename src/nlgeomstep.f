@@ -17,39 +17,47 @@
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !     
       subroutine nlgeomstep(task,iperturb)
-!     
-!     The selection of NLGEOM remains active in all subsequent static
-!     steps. Linear procedures such as *FREQUENCY and *BUCKLE reset
-!     iperturb: the selection is kept here.
-!     
-!     task='START': start of the first step: nothing is selected
-!     task='STORE': *STEP card: store an active selection
-!     task='CLEAR': NLGEOM=NO
-!     task='APPLY': static or dynamic procedure: reactivate NLGEOM,
-!                   unless this is a perturbation step
-!     
+!
+!     a linear procedure (*FREQUENCY, *BUCKLE...) resets iperturb. This
+!     routine keeps the information which is needed again in a later
+!     static or direct dynamic step:
+!     - nonlinearities of the model (material, contact, nonlinear
+!       springs); they are known at the start of the first step
+!     - NLGEOM, which remains active until NLGEOM=NO
+!
+!     task: START: first step
+!           STORE: keep NLGEOM, if active
+!           CLEAR: NLGEOM=NO was selected
+!           APPLY: start of a static or direct dynamic procedure
+!
       implicit none
-!     
+!
+      logical nlgeom
+!
       character*5 task
-!     
-      integer iperturb(*),iperturbsav
-!     
-      save iperturbsav
-!     
-      data iperturbsav /0/
-!     
-      if((task.eq.'START').or.(task.eq.'CLEAR')) then
-        iperturbsav=0
+!
+      integer iperturb(*),iperturbmodel
+!
+      save iperturbmodel,nlgeom
+!
+      data iperturbmodel /0/
+      data nlgeom /.false./
+!
+      if(task.eq.'START') then
+        iperturbmodel=0
+        if(iperturb(1).ge.2) iperturbmodel=iperturb(1)
+        nlgeom=.false.
+      elseif(task.eq.'CLEAR') then
+        nlgeom=.false.
       elseif(task.eq.'STORE') then
-        if((iperturb(1).ge.2).and.(iperturb(2).eq.1)) then
-          iperturbsav=iperturb(1)
-        endif
-      elseif(task.eq.'APPLY') then
-        if((iperturbsav.ge.2).and.(iperturb(1).ne.1)) then
-          if(iperturb(1).lt.2) iperturb(1)=iperturbsav
+        if((iperturb(1).ge.2).and.(iperturb(2).eq.1)) nlgeom=.true.
+      elseif((task.eq.'APPLY').and.(iperturb(1).ne.1)) then
+        iperturb(1)=max(iperturb(1),iperturbmodel)
+        if(nlgeom) then
+          iperturb(1)=max(iperturb(1),2)
           iperturb(2)=1
         endif
       endif
-!     
+!
       return
       end

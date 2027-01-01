@@ -20,7 +20,7 @@
      &     plicon,nplicon,
      &     ncmat_,elcon,matname,irstrt,istep,istat,n,iline,ipol,
      &     inl,ipoinp,inp,nmat_,set,istartset,iendset,ialset,
-     &     nset,ielmat,ielorien,ipoinpc,mi,norien,orname,ier)
+     &     nset,ielmat,ielorien,ipoinpc,mi,norien,orname,ier,iperturb)
 !     
 !     reading the input deck: *SPRING
 !     
@@ -37,7 +37,8 @@
      &     n,key,i,nplicon(0:ntmat_,*),ncmat_,istat,istartset(*),id,
      &     iendset(*),irstrt(*),iline,ipol,inl,ipoinp(2,*),inp(3,*),
      &     ialset(*),ipos,nset,j,k,ielmat(mi(3),*),ielorien(mi(3),*),
-     &     ipoinpc(0:*),idof,iorientation,norien,idof2,ier,nmat_  
+     &     ipoinpc(0:*),idof,iorientation,norien,idof2,ier,nmat_,
+     &     iperturb(*)
 !     
       real*8 plicon(0:2*npmat_,ntmat_,*),temperature,
      &     elcon(0:ncmat_,ntmat_,*)
@@ -202,7 +203,10 @@
       else
         nelcon(1,nmat)=-51
 !     
-!     nonlinear spring behavior
+!     nonlinear spring behavior: triggers a call to nonlingeo (for
+!     static calculations), but not the nonlinear calculation of strains
+!     
+        if(iperturb(1).eq.0) iperturb(1)=2
 !     
         do
           call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,

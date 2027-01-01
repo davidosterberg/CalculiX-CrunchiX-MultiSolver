@@ -42,6 +42,7 @@
      &  vold(0:mi(2),*),veold(0:mi(2),*),xmodal(*)
 !
       iexpl=0
+      if(iperturb(1).gt.1) iperturb(1)=0
       iperturb(2)=0
       idrct=1
       tmin=0.d0

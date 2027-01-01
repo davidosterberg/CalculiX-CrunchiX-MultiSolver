@@ -1120,7 +1120,7 @@ c
      &       plicon,nplicon,
      &       ncmat_,elcon,matname,irstrt,istep,istat,n,iline,ipol,
      &       inl,ipoinp,inp,nmat_,set,istartset,iendset,ialset,
-     &       nset,ielmat,ielorien,ipoinpc,mi,norien,orname,ier)
+     &       nset,ielmat,ielorien,ipoinpc,mi,norien,orname,ier,iperturb)
 !     
       elseif(textpart(1)(1:7).eq.'*STATIC') then
         call statics(inpc,textpart,nmethod,iperturb,isolver,istep,
