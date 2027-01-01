@@ -35,8 +35,7 @@ git branch --track vendor/dhondt upstream/master
 
 `main` contains the Enhanced features and branding, not a clean copy of Carlo.
 Its initial promotion fast-forwards the former Carlo-only `2d1acc2` baseline
-to the validated product history; no existing commits are replaced. The old
-`origin/integration/clean` (`e70b5ec`) remains untouched for historical reference.
+to the validated product history; no existing commits are replaced.
 Clean source tracking belongs on the vendor branches, not `main`.
 
 Shells and nonlinear diagnostics are developed on `main` like everything else.
