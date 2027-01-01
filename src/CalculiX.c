@@ -114,7 +114,10 @@ int main(int argc,char *argv[])
     *xbody=NULL,*xbodyold=NULL,*coefmpcref=NULL,*dacon=NULL,*vel=NULL,
     *velo=NULL,*veloo=NULL,energy[5],*ratiorfn=NULL,*dgdxglob=NULL,
     *g0=NULL,*xdesi=NULL,*coeffc=NULL,*edc=NULL,*coini=NULL,*dam=NULL,
-    *pmastload=NULL;
+    *pmastload=NULL,*voldref=NULL,*stiref=NULL,*voldmodal=NULL,
+    *stimodal=NULL;
+
+  ITG nkref=0,neref=0,nkmodal=0,nemodal=0;
     
   double ctrl[60];
 
@@ -682,6 +685,15 @@ int main(int argc,char *argv[])
 
     /* reading the input file */
     int element_state_restart_read = irstrt[0] < 0;
+
+    /* *MODAL DYNAMIC sets vold to zero after a frequency or buckling step:
+       keep the reference state for later perturbation steps */
+
+    if((istep>0)&&((nmethod==2)||(nmethod==3))&&(voldref==NULL)){
+      nkref=nk;
+      NNEW(voldref,double,mt*nk);
+      memcpy(voldref,vold,sizeof(double)*mt*nk);
+    }
 
     FORTRAN(calinput,(co,&nk,kon,ipkon,lakon,&nkon,&ne,nodeboun,ndirboun,xboun,
 		      &nboun,ipompc,nodempc,coefmpc,&nmpc,&nmpc_,nodeforc,
@@ -1386,6 +1398,40 @@ int main(int argc,char *argv[])
 
     ccx_memlog_step(&ne,mi,lakon,ipkon,ielmat,&nstate_,&nmethod);
 
+    /* the reference state of a perturbation step is the last static or
+       direct dynamic step. A modal dynamic step replaces vold and sti (they
+       are the initial conditions of a next modal dynamic step): keep the
+       reference state in voldref (s. also before the call of calinput)
+       and stiref */
+
+    if((abs(nmethod)<=1)||((nmethod==4)&&(iperturb[0]>1))){
+      SFREE(voldref);SFREE(stiref);voldref=NULL;stiref=NULL;
+    }else if((nmethod==4)&&(stiref==NULL)){
+      if(voldref==NULL){
+	nkref=nk;
+	NNEW(voldref,double,mt*nk);
+	memcpy(voldref,vold,sizeof(double)*mt*nk);
+      }
+      neref=ne;
+      NNEW(stiref,double,6*mi[0]*ne);
+      memcpy(stiref,sti,sizeof(double)*6*mi[0]*ne);
+    }else if(stiref==NULL){
+      SFREE(voldref);voldref=NULL;
+    }else if((iperturb[0]==1)&&
+	     ((nmethod==2)||(nmethod==3)||(nmethod==13))){
+      nkmodal=nk;nemodal=ne;
+      NNEW(voldmodal,double,mt*nk);
+      memcpy(voldmodal,vold,sizeof(double)*mt*nk);
+      NNEW(stimodal,double,6*mi[0]*ne);
+      memcpy(stimodal,sti,sizeof(double)*6*mi[0]*ne);
+      if(nkref>nk) nkref=nk;
+      if(neref>ne) neref=ne;
+      memset(vold,0,sizeof(double)*mt*nk);
+      memcpy(vold,voldref,sizeof(double)*mt*nkref);
+      memset(sti,0,sizeof(double)*6*mi[0]*ne);
+      memcpy(sti,stiref,sizeof(double)*6*mi[0]*neref);
+    }
+
     if((nmethod<=1)||(nmethod==11)||((iperturb[0]>1)&&(nmethod<8)))
       {
 	if(iperturb[0]<2){
@@ -1801,6 +1847,14 @@ int main(int argc,char *argv[])
     }
 
     SFREE(nactdof);SFREE(icol);SFREE(jq);SFREE(irow);SFREE(ipobody);
+
+    /* end of a perturbation step after a modal dynamic step */
+
+    if(voldmodal!=NULL){
+      memcpy(vold,voldmodal,sizeof(double)*mt*nkmodal);
+      memcpy(sti,stimodal,sizeof(double)*6*mi[0]*nemodal);
+      SFREE(voldmodal);SFREE(stimodal);voldmodal=NULL;stimodal=NULL;
+    }
 
     /* check whether refinement was active */
 

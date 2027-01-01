@@ -446,13 +446,15 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   }
 
   /* native shells use the displacements of the buckling load and, for a
-     nonlinear preload, buckle about its deformed shape, which is kept */
+     nonlinear preload, buckle about its deformed shape */
 
+  NNEW(vpre,double,mt**nk);
+  memcpy(vpre,vold,sizeof(double)*mt**nk);
   if((iperturb[0]==1)&&ccx_element_state_is_nonlinear(element_state)){
-    NNEW(vpre,double,mt**nk);
-    memcpy(vpre,vold,sizeof(double)*mt**nk);
+    ccx_element_state_set_buckling(vpre,vold,mt);
+  }else{
+    ccx_element_state_set_buckling(NULL,vold,mt);
   }
-  ccx_element_state_set_buckling(vpre,vold,mt);
 
   for(k=0;k<mt**nk;++k){
     vold[k]=v[k];
@@ -541,13 +543,12 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 
   SFREE(stx);SFREE(fext);
 
-  /* the state belongs to the preload: later steps continue from there */
+  /* the displacements due to the buckling load are not kept: later steps
+     continue from the preload */
 
   ccx_element_state_set_buckling(NULL,NULL,0);
-  if(vpre!=NULL){
-    memcpy(vold,vpre,sizeof(double)*mt**nk);
-    SFREE(vpre);
-  }
+  memcpy(vold,vpre,sizeof(double)*mt**nk);
+  SFREE(vpre);
 
   if(*nmethod==1){SFREE(iponoel);return;}
 
