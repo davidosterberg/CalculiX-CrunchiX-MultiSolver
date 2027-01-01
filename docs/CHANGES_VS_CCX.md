@@ -217,6 +217,9 @@ Always printed:
   more than 5 %);
 - the peak memory of the whole program, at the end.
 
+Room for the expansion of shells (nodes, MPCs, SPCs) is only reserved for shells
+which are expanded, not for S3 and S4 with `FORM=MITC` (`src/allocation.f`).
+
 The lines are in the order in which they happen, also if the output goes to a
 file: `printf` in the C sources is `ccx_printf` (`src/logprintf.c`), which first
 writes what Fortran has buffered.

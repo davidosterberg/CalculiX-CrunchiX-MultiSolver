@@ -40,7 +40,8 @@
 !     
       implicit none
 !
-      integer nelread,maxelread,nnoderead,maxnoderead
+      integer nelread,maxelread,nnoderead,maxnoderead,nshnat,nshexp,
+     &     nexp
 !
       real*8 gapgb
 !     
@@ -119,6 +120,8 @@
       necpsr=0
       necaxr=0
       nesr=0
+      nshnat=0
+      nshexp=0
       nlayerexp=1
       neb32=0
       nradiate=0
@@ -1234,6 +1237,11 @@ c     Bernhardi end
      &             ((label(1:1).eq.'M').and.(label(1:4).ne.'MASS')))
      &             then
               nesr=nesr+1
+!
+!             S3 and S4: not expanded with a native section
+!
+              if((label.eq.'S3      ').or.(label.eq.'S4      '))
+     &             nshnat=nshnat+1
             elseif((label(1:1).eq.'B').or.
      &             (label(1:1).eq.'T')) then
               neb32=neb32+1
@@ -1303,11 +1311,10 @@ c     !
           rmeminset(nn)=0
         endif
 !     
-        if((n.gt.2).and.(textpart(3)(1:8).eq.'GENERATE')) then
-          igen=.true.
-        else
-          igen=.false.
-        endif
+        igen=.false.
+        do i=2,n
+          if(textpart(i)(1:8).eq.'GENERATE') igen=.true.
+        enddo
         do
           call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &         ipoinp,inp,ipoinpc)
@@ -2196,6 +2203,7 @@ c            nmpc_=nmpc_+3
       elseif(textpart(1)(1:13).eq.'*SHELLSECTION') then
         composite=.false.
         native=.false.
+        js=nset_+1
         do i=2,n
           if(textpart(i)(1:5).eq.'FORM=') then
             if((textpart(i)(6:11).eq.'MITC4+').or.
@@ -2230,6 +2238,18 @@ c            nmpc_=nmpc_+3
             endif
           endif
         enddo
+!
+!       elements which are expanded (upper bound: a range can have one
+!       element more than counted in meminset)
+!
+        if(.not.native) then
+          if(js.le.nset_) then
+            nshexp=nshexp+meminset(js)+rmeminset(js)/3+1
+          else
+            nshexp=nshexp+nshnat
+          endif
+          nshexp=min(nshexp,nshnat)
+        endif
         if(composite) then
           do
             call getnewline(inpc,textpart,istat,n,key,iline,ipol,
@@ -2792,48 +2812,53 @@ c            nmpc_=nmpc_+3
 !     linear and quadratic elements. The worst case (quadratic)
 !     is taken
 !     
-      nk_=nk_+3*8*ne2d+8*3*ne1d
+!     native shells (S3 and S4 with FORM=MITC) are not expanded
+!
+      nexp=ne2d
+      if(irstrt(1).eq.0) nexp=ne2d-nshnat+nshexp
+!
+      nk_=nk_+3*8*nexp+8*3*ne1d
       if(ne1d.gt.0) then
         nboun_=nboun_*9
         nforc_=nforc_*9
-      elseif(ne2d.gt.0) then
+      elseif(nexp.gt.0) then
         nboun_=nboun_*4
         nforc_=nforc_*4
       endif
 !     
 !     providing for rigid nodes (knots)
 !     
-!     number of knots: 8*ne2d+3*ne1d
-!     number of expanded nodes: 3*8*ne2d+8*3*ne1d
+!     number of knots: 8*nexp+3*ne1d
+!     number of expanded nodes: 3*8*nexp+8*3*ne1d
 !     
 !     number of extra nodes (1 rotational node and
 !     1 expansion node per knot
 !     and one inhomogeneous term node per expanded node)
 !     
-      nk_=nk_+(2+3)*8*ne2d+(2+8)*3*ne1d
+      nk_=nk_+(2+3)*8*nexp+(2+8)*3*ne1d
 !     
 !     number of equations (3 per expanded node)
 !     
-      nmpc_=nmpc_+3*(3*8*ne2d+8*3*ne1d)
+      nmpc_=nmpc_+3*(3*8*nexp+8*3*ne1d)
 !     
 !     number of terms: 9 per equation
 !     
-      if(irstrt(1).eq.0) memmpc_=memmpc_+9*3*(3*8*ne2d+8*3*ne1d)
+      if(irstrt(1).eq.0) memmpc_=memmpc_+9*3*(3*8*nexp+8*3*ne1d)
 !     
 !     number of SPC's: 1 per DOF per expanded node
 !     
-      nboun_=nboun_+3*(3*8*ne2d+8*3*ne1d)
+      nboun_=nboun_+3*(3*8*nexp+8*3*ne1d)
 !     
 !     temperature DOF in knots
 !     
-      nmpc_=nmpc_+(3*8*ne2d+8*3*ne1d)
-      if(irstrt(1).eq.0) memmpc_=memmpc_+2*(3*8*ne2d+8*3*ne1d)
+      nmpc_=nmpc_+(3*8*nexp+8*3*ne1d)
+      if(irstrt(1).eq.0) memmpc_=memmpc_+2*(3*8*nexp+8*3*ne1d)
 !     
 !     extra MPCs to avoid undefinid rotation of rigid body nodes
 !     lying on a line
 !     
-      nmpc_=nmpc_+3*8*ne2d+8*3*ne1d
-      if(irstrt(1).eq.0) memmpc_=memmpc_+3*(3*8*ne2d+8*3*ne1d)
+      nmpc_=nmpc_+3*8*nexp+8*3*ne1d
+      if(irstrt(1).eq.0) memmpc_=memmpc_+3*(3*8*nexp+8*3*ne1d)
 !     
 !     extra nodes for the radiation boundary conditions
 !     

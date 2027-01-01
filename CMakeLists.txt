@@ -1071,6 +1071,9 @@ if(BUILD_TESTING)
         add_test(NAME test_elvtu_part
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/native_shells/run_el_vtu_part_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)
+        add_test(NAME test_native_shell_allowance
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/native_shells/run_native_allowance_test.py"
+                --ccx $<TARGET_FILE:CalculiX>)
         add_test(NAME test_native_shell_dload
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/native_shells/run_mitc_dload_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)
