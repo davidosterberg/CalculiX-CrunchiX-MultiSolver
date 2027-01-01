@@ -298,6 +298,24 @@ not the damping, electromagnetic and fluid matrices. For #368 it covers
 | [#381](https://github.com/Dhondtguido/CalculiX/issues/381) | A dependent node (`*TIE`, `*EQUATION`) which occurs more than once in an element, as in collapsed hexahedra | `mafillsm.f`, `mafillsmcs.f`, `mafilldm.f`, `mafilldmss.f`, `mafillem.f`, `mafillplhs.f` |
 | [#392](https://github.com/Dhondtguido/CalculiX/issues/392) | Surface-to-surface contact in a model in which linear and nonlinear MPCs depend on each other | `nonlingeo.c` |
 
+Four more corrections concern multi-step decks and ties. They are checked by
+`test_NewLib/run_steps_and_ties_test.py`:
+
+- [#309](https://github.com/Dhondtguido/CalculiX/issues/309): NLGEOM stays active
+  in static and dynamic steps after a linear procedure such as `*FREQUENCY` or
+  `*BUCKLE`, as described in the manual, until `NLGEOM=NO` (`nlgeomstep.f`). The
+  selection is not stored in a restart file written by such a linear step.
+- [#332](https://github.com/Dhondtguido/CalculiX/issues/332): `*BOUNDARY,OP=NEW`
+  no longer removes equations and ties at a node with a `*TRANSFORM`
+  (`boundarys.f`, `mpcsubtract.f`).
+- [#360](https://github.com/Dhondtguido/CalculiX/issues/360): a node beyond a
+  convex edge of the master surface of a `*TIE` is only tied if its distance to
+  this edge is within the position tolerance (`gentiedmpc.f`).
+- [#361](https://github.com/Dhondtguido/CalculiX/issues/361): a `*TIE` only uses its
+  own master surface, and its default tolerance is 2.5 % of the element size of
+  this surface instead of the average of all ties (`tiedcontact.c`,
+  `gentiedmpc.f`).
+
 Two cases of cyclic symmetry with nodal diameters larger than zero are handled
 differently. In both, upstream uses a wrong phase shift without a message:
 
