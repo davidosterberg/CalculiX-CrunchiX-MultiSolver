@@ -370,7 +370,7 @@
 !
       c7=c2*(fkin-fkin0)/dxitril
       do i=1,6
-         stbl(i)=stbl(i)-c7*xitril(i)
+         stbl(i)=stbl(i)+c7*xitril(i)
       enddo
 !
 !     updating the plastic strain tensor
