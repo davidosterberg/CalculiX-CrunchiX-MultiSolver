@@ -51,6 +51,8 @@ static ITG mumps_prev_sym = -1;
 static ITG mumps_prev_inputformat = -1;
 static ITG mumps_prev_nzs = -1;
 static uint64_t mumps_prev_pattern = 0;
+static ITG mumps_analysis_kept = 0;      /* analysis is from an earlier matrix */
+static double mumps_fresh_flops = 0.;    /* elimination work right after analysis */
 static MUMPS_INT *mumps_prev_irn = NULL;
 static MUMPS_INT *mumps_prev_jcn = NULL;
 static double *mumps_prev_a = NULL;
@@ -65,6 +67,13 @@ static uint64_t mumps_snapshot_pattern = 0;
 static ITG mumps_reuse_factor_enabled(void){
   char *env = getenv("CCX_MUMPS_REUSE_FACTOR");
   return (env && atoi(env) != 0) ? 1 : 0;
+}
+
+/* keep the symbolic analysis between solves of mumps_main (default on) */
+
+static ITG mumps_keep_analysis_enabled(void){
+  char *env = getenv("CCX_MUMPS_KEEP_ANALYSIS");
+  return (env && atoi(env) == 0) ? 0 : 1;
 }
 
 static void mumps_free_snapshot(void){
@@ -125,6 +134,7 @@ void mumps_cleanup(ITG *neq, ITG *symmetryflag, ITG *inputformat){
     dmumps_c(&id);
     mumps_initialized = 0;
     mumps_analyzed = 0;
+    mumps_analysis_kept = 0;
     mumps_prev_neq = 0;
     mumps_prev_nnz = 0;
     mumps_prev_sym = -1;
@@ -136,6 +146,43 @@ void mumps_cleanup(ITG *neq, ITG *symmetryflag, ITG *inputformat){
   if(id.jcn){ SFREE(id.jcn); id.jcn = NULL; }
   if(id.a)  { SFREE(id.a);   id.a = NULL; }
   mumps_free_snapshot();
+}
+
+/* Frees the factors and the matrix after a solve, but keeps the analysis
+   (JOB = -4, MUMPS 5.6 and newer): mumps_factor uses it again if the sparsity
+   pattern is the same. For face-to-face contact the pattern is constant
+   during an increment. */
+
+static void mumps_release_factors(ITG *neq, ITG *symmetryflag, ITG *inputformat){
+  if(!mumps_initialized) return;
+  id.job = -4;
+  dmumps_c(&id);
+  if(id.infog[0] < 0){
+    /* not available in this MUMPS version: release everything */
+    mumps_cleanup(neq, symmetryflag, inputformat);
+    return;
+  }
+  if(id.irn){ SFREE(id.irn); id.irn = NULL; }
+  if(id.jcn){ SFREE(id.jcn); id.jcn = NULL; }
+  if(id.a)  { SFREE(id.a);   id.a = NULL; }
+  mumps_free_snapshot();
+  if(mumps_analyzed) mumps_analysis_kept = 1;
+}
+
+static void mumps_analyze(ITG *neq, ITG *symmetryflag, ITG *inputformat){
+  id.job = 1;
+  dmumps_c(&id);
+  if(id.infog[0] < 0){
+    printf(" *ERROR in MUMPS analysis phase: INFOG(1) = %d, INFOG(2) = %d\n",
+           (int)id.infog[0], (int)id.infog[1]);
+    mumps_print_error_hint((int)id.infog[0]);
+    fflush(stdout);
+    mumps_cleanup(neq, symmetryflag, inputformat);
+    FORTRAN(stop,());
+  }
+  mumps_analyzed = 1;
+  mumps_analysis_kept = 0;
+  mumps_print_estimate();
 }
 
 void mumps_factor(double *ad, double *au, double *adb, double *aub,
@@ -260,8 +307,8 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
       NNEW(id.irn, MUMPS_INT, (size_t)nnz);
       NNEW(id.jcn, MUMPS_INT, (size_t)nnz);
       NNEW(id.a, double, (size_t)nnz);
+      if(mumps_prev_nnz != nnz) mumps_analyzed = 0;
       mumps_prev_nnz = nnz;
-      mumps_analyzed = 0;
     }
     id.nnz = nnz;
 
@@ -291,8 +338,8 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
         NNEW(id.irn, MUMPS_INT, (size_t)nnz);
         NNEW(id.jcn, MUMPS_INT, (size_t)nnz);
         NNEW(id.a, double, (size_t)nnz);
+        if(mumps_prev_nnz != nnz) mumps_analyzed = 0;
         mumps_prev_nnz = nnz;
-        mumps_analyzed = 0;
       }
       id.nnz = nnz;
 
@@ -323,8 +370,8 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
         NNEW(id.irn, MUMPS_INT, (size_t)nnz);
         NNEW(id.jcn, MUMPS_INT, (size_t)nnz);
         NNEW(id.a, double, (size_t)nnz);
+        if(mumps_prev_nnz != nnz) mumps_analyzed = 0;
         mumps_prev_nnz = nnz;
-        mumps_analyzed = 0;
       }
       id.nnz = nnz;
 
@@ -378,18 +425,9 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
 
   /* 6. Symbolic Analysis (JOB = 1) - only needed on first call or when sparsity changes */
   if(!mumps_analyzed){
-    id.job = 1;
-    dmumps_c(&id);
-    if(id.infog[0] < 0){
-      printf(" *ERROR in MUMPS analysis phase: INFOG(1) = %d, INFOG(2) = %d\n",
-             (int)id.infog[0], (int)id.infog[1]);
-      mumps_print_error_hint((int)id.infog[0]);
-      fflush(stdout);
-      mumps_cleanup(neq, symmetryflag, inputformat);
-      FORTRAN(stop,());
-    }
-    mumps_analyzed = 1;
-    mumps_print_estimate();
+    mumps_analyze(neq, symmetryflag, inputformat);
+  }else if(mumps_analysis_kept && !matrix_unchanged){
+    printf(" Using the MUMPS analysis of the previous matrix (same structure)\n");
   }
 
   /* 7. Numerical Factorization (JOB = 2) with automatic ICNTL(14) retry on -8/-9.
@@ -397,6 +435,15 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
   if(!matrix_unchanged){
     id.job = 2;
     dmumps_c(&id);
+    if(id.infog[0] < 0 && mumps_analysis_kept){
+      /* the kept analysis depends on the values of an earlier matrix (column
+         permutation): analyze the present matrix before anything else */
+      printf(" *INFO in MUMPS factorization: INFOG(1) = %d, repeating the analysis\n",
+             (int)id.infog[0]);
+      mumps_analyze(neq, symmetryflag, inputformat);
+      id.job = 2;
+      dmumps_c(&id);
+    }
     while((id.infog[0] == -8 || id.infog[0] == -9) && id.icntl[13] < 400){
       MUMPS_INT next_icntl14 = id.icntl[13] * 2;
       if(next_icntl14 > 400) next_icntl14 = 400;
@@ -413,6 +460,14 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
       fflush(stdout);
       mumps_cleanup(neq, symmetryflag, inputformat);
       FORTRAN(stop,());
+    }
+    /* RINFOG(3): operations of the elimination, including delayed pivots. If
+       they grow, the kept analysis no longer suits the matrix: renew it in the
+       next factorization. */
+    if(!mumps_analysis_kept){
+      mumps_fresh_flops = id.rinfog[2];
+    }else if(id.rinfog[2] > 1.1*mumps_fresh_flops){
+      mumps_analyzed = 0;
     }
     /* INFOG(18): allocated, INFOG(21): effectively used in the factorization */
     ccx_memlog_solver("MUMPS",1.e6*id.infog[17],1.e6*id.infog[20]);
@@ -472,7 +527,11 @@ void mumps_main(double *ad, double *au, double *adb, double *aub,
   mumps_solve(b, neq, symmetryflag, inputformat, nrhs);
 
   if(!mumps_reuse_factor_enabled()){
-    mumps_cleanup(neq, symmetryflag, inputformat);
+    if(mumps_keep_analysis_enabled()){
+      mumps_release_factors(neq, symmetryflag, inputformat);
+    }else{
+      mumps_cleanup(neq, symmetryflag, inputformat);
+    }
   }
 }
 
