@@ -1121,6 +1121,7 @@ matrixsort.c \
 matrixstorage.c \
 mortar_postfrd.c \
 mortar_prefrd.c \
+clearancetable.c \
 mumps.c \
 mumps_cp.c \
 mulmatvec_asymmain.c \

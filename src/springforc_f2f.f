@@ -77,7 +77,7 @@
       if(nmethod.ne.2) then
         do i=nopem+1,nope
           do j=1,3
-            pl(j,i)=xl(j,i)+clearini(j,i-nopem,jfaces)*reltime
+            pl(j,i)=xl(j,i)+clearini(j,i-nopem,jfaces)
      &           +vl(j,i)
           enddo
         enddo
@@ -88,7 +88,7 @@
 !     
         do i=nopem+1,nope
           do j=1,3
-            pl(j,i)=xl(j,i)+clearini(j,i-nopem,jfaces)*reltime
+            pl(j,i)=xl(j,i)+clearini(j,i-nopem,jfaces)
           enddo
         enddo
       endif

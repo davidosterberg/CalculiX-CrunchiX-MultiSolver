@@ -43,7 +43,7 @@
      &     iteller,ifaces,jfaces,ifacem,indexel,iloop,iprev,iact,
      &     imastop(3,*), itriangle(100),ntriangle,ntriangle_,itriold,
      &     itrinew,id,islavsurf(2,*),itiefac(2,*),nelems,m,mint2d,nopes,
-     &     igauss,nopem,nodefs(9),indexf,ialeatoric,nmethod
+     &     igauss,nopem,nodefs(9),indexf,ialeatoric,nmethod,modeclear
       integer nldiagstate
       integer nldiagform,nldiagslavecount,nldiagmastercount
       integer nldiaghasmaster,nldiaghasgap
@@ -56,7 +56,8 @@
      &     springarea(2,*),xl2(3,9),area,xi,et,shp2(7,9),
      &     xs2(3,2),xsj2(3),tietol(4,*),reltime,xstate(nstate_,mi(1),*),
      &     clear,ratio(9),pl(3,9),xstateini(nstate_,mi(1),*),
-     &     pproj(3),al(3),xn(3),xm(3),dm,pslavsurf(3,*),pmastsurf(6,*)
+     &     pproj(3),al(3),xn(3),xm(3),dm,pslavsurf(3,*),pmastsurf(6,*),
+     &     pc(3),gap,clearstart(3,9)
 !     
 !     nodes per face for hex elements
 !     
@@ -157,6 +158,7 @@
       do i=1,ntie
         if(tieset(1,i)(81:81).ne.'C') cycle
         imat=int(tietol(2,i))
+        call clearancetransition(i,istep,modeclear)
 !     
 !     sorting the centers of gravity of the triangulation
 !     of the master surface in order to find the master
@@ -248,14 +250,16 @@
             endif
 !     
 !     actual position of the nodes belonging to the
-!     slave surface
+!     slave surface. A user-defined clearance acts as a shift
+!     of the slave nodes. Ramping, if any, is done with
+!     springarea(2,*)
 !     
             if((nope.eq.20).or.(nope.eq.8)) then
               do m=1,nopes
                 nodefs(m)=kon(ipkon(nelems)+ifaceq(m,jfaces))
                 do j=1,3
                   xl2(j,m)=co(j,nodefs(m))+clearini(j,m,jj)
-     &                 *reltime+vold(j,nodefs(m))
+     &                 +vold(j,nodefs(m))
                 enddo
               enddo
             elseif((nope.eq.10).or.(nope.eq.4)) then
@@ -263,7 +267,7 @@
                 nodefs(m)=kon(ipkon(nelems)+ifacet(m,jfaces))
                 do j=1,3
                   xl2(j,m)=co(j,nodefs(m))+clearini(j,m,jj)
-     &                 *reltime+vold(j,nodefs(m))
+     &                 +vold(j,nodefs(m))
                 enddo
               enddo
             elseif(nope.eq.15) then
@@ -271,7 +275,7 @@
                 nodefs(m)=kon(ipkon(nelems)+ifacew2(m,jfaces))
                 do j=1,3
                   xl2(j,m)=co(j,nodefs(m))+clearini(j,m,jj)
-     &                 *reltime+vold(j,nodefs(m))
+     &                 +vold(j,nodefs(m))
                 enddo
               enddo
             else
@@ -279,7 +283,7 @@
                 nodefs(m)=kon(ipkon(nelems)+ifacew1(m,jfaces))
                 do j=1,3
                   xl2(j,m)=co(j,nodefs(m))+clearini(j,m,jj)
-     &                 *reltime+vold(j,nodefs(m))
+     &                 +vold(j,nodefs(m))
                 enddo
               enddo
             endif
@@ -301,6 +305,7 @@
             mint2d=islavsurf(2,jj+1)-islavsurf(2,jj)
             if(mint2d.eq.0) cycle
             indexf=islavsurf(2,jj)
+            if(modeclear.eq.0) call clearancestart_get(jj,clearstart)
 !     
             do m=1,mint2d
               igauss=indexf+m
@@ -326,7 +331,10 @@
 !     
               do k=1,3
                 p(k)=0.d0
+                pc(k)=0.d0
                 do j=1,nopes
+                  if(modeclear.eq.0) pc(k)=pc(k)+shp2(4,j)*
+     &                 (clearini(k,j,jj)-clearstart(k,j))
                   p(k)=p(k)+shp2(4,j)*xl2(k,j)
                 enddo
               enddo
@@ -603,23 +611,31 @@ c     write(*,*) '**regular solution'
 !     static calculation: more sophisticated
 !     algorithm to detect contact
 !     
-ccccc replace next line on 4 Dec 2021
-c     if((istep.eq.1).and.(iit.le.0)) then
-ccccc by
-                  if((iit.le.0).and.
-     &                 ((istep.eq.1).or.(tietol(4,i).gt.0.d0))) then
-ccccc end of replacement on 4 Dec 2021                 
-                    if(clear.lt.0.d0) then
-cccc  start change 12 nov 2020
-c     if(iinc.eq.1) then
-cccc  end change 12 nov 2020
-                      springarea(2,igauss)=clear/(1.d0-theta)
-cccc  start change 12 nov 2020
-c     endif
-cccc  end change 12 nov 2020
-                    elseif(clear.lt.1.d0/elcon(2,1,imat)) then
-                      clear=0.d0
+                  if(iit.le.0) then
+!     
+!     TRANSITION=RAMP for a clearance (*CLEARANCE) defined in this
+!     step: gap is the complete change of the clearance, of which
+!     1-theta is still to be applied
+!     
+                    gap=0.d0
+                    if(modeclear.eq.0) gap=pc(1)*xn(1)+pc(2)*xn(2)+
+     &                   pc(3)*xn(3)
+                    clear=clear-gap*(1.d0-theta)
+!     
+!     overlap at the start of the first step or of the step in
+!     which the pair is reactivated: linearly reduced, unless a
+!     clearance with TRANSITION=STEP is defined in this step
+!     
+                    if(((istep.eq.1).or.(nint(tietol(4,i)).eq.istep))
+     &                   .and.(modeclear.ne.1)) then
+                      if(clear.lt.0.d0) then
+                        springarea(2,igauss)=clear/(1.d0-theta)
+                      elseif(clear.lt.1.d0/elcon(2,1,imat)) then
+                        clear=0.d0
+                      endif
                     endif
+                    clear=clear+gap*(1.d0-theta)
+                    springarea(2,igauss)=springarea(2,igauss)+gap
                   endif
                   clear=clear-springarea(2,igauss)*(1.d0-reltime)
 !     
@@ -860,7 +876,6 @@ c     endif
           write(*,*)'      number of previous contact elements:',iprev
           write(*,*)'      number of actual contact elements:',iact
         enddo                   ! iloop
-        tietol(4,i)=0.d0
       enddo                     ! ntie
 !     
 !     closing the file containing the contact elements

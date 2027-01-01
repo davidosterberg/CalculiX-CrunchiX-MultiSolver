@@ -376,6 +376,24 @@ byte-identical results to plain 2.24 on one thread, and also when the rest of
 CalculiX runs on 4 threads (see the report for the 7 CFD decks that vary in
 upstream itself).
 
+- `*CLEARANCE` (face-to-face penalty contact): CCX ramps the clearance from zero in
+  every step, so a contact force from an overlap drops and rises again in each later
+  step, and in the first step an overlap is ramped twice. Now a card before the first
+  step acts as if the mesh had been changed: a gap is active from the start, an overlap
+  is ramped once, as any overlap. Slave nodes just outside the edge of the master
+  surface now get the clearance as well. There is no switch back to the old behavior.
+  New:
+  - the card can be used within a step. `TRANSITION=RAMP` (default) or `STEP` defines
+    how the change from the former clearance takes place, and the new one is kept;
+  - `OFFSET` is added to the clearance as meshed instead of replacing it;
+  - `TABULAR`: values per slave node or node set, e.g. for a conical flange face;
+  - `RESET`: back to the clearance as meshed.
+  Tests: `test/clearance1.inp`, `clearance2.inp`, `clearance3.inp`.
+- Face-to-face contact pairs activated with `*MODEL CHANGE` in a static step: an
+  overlap is now ramped over the whole step, as the manual describes. CCX ramps it in
+  the first increment only and applies the rest at once in the second
+  (`gencontelem_f2f.f`, `modelchanges.f`).
+
 ### Preserved algorithms
 
 Apart from the change above, the following core CalculiX CrunchiX algorithms remain **100% unaltered**:

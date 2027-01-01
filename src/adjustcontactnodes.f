@@ -20,9 +20,12 @@
      &     co,vold,xo,yo,zo,x,y,z,nx,ny,nz,istep,iinc,iit,
      &     mi,imastop,nslavnode,islavnode,set,nset,istartset,
      &     iendset,ialset,tietol,clearini,clearslavnode,itiefac,
-     &     ipkon,kon,lakon,islavsurf)
+     &     ipkon,kon,lakon,islavsurf,level)
 !     
 !     Adjusting contact nodes if requested by the user
+!     
+!     level=0: adjusting, and clearance defined before the first step
+!     level=1: new clearance defined within the present step
 !     
       implicit none
 !     
@@ -37,11 +40,13 @@
      &     ipos,nset,istartset(*),iendset(*),ialset(*),iclear,
      &     istart,ilength,nope,nopes,nelems,jj,ifaces,itiefac(2,*),
      &     jfaces,islavsurf(2,*),ifaceq(8,6),ifacet(6,4),ifacew1(4,5),
-     &     ifacew2(8,5),ipkon(*),kon(*)
+     &     ifacew2(8,5),ipkon(*),kon(*),itab,ihave,ifound,iborder,
+     &     nomaster,nunused,level,key,iactive,
+     &     ioffset
 !     
       real*8 cg(3,*),straight(16,*),co(3,*),vold(0:mi(2),*),p(3),
      &     dist,xo(*),yo(*),zo(*),x(*),y(*),z(*),tietol(4,*),adjust,
-     &     clearini(3,9,*),clearslavnode(3,*),clear
+     &     clearini(3,9,*),clearslavnode(3,*),clear,clearnode
 !     
 !     nodes per face for hex elements
 !     
@@ -96,12 +101,29 @@ c     tietol(3,i)=1.2357111317d0
           iclear=1
           clear=tietol(3,i)
         endif
+        key=i
+        if(level.eq.1) then
+          iclear=0
+          call clearancedef_get(i,istep,iactive,iclear,clear)
+          if(iactive.eq.0) cycle
+          key=i+ntie
+        endif
+!     
+!     itab=1: clearances per slave node (*CLEARANCE, TABULAR)
+!     
+        nomaster=0
+        call clearancetable_count(key,itab)
+!     
+!     ioffset=1: the value is added to the clearance as meshed
+!     
+        call clearanceoffset_get(key,ioffset,clear)
+        if(ioffset.eq.1) iclear=1
 !     
 !     check whether an adjust node set has been defined
 !     only checked in the first increment of the first step
 !     
-        if(istep.eq.1) then
-          iset=0
+        iset=0
+        if((istep.eq.1).and.(level.eq.0)) then
           if(tieset(1,i)(1:1).ne.' ') then
             noset(1:80)=tieset(1,i)(1:80)
             noset(81:81)=' '
@@ -160,6 +182,7 @@ c     p(k)=co(k,node)+vold(k,node)
      &         n,neigh,kneigh)
 !     
           isol=0
+          iborder=0
 !     
           itriold=0
           itri=neigh(1)+itietri(1,i)-1
@@ -177,6 +200,20 @@ c     p(k)=co(k,node)+vold(k,node)
                 itrinew=imastop(l,itri)
                 if(itrinew.eq.0) then
 c     write(*,*) '**border reached'
+!     
+!     a user-defined clearance also applies to slave nodes just
+!     outside the master surface, e.g. at a curved edge with a
+!     different mesh: the plane of the edge triangle is used if the
+!     node is not further away than half the distance from the
+!     center of that triangle to its edge
+!     
+                  if((iclear.eq.1).or.(itab.gt.0)) then
+                    if(dist.le.-0.5d0*
+     &                   (straight(ll,itri)*cg(1,itri)+
+     &                   straight(ll+1,itri)*cg(2,itri)+
+     &                   straight(ll+2,itri)*cg(3,itri)+
+     &                   straight(ll+3,itri))) iborder=itri
+                  endif
                   exit loop1
                 elseif(itrinew.eq.itriold) then
 c     write(*,*) '**solution in between triangles'
@@ -254,21 +291,55 @@ c     write(*,*) '**regular solution'
                 endif
               endif
             endif
+          endif
 !     
-!     clearance in each slave node
+!     clearance in each slave node: table, else the value for the
+!     contact pair, else as meshed
 !     
-            if(iclear.eq.1) then
+          ihave=iclear
+          clearnode=clear
+          if(itab.gt.0) then
+            call clearancetable_get(key,node,clearnode,ifound)
+            if(ifound.eq.1) then
+              ihave=1
+              if((isol.eq.0).and.(iborder.eq.0)) nomaster=nomaster+1
+            endif
+          endif
+          if(ihave.eq.1) then
+            if(isol.eq.0) then
+              itri=iborder
+              if(itri.ne.0) dist=straight(13,itri)*p(1)+
+     &             straight(14,itri)*p(2)+
+     &             straight(15,itri)*p(3)+
+     &             straight(16,itri)
+            endif
+            if(itri.ne.0) then
+              if(ioffset.eq.1) dist=0.d0
               do k=1,3
-                clearslavnode(k,j)=(clear-dist)*straight(12+k,itri)
+                clearslavnode(k,j)=(clearnode-dist)*
+     &               straight(12+k,itri)
               enddo
             endif
-!     
           endif
         enddo
 !     
 !     loop over all slave faces
 !     
-        if(iclear.eq.1) then
+        if(nomaster.gt.0) then
+          write(*,*) '*WARNING in adjustcontactnodes: ',nomaster
+          write(*,*) '         slave nodes with a *CLEARANCE value have'
+          write(*,*) '         no opposite master face; their clearance'
+          write(*,*) '         is left as meshed'
+        endif
+        if(itab.gt.0) then
+          call clearancetable_unused(key,nunused)
+          if(nunused.gt.0) then
+            write(*,*) '*WARNING in adjustcontactnodes: ',nunused
+            write(*,*) '         nodes with a *CLEARANCE value do not'
+            write(*,*) '         belong to the slave surface'
+          endif
+        endif
+        if((iclear.eq.1).or.(itab.gt.0).or.(level.eq.1)) then
           do jj=itiefac(1,i), itiefac(2,i)
             ifaces=islavsurf(1,jj)
             nelems=int(ifaces/10)

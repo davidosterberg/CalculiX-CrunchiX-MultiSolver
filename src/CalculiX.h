@@ -140,6 +140,8 @@ void FORTRAN(adjacentbounodes,(ITG *ifront,ITG *ifrontrel,ITG *nfront,
 			       double *costruc,double *costruc2,double *temp,
 			       double *temp2,ITG *nstep,ITG *ier));
 
+ITG clearance_begin_step(ITG istep,ITG nfaces,double *clearini);
+
 void FORTRAN(adjustcontactnodes,(char *tieset,ITG *ntie,ITG *itietri,double *cg,
              double *straight,double *co,double *vold,double *xo,double *yo,
              double *zo,double *x,double *y,double *z,ITG *nx,ITG *ny,
@@ -147,7 +149,8 @@ void FORTRAN(adjustcontactnodes,(char *tieset,ITG *ntie,ITG *itietri,double *cg,
              ITG *nslavnode,ITG *islavnode,char *set,ITG *nset,ITG *istartset,
              ITG *iendset,ITG *ialset,double *tietol,double *clearini,
              double *clearslavnode,ITG *itiefac,ITG *ipkon,ITG *kon,
-             char *lakon,ITG *islavsurf));
+             char *lakon,ITG *islavsurf,
+				 ITG *level));
 
 void FORTRAN(addshell,(ITG *nactdof,ITG *node,double *b,ITG *mi,ITG *iperturb,
 		       ITG *nmethod,double *cam,double *v));
