@@ -28,7 +28,8 @@
 !     
       implicit none
 !     
-      logical dload_flag,submodel,edgeload,surface,plainp
+      logical dload_flag,submodel,edgeload,surface,plainp,
+     &     nativeshell
 !     
       character*1 inpc(*)
       character*8 lakon(*)
@@ -553,7 +554,17 @@ c     BernhardiStart
 !
                 continue
               elseif(ielform(l).eq.0) then
-                label(1:2)='P1'
+!
+!               P2 reverses the pressure on native shells, and on all
+!               shells of a set which contains any of them; without
+!               native shells the number is ignored
+!
+                if((label(1:2).ne.'P2').or.surface) then
+                  label(1:2)='P1'
+                elseif(.not.nativeshell(ialset,istartset(i),
+     &                 iendset(i),ielform)) then
+                  label(1:2)='P1'
+                endif
               endif
 c     BernhardiEnd
             endif
@@ -694,6 +705,32 @@ c     BernhardiEnd
      &       (lakonl(1:3).eq.'M3D').or.(lakonl(7:7).eq.'L')) then
         label(1:2)='P1'
       endif
+!
+      return
+      end
+!
+!     true if the element set ialset(istart..iend) has a native shell
+!
+      logical function nativeshell(ialset,istart,iend,ielform)
+!
+      implicit none
+!
+      integer ialset(*),istart,iend,ielform(*),j,l
+!
+      nativeshell=.true.
+      do j=istart,iend
+        if(ialset(j).gt.0) then
+          if(ielform(ialset(j)).ne.0) return
+        else
+          l=ialset(j-2)
+          do
+            l=l-ialset(j)
+            if(l.ge.ialset(j-1)) exit
+            if(ielform(l).ne.0) return
+          enddo
+        endif
+      enddo
+      nativeshell=.false.
 !
       return
       end

@@ -4,7 +4,10 @@
 Separate clamped plates, native (FORM=MITC) or expanded, in one element set.
 Every order of the plates must give the displacements that separate lines for
 each plate give, in two steps, and a later line for one plate must replace
-the pressure of the line for the whole set."""
+the pressure of the line for the whole set.
+
+P2 reverses the pressure on all shells of a set with native shells. In a set of
+expanded shells only the number is ignored, as it always was."""
 import argparse
 import itertools
 import pathlib
@@ -85,6 +88,12 @@ def main():
                         assert abs(x - y) <= 1e-9 + 1e-6 * abs(y), f"{kind} {forms} step {step} node {node}: {x} {y}"
                 for s in plates:      # positive pressure: along the normal, in every plate
                     assert a[1000 * s + N + 1][2] > 1e-4, f"{kind} {forms} step {step} plate {s} is not loaded"
+        for forms in itertools.product(("native", "expanded"), repeat=3):
+            sign = -1 if "native" in forms else 1
+            p, p2 = (run(ccx, forms, kind, ([f"ALL,{label},.001"],), generate)[0] for label in ("P", "P2"))
+            for node in p:
+                for x, y in zip(p[node], p2[node]):
+                    assert abs(sign * x - y) <= 1e-7 + 1e-5 * abs(y), f"{kind} {forms} P2 node {node}: {x} {y}"
         print(f"PASS {kind} {'ranges' if generate else 'list'}: one line for the set equals one line per plate")
     p, _ = execute(ccx, deck(["native"], "S4", (["ALL,P,.001"],), False, True))
     assert p.returncode > 0 and "label P without" in p.stdout, f"solid in the set: exit {p.returncode}"

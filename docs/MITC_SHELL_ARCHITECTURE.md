@@ -81,7 +81,7 @@ alone.
 | Perturbation geometric stiffness (`iperturb(1/2)`) | Supported | Initial-stress stiffness is added for both perturbation flags, matching the MITC4+ path; a small-load `NLGEOM=YES` regression exercises the second-order tangent. |
 | Large-displacement / large-rotation response (`NLGEOM`) | Supported | Total-Lagrangian formulation with finite rotations and small strains. |
 | Materially nonlinear response | Not supported | No nonlinear material update or persistent shell integration-point state is implemented. |
-| `*DLOAD` / element distributed loads | Pressure | `P`, `P1` and `P2`, following the surface in `NLGEOM`. Edge loads are rejected. An element set for `P` may contain native and expanded shells. |
+| `*DLOAD` / element distributed loads | Pressure | `P`, `P1` and `P2`, following the surface in `NLGEOM`. Edge loads are rejected. An element set may contain native and expanded shells: `P` acts along the normal and `P2` against it, on all of them. For expanded shells without native shells in the set the face number is ignored. |
 | Body loads | Supported | `GRAV` and `CENTRIF` at the centre of mass of the section. |
 | Thermal coupling | Not supported | Thermal coupling is explicitly rejected. |
 | Material orientation / laminates | Supported | `*ELASTIC` isotropic, `TYPE=ORTHO` or `TYPE=ENGINEERING CONSTANTS` with an optional `*ORIENTATION`, one layer or `COMPOSITE`, linear and `NLGEOM`. Stress and strain per layer in material axes in the `.dat` file and with `*EL VTU`. `TYPE=ANISO` is not supported. The same holds for S4. |
