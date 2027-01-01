@@ -1,0 +1,93 @@
+
+                        S T E P       1
+
+
+                                INCREMENT     1
+
+
+ total force (fx,fy,fz) for set BASE and time  0.2500000E+00
+
+        0.000000E+00  0.000000E+00  0.000000E+00
+
+                                INCREMENT     2
+
+
+ total force (fx,fy,fz) for set BASE and time  0.5000000E+00
+
+        0.000000E+00  0.000000E+00  0.000000E+00
+
+                                INCREMENT     3
+
+
+ total force (fx,fy,fz) for set BASE and time  0.7500000E+00
+
+        0.000000E+00  0.000000E+00  0.000000E+00
+
+                                INCREMENT     4
+
+
+ total force (fx,fy,fz) for set BASE and time  0.1000000E+01
+
+        0.000000E+00  0.000000E+00  0.000000E+00
+
+                        S T E P       2
+
+
+                                INCREMENT     1
+
+
+ total force (fx,fy,fz) for set BASE and time  0.1250000E+01
+
+       -1.018605E-13 -1.009101E-13  2.375201E+03
+
+                                INCREMENT     2
+
+
+ total force (fx,fy,fz) for set BASE and time  0.1500000E+01
+
+       -2.442490E-13 -1.999263E-13  4.599298E+03
+
+                                INCREMENT     3
+
+
+ total force (fx,fy,fz) for set BASE and time  0.1750000E+01
+
+        3.399501E-13 -2.366120E-13  6.829928E+03
+
+                                INCREMENT     4
+
+
+ total force (fx,fy,fz) for set BASE and time  0.2000000E+01
+
+       -2.809051E-13 -1.525346E-13  9.496426E+03
+
+                        S T E P       3
+
+
+                                INCREMENT     1
+
+
+ total force (fx,fy,fz) for set BASE and time  0.2250000E+01
+
+        1.070795E-12  1.305675E-13  9.496426E+03
+
+                                INCREMENT     2
+
+
+ total force (fx,fy,fz) for set BASE and time  0.2500000E+01
+
+        4.332099E-13 -1.111211E-12  9.496426E+03
+
+                                INCREMENT     3
+
+
+ total force (fx,fy,fz) for set BASE and time  0.2750000E+01
+
+        1.183209E-13 -8.474158E-13  9.496426E+03
+
+                                INCREMENT     4
+
+
+ total force (fx,fy,fz) for set BASE and time  0.3000000E+01
+
+        2.693013E-13 -1.053453E-13  9.496426E+03

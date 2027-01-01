@@ -34,11 +34,11 @@ void precontact(ITG *ncont, ITG *ntie, char *tieset, ITG *nset, char *set,
 
   /* authors: S. Rakotonanahary, S. Sitzmann and J. Hokkanen */
 
-  ITG i,j,ntrimax,*nx=NULL,*ny=NULL,*nz=NULL,im,
+  ITG level=0,nfaces=0,nkmax=0,i,j,ntrimax,*nx=NULL,*ny=NULL,*nz=NULL,im,
     l,nstart,kflag,ntri,ii;
     
   double *xo=NULL,*yo=NULL,*zo=NULL,*x=NULL,*y=NULL,*z=NULL,
-    *pslavsurf=NULL,*clearslavnode=NULL;
+    *pslavsurf=NULL,*clearslavnode=NULL,*vzero=NULL;
     
   pslavsurf=*pslavsurfp;
     
@@ -82,11 +82,65 @@ void precontact(ITG *ncont, ITG *ntie, char *tieset, ITG *nset, char *set,
 				co,vold,xo,yo,zo,x,y,z,nx,ny,nz,istep,iinc,iit,
 				mi,imastop,nslavnode,islavnode,set,nset,istartset,
 				iendset,ialset,tietol,clearini,clearslavnode,itiefac,
-				ipkon,kon,lakon,islavsurf));
+				ipkon,kon,lakon,islavsurf,&level));
 	    
     SFREE(clearslavnode);
     SFREE(xo);SFREE(yo);SFREE(zo);SFREE(x);SFREE(y);SFREE(z);SFREE(nx);	    
     SFREE(ny);SFREE(nz);	    
+  }
+
+  /* new clearance defined within this step: it is determined on the undeformed
+     geometry, as the clearance defined before the first step */
+
+  if((*iinc==1)&&(*iit<=0)){
+    for(i=0;i<*ntie;i++){
+      if((tieset[i*(81*3)+80]=='C')||(tieset[i*(81*3)+80]=='-')){
+	if(itiefac[2*i+1]>nfaces) nfaces=itiefac[2*i+1];
+      }
+    }
+    if(clearance_begin_step(*istep,nfaces,clearini)){
+      for(i=0;i<nmastnode[*ntie];i++){
+	if(imastnode[i]>nkmax) nkmax=imastnode[i];
+      }
+      for(i=0;i<*ncont;i++){
+	for(j=0;j<3;j++) if(koncont[4*i+j]>nkmax) nkmax=koncont[4*i+j];
+      }
+      NNEW(vzero,double,(mi[1]+1)*nkmax);
+      DMEMSET(xmastnor,0,3*nmastnode[*ntie],0.);
+      FORTRAN(updatecontpen,(koncont,ncont,co,vzero,
+			     cg,straight,mi,imastnode,nmastnode,xmastnor,
+			     ntie,tieset,nset,set,istartset,
+			     iendset,ialset,ipkon,lakon,kon,cs,mcs,ics));
+
+      NNEW(xo,double,ntrimax);
+      NNEW(yo,double,ntrimax);
+      NNEW(zo,double,ntrimax);
+      NNEW(x,double,ntrimax);
+      NNEW(y,double,ntrimax);
+      NNEW(z,double,ntrimax);
+      NNEW(nx,ITG,ntrimax);
+      NNEW(ny,ITG,ntrimax);
+      NNEW(nz,ITG,ntrimax);
+      NNEW(clearslavnode,double,3**nslavs);
+      level=1;
+      FORTRAN(adjustcontactnodes,(tieset,ntie,itietri,cg,straight,
+				  co,vzero,xo,yo,zo,x,y,z,nx,ny,nz,istep,iinc,
+				  iit,mi,imastop,nslavnode,islavnode,set,nset,
+				  istartset,iendset,ialset,tietol,clearini,
+				  clearslavnode,itiefac,ipkon,kon,lakon,
+				  islavsurf,&level));
+      SFREE(clearslavnode);SFREE(vzero);
+      SFREE(xo);SFREE(yo);SFREE(zo);SFREE(x);SFREE(y);SFREE(z);
+      SFREE(nx);SFREE(ny);SFREE(nz);
+
+      /* back to the deformed geometry */
+
+      DMEMSET(xmastnor,0,3*nmastnode[*ntie],0.);
+      FORTRAN(updatecontpen,(koncont,ncont,co,vold,
+			     cg,straight,mi,imastnode,nmastnode,xmastnor,
+			     ntie,tieset,nset,set,istartset,
+			     iendset,ialset,ipkon,lakon,kon,cs,mcs,ics));
+    }
   }
     
   NNEW(xo,double,ntrimax);	

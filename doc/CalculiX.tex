@@ -20091,25 +20091,80 @@ Example files: changesurfbeh
 
 \subsection{\label{clearance}*CLEARANCE}
 
-Keyword type: model definition
+Keyword type: model definition or step
 
-With this option a clearance can be defined between the slave and master
-surface of a contact pair. It only applies to face-to-face contact (penalty or
-mortar). If this option is active, the actual clearance or
-overlapping based on the distance between the integration point on the slave
-surface and its orthogonal projection on the master surface is overwritten by
-the value specified here. There are three required parameters: MASTER, SLAVE and
-VALUE. With MASTER one specifies the master surface, with SLAVE the slave
-surface and with VALUE the value of the clearance. Only one value per contact
-pair is allowed.
+With this option the clearance between the slave and master surface of a contact
+pair can be changed without changing the mesh. It only applies to face-to-face
+contact (penalty or mortar). The parameters MASTER and SLAVE are required: with
+MASTER one specifies the master surface, with SLAVE the slave surface. Further,
+one needs at least one of the following parameters. VALUE, OFFSET and RESET
+exclude each other:
+
+\begin{itemize}
+\item VALUE=c: the clearance as meshed, i.e. the distance between the
+  integration point on the slave surface and its orthogonal projection on the master
+  surface, is replaced by c. VALUE=0 means that the surfaces just touch
+  each other, whatever the distance in the mesh is.
+\item OFFSET=c: c is added to the clearance as meshed. For instance, a
+  gap varying between 10 and 9.6 in the mesh behaves for OFFSET=-1 as a gap varying
+  between 9 and 8.6.
+\item TABULAR: values for slave nodes or node sets are given on the
+  following lines, e.g. to model a conical or uneven surface. They are added to the
+  clearance as meshed if the parameter OFFSET is also given (with or
+  without a value), else they replace it. Within a slave face the values are
+  interpolated between the nodes. For slave nodes which are not listed the value of
+  VALUE or OFFSET applies or, in the absence of these, the clearance as meshed. If more
+  than one value is given for a node, the last one counts.
+\item RESET: back to the clearance as meshed (only within a step).
+\end{itemize}
+
+The clearance is positive for a gap and negative for an overlap. It acts as if
+the slave nodes were moved along the normal on the master surface. The
+nodes themselves are not moved, therefore the clearance is not visible in the
+displacements or in the plotted mesh. All values refer to the undeformed
+geometry.
+
+The card can be used before the first step and, for face-to-face penalty contact,
+within any step. OFFSET and TABULAR also require face-to-face penalty contact.
+
+Before the first step it describes the initial geometry, exactly as if the mesh had been
+changed: a gap is active from the start, an overlap is treated as any overlap in
+the mesh, i.e. in a static calculation it is linearly ramped in the first step (or in
+the step in which the contact pair is activated with
+\htmlref{*MODEL CHANGE}{modelchange}).
+
+Within a step the card replaces the clearance which was active at the end of the
+previous step. The new clearance is kept in all following steps, until it is changed
+again. OFFSET refers to the clearance as meshed, not to the
+clearance in the previous step. The optional parameter TRANSITION defines how the change takes
+place in a static step:
+
+\begin{itemize}
+\item TRANSITION=RAMP (default): linear change during the step. This is
+  usually better for convergence.
+\item TRANSITION=STEP: the new clearance is active in full from the start of
+  the step. If this is used in the first step, or in the step in which the contact pair is
+  activated, any overlap in the mesh is not ramped either for this contact pair.
+\end{itemize}
+
+In other than static steps the new clearance is always active from the start of the
+step. TRANSITION has no effect if the card is used before the first step.
 
 \bigskip
 
-First and only line:
+First line:
 \begin{itemize}
 \item *CLEARANCE
 \item enter the required parameters and their values.
 \end{itemize}
+
+\bigskip
+Following line (only if TABULAR is specified):
+\begin{itemize}
+\item Node number or node set label.
+\item Clearance or, if the parameter OFFSET is used, offset.
+\end{itemize}
+Repeat this line if needed.
 
 \begin{verbatim}
 Example:
@@ -20121,8 +20176,31 @@ indicates that the clearance between master surface SURF1 and slave surface
 SURF2 should be 0.1 length units. SURF1 and SURF2 must be used on one and the
 same \htmlref{*CONTACT PAIR}{contactpair} card.
 
+\begin{verbatim}
+Example:
+
+*CLEARANCE,MASTER=SURF1,SLAVE=SURF2,OFFSET,TABULAR
+NINNER,0.5
+1203,0.25
+\end{verbatim}
+
+increases the clearance by 0.5 for the slave nodes in set NINNER and by 0.25 for slave
+node 1203. All other slave nodes keep the clearance as meshed.
+
+\begin{verbatim}
+Example:
+
+*STEP
+*STATIC
+.25,1.
+*CLEARANCE,MASTER=SURF1,SLAVE=SURF2,RESET,TRANSITION=RAMP
+*END STEP
+\end{verbatim}
+
+linearly removes a clearance defined before.
+
 \bigskip
-Example files: 
+Example files: clearance1, clearance2, clearance3, contact14.
 
 \subsection{\label{cload}*CLOAD}
 
@@ -39382,8 +39460,8 @@ nuel & number of different user element types \\
                    (default) \\
       tietol(3,i)  &    only for contact pairs: the clearance defined in a
       *CLEARANCE card \\
-      tietol(4,i)  &    only for contact pairs: $>$ 0 if reactivated with
-      *MODEL CHANGE, ADD in the present step, else =0 \\
+      tietol(4,i)  &    only for contact pairs: number of the step in which
+      the pair was last reactivated with *MODEL CHANGE, ADD, else =0 \\
 
 \hline
 \multicolumn{2}{|p{12cm}|}{CONTACT}  \\

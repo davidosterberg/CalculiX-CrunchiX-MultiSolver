@@ -166,7 +166,7 @@
 !     
         if(add) then
           tieset(1,itie)(81:81)='C'
-          tietol(4,itie)=1.d0
+          tietol(4,itie)=istep
         else
           tieset(1,itie)(81:81)='-'
         endif

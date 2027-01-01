@@ -403,7 +403,7 @@
       elseif(textpart(1)(1:10).eq.'*CLEARANCE') then
         call clearances(inpc,textpart,tieset,istat,n,iline,
      &       ipol,inl,ipoinp,inp,ntie,ipoinpc,istep,tietol,irstrt,
-     &       ier)
+     &       ier,set,istartset,iendset,ialset,nset,nk,mortar)
 !     
       elseif(textpart(1)(1:6).eq.'*CLOAD') then
         call cloads(inpc,textpart,set,istartset,iendset,

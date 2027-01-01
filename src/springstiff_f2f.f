@@ -72,7 +72,6 @@
       do i=nopem+1,nope
          do j=1,3
             pl(j,i)=xl(j,i)+voldl(j,i)+clearini(j,i-nopem,jfaces)
-     &             *reltime
          enddo
       enddo
 !
