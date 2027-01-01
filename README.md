@@ -314,7 +314,7 @@ identity settings and isolated installation are in [FORK_WORKFLOW.md](docs/FORK_
 
 | Backend | Linux | macOS (Apple Silicon) | Windows | Notes |
 |:---|:---:|:---:|:---:|:---|
-| **MUMPS 5.x** | System package (default) | Built from vendored source | MSYS2 package (default) | Recommended open-source solver. Performance depends on the BLAS library (see [INSTALL.md](INSTALL.md#4-blas-and-lapack-selection)). |
+| **MUMPS 5.x** | System package (default) | Built from vendored source | MSYS2 package (default) | Recommended open-source solver. Performance depends on the BLAS library and on how MUMPS was built: METIS and OpenMP are recommended, ScaLAPACK is not needed (see [INSTALL.md](INSTALL.md#choosing-a-mumps-build)). |
 | **Apple Accelerate** | - | System framework (default) | - | Native macOS sparse solver. |
 | **Intel oneMKL PARDISO** | Optional | - | Optional | Requires Intel oneMKL. |
 | **SPOOLES 2.2** | System package | Built from vendored source | System package when available | Classic CalculiX solver, kept for compatibility. **Not recommended**: use MUMPS, Accelerate or PARDISO. Built multithreaded by default for speed; with more than one thread its results can differ from run to run ([details](INSTALL.md#spooles-and-multithreading)). |

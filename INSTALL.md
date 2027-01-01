@@ -266,6 +266,27 @@ cmake -S . -B build_mumps -DCCX_USE_MUMPS=ON -DCCX_BLAS=BLIS      # or OPENBLAS,
 
 On Debian and Ubuntu, the system MUMPS library resolves BLAS through `/etc/alternatives/libblas.so.3-<arch>`. `install.sh` checks that this points to an optimized library (`openblas-pthread` or `blis-openmp`) rather than the reference BLAS.
 
+<a id="choosing-a-mumps-build"></a>
+### Choosing a MUMPS build
+
+How MUMPS itself was built matters for large models. Some system packages are plain builds without METIS and OpenMP. If you build MUMPS yourself or can choose a package:
+
+- **METIS: recommended.** It usually gives a better elimination order for large 3D models than PORD, which comes with MUMPS.
+- **OpenMP: recommended.** Without it only the BLAS calls inside MUMPS use several threads.
+- **An optimized BLAS: required for good speed**, see above.
+- **ScaLAPACK and MPI: not needed.** CalculiX runs MUMPS in one process, so use the sequential version (often called `seq`) with its dummy MPI library.
+- Only the double precision library (`make d`) is used.
+
+As an example, a contact model of a bolted flange with 25 bolts took 1221 s instead of 1861 s (34 % less) with METIS, OpenMP and `-O2`, compared with a package with PORD only, no OpenMP and `-O`. Both ran on 12 threads, with OpenBLAS, the same number of iterations and the same results. A smaller model with one bolt took 14 % less on 6 threads. The gain depends on the model, and the effects of METIS and OpenMP were not measured separately.
+
+To use your own build, give CMake the folder that contains its `include` and `lib` folders, in a new build folder:
+
+```bash
+cmake -S . -B build_mumps -DCCX_USE_MUMPS=ON -DCMAKE_PREFIX_PATH=/path/to/MUMPS
+```
+
+Check that the `Found MUMPS` lines show that folder. The vendored MUMPS on macOS already uses METIS and OpenMP.
+
 ## 5. Selecting a solver at run time
 
 A deck can request a compiled solver explicitly:
