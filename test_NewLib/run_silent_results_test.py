@@ -50,7 +50,7 @@ def execute(ccx, deck, output="dat"):
                                 # fill allocated memory: no zeros by chance
                                 env=dict(os.environ, OMP_NUM_THREADS="1",
                                          MALLOC_PERTURB_="85"))
-        assert result.returncode == 0, result.stdout[-300:] + result.stderr
+        assert result.returncode == 0, result.stdout[-600:] + result.stderr
         return Path(folder, f"job.{output}").read_text()
 
 
@@ -475,6 +475,98 @@ def block_mesh(first_node, first_element, x, z):
     return nodes, elements
 
 
+def ring_model(ccx, across, connection, diameter=None):
+    """Run a ring, or a quarter of it if a nodal diameter is given.
+
+    A small block on every quarter is connected to the ring: by a tie, or by
+    equations in the given order.
+    """
+    nodes, ring, blocks = {}, [], []
+    connect = ""
+    radii = (1., 1.6, 2.2)
+
+    def node(part, x, y, z, turn):
+        for _ in range(turn):
+            x, y = -y, x
+        return nodes.setdefault((part, round(x, 9) + 0., round(y, 9) + 0., z),
+                                len(nodes) + 1)
+
+    def lines(numbers):
+        return "".join(f"{n}\n" for n in numbers)
+
+    for turn in range(4 if diameter is None else 1):
+        def corner(i, k):
+            angle = math.pi / 2 * k / across
+            return radii[i] * math.cos(angle), radii[i] * math.sin(angle)
+
+        for k in range(across):
+            for i in (0, 1):
+                face = [corner(i, k), corner(i + 1, k), corner(i + 1, k + 1),
+                        corner(i, k + 1)]
+                ring.append([node("R", *p, z, turn) for z in (0., 1.) for p in face])
+        # the last face of the loop: the outer element at the upper sector face
+        bottom = [tuple((1 - a) * ((1 - b) * face[0][i] + b * face[3][i])
+                        + a * ((1 - b) * face[1][i] + b * face[2][i]) for i in (0, 1))
+                  for a, b in ((.25, .3), (.8, .3), (.8, .75), (.25, .75))]
+        block = [node("B", *p, z, turn) for z in (1., 2.5) for p in bottom]
+        blocks.append(block)
+        edge = node("R", *corner(2, across), 1., turn)
+        for d in (1, 2, 3):
+            first = f"*EQUATION\n2\n{block[0]},{d},1.,{edge},{d},-1.\n"
+            others = "".join(f"*EQUATION\n2\n{n},{d},1.,{block[0]},{d},-1.\n"
+                             for n in block[1:4])
+            connect += first + others if connection == "forward" else others + first
+    if connection == "tie":
+        connect = ("*SURFACE,NAME=SS,TYPE=NODE\n"
+                   + lines(n for b in blocks for n in b[:4])
+                   + "*SURFACE,NAME=SM\nRING,S2\n"
+                   "*TIE,NAME=T1,POSITION TOLERANCE=.1,ADJUST=NO\nSS,SM\n")
+    left = [] if diameter is None else [
+        n for (part, x, _, _), n in nodes.items() if part == "R" and x == 0.]
+    right = [n for (part, _, y, _), n in nodes.items() if part == "R" and y == 0.]
+    deck = "*NODE\n" + "".join(f"{n},{x!r},{y!r},{z}\n"
+                               for (_, x, y, z), n in nodes.items())
+    for i, element in enumerate(ring + blocks, 1):
+        part = "RING" if i <= len(ring) else "BLOCK"
+        deck += (f"*ELEMENT,TYPE=C3D8,ELSET={part}\n{i},"
+                 + ",".join(map(str, element)) + "\n")
+    deck += ("*MATERIAL,NAME=M\n*ELASTIC\n1000.,0.3\n*DENSITY\n1.\n"
+             "*SOLID SECTION,ELSET=RING,MATERIAL=M\n"
+             "*SOLID SECTION,ELSET=BLOCK,MATERIAL=M\n" + connect)
+    if diameter is not None:
+        deck += ("*SURFACE,NAME=LEFT,TYPE=NODE\n" + lines(left)
+                 + "*SURFACE,NAME=RIGHT,TYPE=NODE\n" + lines(right)
+                 + "*TIE,CYCLIC SYMMETRY,NAME=T2,POSITION TOLERANCE=.01\nLEFT,RIGHT\n"
+                 "*CYCLIC SYMMETRY MODEL,N=4,NGRAPH=1,TIE=T2\n0.,0.,0.,0.,0.,1.\n")
+    deck += "*BOUNDARY\n" + "".join(
+        f"{n},1,3\n" for (part, x, y, _), n in nodes.items()
+        if part == "R" and math.hypot(x, y) < 1.01 and n not in left)
+    deck += f"*STEP\n*FREQUENCY\n{30 if diameter is None else 6}\n"
+    if diameter is not None:
+        deck += f"*SELECT CYCLIC SYMMETRY MODES,NMIN={diameter},NMAX={diameter}\n"
+    return eigenvalues(execute(ccx, deck + "*END STEP\n"))
+
+
+def cyclic_symmetry_mpcs(ccx):
+    """Cyclic symmetry: MPCs using nodes on the dependent sector face."""
+    for across, connection in ((2, "tie"), (1, "tie"),
+                               (2, "forward"), (2, "backward")):
+        whole = ring_model(ccx, across, connection)
+        for diameter in (0, 1, 2):
+            what = f"{connection}, {across} elements, nodal diameter {diameter}"
+            if across == 1 and diameter > 0:
+                # the master face connects both sector faces: not supported
+                try:
+                    ring_model(ccx, across, connection, diameter)
+                except AssertionError as error:
+                    assert "is not supported" in str(error), f"{what}: {error}"
+                    continue
+                raise AssertionError(f"{what}: must stop with an error")
+            for value in ring_model(ccx, across, connection, diameter)[:3]:
+                nearest = min(whole, key=lambda x: abs(x - value))
+                close(value, nearest, 1e-5, what)
+
+
 def contact_with_knot(ccx):
     """#392: surface contact, shell knots depending on *EQUATION."""
     lower = block_mesh(1, 1, [-2. + 2.8 * i for i in range(6)], [-5., -2.5, 0.])
@@ -536,7 +628,7 @@ S,M
 
 TESTS = (kinematic_hardening, norton_units, prescribed_springs, plane_mass,
          reduced_integration_mass, mixed_orientation, collapsed_tied_element,
-         contact_with_knot)
+         cyclic_symmetry_mpcs, contact_with_knot)
 
 
 def main():

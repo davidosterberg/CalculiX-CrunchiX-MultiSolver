@@ -298,6 +298,18 @@ not the damping, electromagnetic and fluid matrices. For #368 it covers
 | [#381](https://github.com/Dhondtguido/CalculiX/issues/381) | A dependent node (`*TIE`, `*EQUATION`) which occurs more than once in an element, as in collapsed hexahedra | `mafillsm.f`, `mafillsmcs.f`, `mafilldm.f`, `mafilldmss.f`, `mafillem.f`, `mafillplhs.f` |
 | [#392](https://github.com/Dhondtguido/CalculiX/issues/392) | Surface-to-surface contact in a model in which linear and nonlinear MPCs depend on each other | `nonlingeo.c` |
 
+Two cases of cyclic symmetry with nodal diameters larger than zero are handled
+differently. In both, upstream uses a wrong phase shift without a message:
+
+- An `*EQUATION` depending on another one which uses a node on the dependent
+  sector face was wrong for one order of the cards. This is corrected
+  (`cascade.c`).
+- A tie, equation or coupling connecting nodes on both sector faces is not
+  supported and now stops with an error (`cascade.c`, `arpackcs.c`). For a tie
+  this happens if one master element face spans the whole sector: use at least
+  two elements. Nodal diameter 0 is still allowed.
+  The equations of a `*TIE,MULTISTAGE` are not checked.
+
 `src/modaldynamics.f` also corrects an upstream typo (`SOLVER=PASTIX` on
 `*MODAL DYNAMIC` was compared against `'PARDISO'`). It changes behaviour only
 for decks that request PaStiX in that step.
