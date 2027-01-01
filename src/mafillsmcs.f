@@ -384,6 +384,9 @@ c     Bernhardi end
                 if(id1.eq.id2) then
 !     
 !     MPC id1 / MPC id1
+!
+!     jj.ne.ll: the same node occurs twice in the element; the
+!     entry stands for (jj,ll) and (ll,jj) and counts twice
 !     
                   ist=ipompc(id1)
                   index1=nodempc(3,ist)
@@ -432,8 +435,10 @@ c     Bernhardi end
                       if((idof1.gt.0).and.(idof2.gt.0)) then
                         value=coefmpc(index1)*coefmpc(index2)*
      &                       s(jj,ll)/coefmpc(ist)/coefmpc(ist)
+                        if(jj.ne.ll) value=2.d0*value
                         valu2=coefmpc(index1)*coefmpc(index2)*
      &                       sm(jj,ll)/coefmpc(ist)/coefmpc(ist)
+                        if(jj.ne.ll) valu2=2.d0*valu2
                         if((icomplex1.eq.0).and.
      &                       (icomplex2.eq.0)) then
                           call add_sm_ei(au,ad,aub,adb,jq,

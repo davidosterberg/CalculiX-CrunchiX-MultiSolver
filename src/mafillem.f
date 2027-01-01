@@ -285,6 +285,9 @@ c                  id2=ilmpc(id2)
 !
 !                    MPC id1 / MPC id1
 !
+!     jj.ne.ll: the same node occurs twice in the element; the
+!     entry stands for (jj,ll) and (ll,jj) and counts twice
+!
                      ist=ipompc(id1)
                      index1=nodempc(3,ist)
                      if(index1.eq.0) cycle
@@ -297,6 +300,7 @@ c                  id2=ilmpc(id2)
      &                                   nodempc(1,index2))
                            value=coefmpc(index1)*coefmpc(index2)*
      &                          s(jj,ll)/coefmpc(ist)/coefmpc(ist)
+                           if(jj.ne.ll) value=2.d0*value
                            if((idof1.gt.0).and.(idof2.gt.0)) then
                               if(stiffonly(1)) then
                                  call add_sm_st(au,ad,jq,irow,
@@ -304,6 +308,7 @@ c                  id2=ilmpc(id2)
                               else
                                  valu2=coefmpc(index1)*coefmpc(index2)*
      &                             sm(jj,ll)/coefmpc(ist)/coefmpc(ist)
+                                 if(jj.ne.ll) valu2=2.d0*valu2
                                  call add_sm_ei(au,ad,aub,adb,jq,
      &                             irow,idof1,idof2,value,valu2,i0,i0)
                               endif
@@ -569,6 +574,9 @@ c                  id2=ilmpc(id2)
 !
 !                    MPC id1 / MPC id1
 !
+!     jj.ne.ll: the same node occurs twice in the element; the
+!     entry stands for (jj,ll) and (ll,jj) and counts twice
+!
                      ist=ipompc(id1)
                      index1=nodempc(3,ist)
                      if(index1.eq.0) cycle
@@ -581,6 +589,7 @@ c                  id2=ilmpc(id2)
      &                                   nodempc(1,index2))
                            value=coefmpc(index1)*coefmpc(index2)*
      &                          st(jj,ll)/coefmpc(ist)/coefmpc(ist)
+                           if(jj.ne.ll) value=2.d0*value
                            if((idof1.gt.0).and.(idof2.gt.0)) then
                               if(stiffonly(2)) then
                                  call add_sm_st(au,ad,jq,irow,
@@ -588,6 +597,7 @@ c                  id2=ilmpc(id2)
                               else
                                  valu2=coefmpc(index1)*coefmpc(index2)*
      &                             smt(jj,ll)/coefmpc(ist)/coefmpc(ist)
+                                 if(jj.ne.ll) valu2=2.d0*valu2
                                  call add_sm_ei(au,ad,aub,adb,jq,
      &                             irow,idof1,idof2,value,valu2,i0,i0)
                               endif
