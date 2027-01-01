@@ -429,18 +429,21 @@
 !     calculation of the integration point coordinates for
 !     output in the local system
 !     
-        if(iorienloc.ne.0) then
-          if((lakonl(7:8).eq.'LC').or.(ielorien(1,i).ne.0)) then
+!     elements without an orientation are stored in global
+!     coordinates, also if other elements have one
 !     
-            if(lakonl(7:8).ne.'LC') then
-              iorien=max(0,ielorien(1,i))
+        if((iorienloc.ne.0).and.
+     &       ((lakonl(7:8).eq.'LC').or.(ielorien(1,i).ne.0))) then
+!     
+          if(lakonl(7:8).ne.'LC') then
+            iorien=max(0,ielorien(1,i))
 !     david -start
-            elseif(lakonl(4:5).eq.'20') then
+          elseif(lakonl(4:5).eq.'20') then
 !     
 !     composite materials
 !     
-              mint2d=4
-              nopes=8
+            mint2d=4
+            nopes=8
 !     
 !     determining the layer thickness and global thickness
 !     at the shell integration points
@@ -449,35 +452,35 @@
 !     tlayer: total thickness of all layers
 !     dlayer: total thickness of all layers up to the actual one
 !     
-              indexe=ipkon(i)
-              do kk=1,mint2d
-                xi=gauss3d2(1,kk)
-                et=gauss3d2(2,kk)
-                call shape8q(xi,et,xl2,xsj2,xs2,shp2,iflag)
-                tlayer(kk)=0.d0
-                do k=1,nlayer
-                  thickness=0.d0
-                  do j=1,nopes
-                    thickness=thickness+thicke(k,indexe+j)*shp2(4,j)
-                  enddo
-                  tlayer(kk)=tlayer(kk)+thickness
-                  xlayer(k,kk)=thickness
+            indexe=ipkon(i)
+            do kk=1,mint2d
+              xi=gauss3d2(1,kk)
+              et=gauss3d2(2,kk)
+              call shape8q(xi,et,xl2,xsj2,xs2,shp2,iflag)
+              tlayer(kk)=0.d0
+              do k=1,nlayer
+                thickness=0.d0
+                do j=1,nopes
+                  thickness=thickness+thicke(k,indexe+j)*shp2(4,j)
                 enddo
+                tlayer(kk)=tlayer(kk)+thickness
+                xlayer(k,kk)=thickness
               enddo
+            enddo
 !     
-              ilayer=0
-              do k=1,mint2d
-                dlayer(k)=0.d0
-              enddo
+            ilayer=0
+            do k=1,mint2d
+              dlayer(k)=0.d0
+            enddo
 !     
 !     S6-composite shell
 !     
-            elseif(lakonl(4:5).eq.'15') then
+          elseif(lakonl(4:5).eq.'15') then
 !     
 !     composite materials
 !     
-              mint2d=3
-              nopes=6
+            mint2d=3
+            nopes=6
 !     
 !     determining the layer thickness and global thickness
 !     at the shell integration points
@@ -486,372 +489,371 @@
 !     tlayer: total thickness of all layers
 !     dlayer: total thickness of all layers up to the actual one
 !     
-              indexe=ipkon(i)
-              do kk=1,mint2d
-                xi=gauss3d10(1,kk)
-                et=gauss3d10(2,kk)
-                call shape6tri(xi,et,xl2,xsj2,xs2,shp2,iflag)
-                tlayer(kk)=0.d0
-                do k=1,nlayer
-                  thickness=0.d0
-                  do j=1,nopes
-                    thickness=thickness+thicke(k,indexe+j)*shp2(4,j)
-                  enddo
-                  tlayer(kk)=tlayer(kk)+thickness
-                  xlayer(k,kk)=thickness
+            indexe=ipkon(i)
+            do kk=1,mint2d
+              xi=gauss3d10(1,kk)
+              et=gauss3d10(2,kk)
+              call shape6tri(xi,et,xl2,xsj2,xs2,shp2,iflag)
+              tlayer(kk)=0.d0
+              do k=1,nlayer
+                thickness=0.d0
+                do j=1,nopes
+                  thickness=thickness+thicke(k,indexe+j)*shp2(4,j)
                 enddo
-              enddo
-!     
-              ilayer=0
-              do k=1,mint2d
-                dlayer(k)=0.d0
-              enddo
-            endif
-!     
-            if((lakon(i)(4:5).eq.'8R').or.(lakon(i)(1:1).eq.'F')) then
-              mint3d=1
-            elseif((lakon(i)(4:7).eq.'20RB').and.
-     &             (lakon(i)(8:8).ne.'R').and.
-     &             (lakon(i)(8:8).ne.'C')) then
-              call beamintscheme(lakon(i),mint3d,ielprop(i),prop,
-     &             null,xi,et,ze,weight)
-            elseif((lakon(i)(4:4).eq.'8').or.
-     &             (lakon(i)(4:6).eq.'20R')) then
-              if(lakonl(7:8).eq.'LC') then
-                mint3d=8*nlayer
-              else
-                mint3d=8
-              endif
-            elseif(lakon(i)(4:4).eq.'2') then
-              mint3d=27
-            elseif((lakon(i)(4:5).eq.'10')) then
-              mint3d=4
-            elseif(lakon(i)(4:4).eq.'4') then
-              mint3d=1
-            elseif(lakon(i)(4:5).eq.'15') then
-              if(lakonl(7:8).eq.'LC') then
-                mint3d=6*nlayer
-              else
-                mint3d=9
-              endif
-            elseif(lakon(i)(4:4).eq.'6') then
-              mint3d=2
-            endif
-!     
-            do j=1,nope
-              konl=kon(indexe+j)
-              do k=1,3
-                xl(k,j)=co(k,konl)
+                tlayer(kk)=tlayer(kk)+thickness
+                xlayer(k,kk)=thickness
               enddo
             enddo
 !     
-            do j=1,mint3d
-              if((lakon(i)(4:5).eq.'8R').or.
+            ilayer=0
+            do k=1,mint2d
+              dlayer(k)=0.d0
+            enddo
+          endif
+!     
+          if((lakon(i)(4:5).eq.'8R').or.(lakon(i)(1:1).eq.'F')) then
+            mint3d=1
+          elseif((lakon(i)(4:7).eq.'20RB').and.
+     &             (lakon(i)(8:8).ne.'R').and.
+     &             (lakon(i)(8:8).ne.'C')) then
+            call beamintscheme(lakon(i),mint3d,ielprop(i),prop,
+     &             null,xi,et,ze,weight)
+          elseif((lakon(i)(4:4).eq.'8').or.
+     &             (lakon(i)(4:6).eq.'20R')) then
+            if(lakonl(7:8).eq.'LC') then
+              mint3d=8*nlayer
+            else
+              mint3d=8
+            endif
+          elseif(lakon(i)(4:4).eq.'2') then
+            mint3d=27
+          elseif((lakon(i)(4:5).eq.'10')) then
+            mint3d=4
+          elseif(lakon(i)(4:4).eq.'4') then
+            mint3d=1
+          elseif(lakon(i)(4:5).eq.'15') then
+            if(lakonl(7:8).eq.'LC') then
+              mint3d=6*nlayer
+            else
+              mint3d=9
+            endif
+          elseif(lakon(i)(4:4).eq.'6') then
+            mint3d=2
+          endif
+!     
+          do j=1,nope
+            konl=kon(indexe+j)
+            do k=1,3
+              xl(k,j)=co(k,konl)
+            enddo
+          enddo
+!     
+          do j=1,mint3d
+            if((lakon(i)(4:5).eq.'8R').or.
      &             (lakon(i)(1:4).eq.'F3D8')) then
-                xi=gauss3d1(1,j)
-                et=gauss3d1(2,j)
-                ze=gauss3d1(3,j)
-                weight=weight3d1(j)
-              elseif((lakon(i)(4:7).eq.'20RB').and.
+              xi=gauss3d1(1,j)
+              et=gauss3d1(2,j)
+              ze=gauss3d1(3,j)
+              weight=weight3d1(j)
+            elseif((lakon(i)(4:7).eq.'20RB').and.
      &               (lakon(i)(8:8).ne.'R').and.
      &               (lakon(i)(8:8).ne.'C')) then
-                call beamintscheme(lakon(i),mint3d,ielprop(i),prop,
+              call beamintscheme(lakon(i),mint3d,ielprop(i),prop,
      &               j,xi,et,ze,weight)
-              elseif((lakon(i)(4:4).eq.'8').or.
+            elseif((lakon(i)(4:4).eq.'8').or.
      &               (lakon(i)(4:6).eq.'20R'))
      &               then
-                if(lakonl(7:8).ne.'LC') then
-                  xi=gauss3d2(1,j)
-                  et=gauss3d2(2,j)
-                  ze=gauss3d2(3,j)
-                  weight=weight3d2(j)
-                else
+              if(lakonl(7:8).ne.'LC') then
+                xi=gauss3d2(1,j)
+                et=gauss3d2(2,j)
+                ze=gauss3d2(3,j)
+                weight=weight3d2(j)
+              else
 !     
 !     kl: number of the integration point within the layer
 !     
-                  kl=mod(j,8)
-                  if(kl.eq.0) kl=8
+                kl=mod(j,8)
+                if(kl.eq.0) kl=8
 !     
-                  xi=gauss3d2(1,kl)
-                  et=gauss3d2(2,kl)
-                  ze=gauss3d2(3,kl)
-                  weight=weight3d2(kl)
+                xi=gauss3d2(1,kl)
+                et=gauss3d2(2,kl)
+                ze=gauss3d2(3,kl)
+                weight=weight3d2(kl)
 !     
 !     ki: position of the integration point (1...4)
 !     
-                  ki=mod(j,4)
-                  if(ki.eq.0) ki=4
+                ki=mod(j,4)
+                if(ki.eq.0) ki=4
 !     
-                  if(kl.eq.1) then
-                    ilayer=ilayer+1
-                    if(ilayer.gt.1) then
-                      do k=1,4
-                        dlayer(k)=dlayer(k)+xlayer(ilayer-1,k)
-                      enddo
-                    endif
+                if(kl.eq.1) then
+                  ilayer=ilayer+1
+                  if(ilayer.gt.1) then
+                    do k=1,4
+                      dlayer(k)=dlayer(k)+xlayer(ilayer-1,k)
+                    enddo
                   endif
-                  ze=2.d0*(dlayer(ki)+(ze+1.d0)/2.d0*
+                endif
+                ze=2.d0*(dlayer(ki)+(ze+1.d0)/2.d0*
      &                 xlayer(ilayer,ki))/tlayer(ki)-1.d0
-                  weight=weight*xlayer(ilayer,ki)/tlayer(ki)
+                weight=weight*xlayer(ilayer,ki)/tlayer(ki)
 !     
 !     material and orientation
 !     
-                  iorien=max(0,ielorien(ilayer,i))
-                endif
-              elseif(lakon(i)(4:4).eq.'2') then
-                xi=gauss3d3(1,j)
-                et=gauss3d3(2,j)
-                ze=gauss3d3(3,j)
-                weight=weight3d3(j)
-              elseif(lakon(i)(4:5).eq.'10') then
-                xi=gauss3d5(1,j)
-                et=gauss3d5(2,j)
-                ze=gauss3d5(3,j)
-                weight=weight3d5(j)
-              elseif(lakon(i)(4:4).eq.'4') then
-                xi=gauss3d4(1,j)
-                et=gauss3d4(2,j)
-                ze=gauss3d4(3,j)
-                weight=weight3d4(j)
-              elseif(lakon(i)(4:5).eq.'15') then
-                if(lakonl(7:8).ne.'LC') then
-                  xi=gauss3d8(1,j)
-                  et=gauss3d8(2,j)
-                  ze=gauss3d8(3,j)
-                  weight=weight3d8(j)
-                else
+                iorien=max(0,ielorien(ilayer,i))
+              endif
+            elseif(lakon(i)(4:4).eq.'2') then
+              xi=gauss3d3(1,j)
+              et=gauss3d3(2,j)
+              ze=gauss3d3(3,j)
+              weight=weight3d3(j)
+            elseif(lakon(i)(4:5).eq.'10') then
+              xi=gauss3d5(1,j)
+              et=gauss3d5(2,j)
+              ze=gauss3d5(3,j)
+              weight=weight3d5(j)
+            elseif(lakon(i)(4:4).eq.'4') then
+              xi=gauss3d4(1,j)
+              et=gauss3d4(2,j)
+              ze=gauss3d4(3,j)
+              weight=weight3d4(j)
+            elseif(lakon(i)(4:5).eq.'15') then
+              if(lakonl(7:8).ne.'LC') then
+                xi=gauss3d8(1,j)
+                et=gauss3d8(2,j)
+                ze=gauss3d8(3,j)
+                weight=weight3d8(j)
+              else
 !     
 !     kl: number of the integration point within the layer
 !     
-                  kl=mod(j,6)
-                  if(kl.eq.0) kl=6
+                kl=mod(j,6)
+                if(kl.eq.0) kl=6
 !     
-                  xi=gauss3d10(1,kl)
-                  et=gauss3d10(2,kl)
-                  ze=gauss3d10(3,kl)
-                  weight=weight3d10(kl)
+                xi=gauss3d10(1,kl)
+                et=gauss3d10(2,kl)
+                ze=gauss3d10(3,kl)
+                weight=weight3d10(kl)
 !     
 !     ki: position of the integration point (1...3)
 !     
-                  ki=mod(j,3)
-                  if(ki.eq.0) ki=3
+                ki=mod(j,3)
+                if(ki.eq.0) ki=3
 !     
-                  if(kl.eq.1) then
-                    ilayer=ilayer+1
-                    if(ilayer.gt.1) then
-                      do k=1,3
-                        dlayer(k)=dlayer(k)+xlayer(ilayer-1,k)
-                      enddo
-                    endif
+                if(kl.eq.1) then
+                  ilayer=ilayer+1
+                  if(ilayer.gt.1) then
+                    do k=1,3
+                      dlayer(k)=dlayer(k)+xlayer(ilayer-1,k)
+                    enddo
                   endif
-                  ze=2.d0*(dlayer(ki)+(ze+1.d0)/2.d0*
+                endif
+                ze=2.d0*(dlayer(ki)+(ze+1.d0)/2.d0*
      &                 xlayer(ilayer,ki))/tlayer(ki)-1.d0
-                  weight=weight*xlayer(ilayer,ki)/tlayer(ki)
+                weight=weight*xlayer(ilayer,ki)/tlayer(ki)
 !     
 !     material and orientation
 !     
-                  iorien=max(0,ielorien(ilayer,i))
-                endif
-              elseif(lakon(i)(1:4).eq.'C3D6') then
-                xi=gauss3d7(1,j)
-                et=gauss3d7(2,j)
-                ze=gauss3d7(3,j)
-                weight=weight3d7(j)
-              elseif(lakon(i)(1:4).eq.'F3D6') then
-                xi=gauss3d11(1,j)
-                et=gauss3d11(2,j)
-                ze=gauss3d11(3,j)
-                weight=weight3d11(j)
+                iorien=max(0,ielorien(ilayer,i))
               endif
+            elseif(lakon(i)(1:4).eq.'C3D6') then
+              xi=gauss3d7(1,j)
+              et=gauss3d7(2,j)
+              ze=gauss3d7(3,j)
+              weight=weight3d7(j)
+            elseif(lakon(i)(1:4).eq.'F3D6') then
+              xi=gauss3d11(1,j)
+              et=gauss3d11(2,j)
+              ze=gauss3d11(3,j)
+              weight=weight3d11(j)
+            endif
 !     
-              if(nope.eq.20) then
-                call shape20h(xi,et,ze,xl,xsj,shp,iflag)
-              elseif(nope.eq.8) then
-                call shape8h(xi,et,ze,xl,xsj,shp,iflag)
-              elseif(nope.eq.10) then
-                call shape10tet(xi,et,ze,xl,xsj,shp,iflag)
-              elseif(nope.eq.4) then
-                call shape4tet(xi,et,ze,xl,xsj,shp,iflag)
-              elseif(nope.eq.15) then
-                call shape15w(xi,et,ze,xl,xsj,shp,iflag)
-              else
-                call shape6w(xi,et,ze,xl,xsj,shp,iflag)
-              endif
+            if(nope.eq.20) then
+              call shape20h(xi,et,ze,xl,xsj,shp,iflag)
+            elseif(nope.eq.8) then
+              call shape8h(xi,et,ze,xl,xsj,shp,iflag)
+            elseif(nope.eq.10) then
+              call shape10tet(xi,et,ze,xl,xsj,shp,iflag)
+            elseif(nope.eq.4) then
+              call shape4tet(xi,et,ze,xl,xsj,shp,iflag)
+            elseif(nope.eq.15) then
+              call shape15w(xi,et,ze,xl,xsj,shp,iflag)
+            else
+              call shape6w(xi,et,ze,xl,xsj,shp,iflag)
+            endif
 !     
 !     layer without orientation in a composite
 !     
-              if(iorien.eq.0) then
-                if(nfield.eq.3) then
-                  do k=1,3
-                    yiloc(k,j)=yi(k,j,i)
-                  enddo
-                elseif(nfield.eq.6) then
-                  do k=1,6
-                    yiloc(k,j)=yi(k,j,i)
-                  enddo
-                endif
-                cycle
+            if(iorien.eq.0) then
+              if(nfield.eq.3) then
+                do k=1,3
+                  yiloc(k,j)=yi(k,j,i)
+                enddo
+              elseif(nfield.eq.6) then
+                do k=1,6
+                  yiloc(k,j)=yi(k,j,i)
+                enddo
               endif
+              cycle
+            endif
 !     
 !     coordinates of the integration point
 !     
-              do k=1,3
-                coords(k,j)=0.d0
-                do l=1,nope
-                  coords(k,j)=coords(k,j)+xl(k,l)*shp(4,l)
-                enddo
+            do k=1,3
+              coords(k,j)=0.d0
+              do l=1,nope
+                coords(k,j)=coords(k,j)+xl(k,l)*shp(4,l)
               enddo
+            enddo
 !     
 !     transforming the vector or tensor field
 !     
-              if(nfield.eq.3) then
-                call transformatrix(orab(1,iorien),coords(1,j),a)
-                yiloc(1,j)=yi(1,j,i)*a(1,1)+yi(2,j,i)*a(2,1)+
+            if(nfield.eq.3) then
+              call transformatrix(orab(1,iorien),coords(1,j),a)
+              yiloc(1,j)=yi(1,j,i)*a(1,1)+yi(2,j,i)*a(2,1)+
      &               yi(3,j,i)*a(3,1)
-                yiloc(2,j)=yi(1,j,i)*a(1,2)+yi(2,j,i)*a(2,2)+
+              yiloc(2,j)=yi(1,j,i)*a(1,2)+yi(2,j,i)*a(2,2)+
      &               yi(3,j,i)*a(3,2)
-                yiloc(3,j)=yi(1,j,i)*a(1,3)+yi(2,j,i)*a(2,3)+
+              yiloc(3,j)=yi(1,j,i)*a(1,3)+yi(2,j,i)*a(2,3)+
      &               yi(3,j,i)*a(3,3)
-              elseif(nfield.eq.6) then
-                call transformatrix(orab(1,iorien),coords(1,j),a)
-                b(1,1)=yi(1,j,i)
-                b(2,2)=yi(2,j,i)
-                b(3,3)=yi(3,j,i)
-                b(1,2)=yi(4,j,i)
-                b(1,3)=yi(5,j,i)
-                b(2,3)=yi(6,j,i)
-                b(2,1)=b(1,2)
-                b(3,1)=b(1,3)
-                b(3,2)=b(2,3)
-                do k=1,3
-                  do l=1,3
-                    c(k,l)=0.d0
-                    do m=1,3
-                      c(k,l)=c(k,l)+b(k,m)*a(m,l)
-                    enddo
+            elseif(nfield.eq.6) then
+              call transformatrix(orab(1,iorien),coords(1,j),a)
+              b(1,1)=yi(1,j,i)
+              b(2,2)=yi(2,j,i)
+              b(3,3)=yi(3,j,i)
+              b(1,2)=yi(4,j,i)
+              b(1,3)=yi(5,j,i)
+              b(2,3)=yi(6,j,i)
+              b(2,1)=b(1,2)
+              b(3,1)=b(1,3)
+              b(3,2)=b(2,3)
+              do k=1,3
+                do l=1,3
+                  c(k,l)=0.d0
+                  do m=1,3
+                    c(k,l)=c(k,l)+b(k,m)*a(m,l)
                   enddo
-                enddo
-                do k=1,3
-                  do l=k,3
-                    b(k,l)=0.d0
-                    do m=1,3
-                      b(k,l)=b(k,l)+a(m,k)*c(m,l)
-                    enddo
-                  enddo
-                enddo
-                yiloc(1,j)=b(1,1)
-                yiloc(2,j)=b(2,2)
-                yiloc(3,j)=b(3,3)
-                yiloc(4,j)=b(1,2)
-                yiloc(5,j)=b(1,3)
-                yiloc(6,j)=b(2,3)
-              endif
-            enddo
-!     
-            if(lakonl(1:1).eq.'F') then
-              do j=1,8
-                do k=1,nfield
-                  field(k,j)=yiloc(k,1)
                 enddo
               enddo
-            elseif((lakonl(4:7).eq.'20RB').and.
+              do k=1,3
+                do l=k,3
+                  b(k,l)=0.d0
+                  do m=1,3
+                    b(k,l)=b(k,l)+a(m,k)*c(m,l)
+                  enddo
+                enddo
+              enddo
+              yiloc(1,j)=b(1,1)
+              yiloc(2,j)=b(2,2)
+              yiloc(3,j)=b(3,3)
+              yiloc(4,j)=b(1,2)
+              yiloc(5,j)=b(1,3)
+              yiloc(6,j)=b(2,3)
+            endif
+          enddo
+!     
+          if(lakonl(1:1).eq.'F') then
+            do j=1,8
+              do k=1,nfield
+                field(k,j)=yiloc(k,1)
+              enddo
+            enddo
+          elseif((lakonl(4:7).eq.'20RB').and.
      &             (lakonl(8:8).ne.'R').and.
      &             (lakonl(8:8).ne.'C')) then
-              call beamextscheme(yi(1,1,i),ndim,nfield,lakonl,
+            call beamextscheme(yi(1,1,i),ndim,nfield,lakonl,
      &             ielprop(i),prop,field,mi)
 c     Bernhardi start
-            elseif((lakonl(4:6).eq.'20R').or.
+          elseif((lakonl(4:6).eq.'20R').or.
      &             (lakonl(4:5).eq.'8 ').or.(lakonl(4:5).eq.'8I')) then
 c     Bernhardi end
-              if(lakonl(7:8).ne.'LC') then
-                do j=1,8
-                  do k=1,nfield
-                    field(k,j)=0.d0
-                    do l=1,8
-                      field(k,j)=field(k,j)+a8(j,l)*yiloc(k,l)
-                    enddo
-                  enddo
-                enddo
-              else
-                do m=1,nlayer
-                  jj=20*(m-1)
-                  ll=8*(m-1)
-                  do j=1,8
-                    do k=1,nfield
-                      field(k,jj+j)=0.d0
-                      do l=1,8
-                        field(k,jj+j)=
-     &                       field(k,jj+j)+a8(j,l)*yiloc(k,ll+l)
-                      enddo
-                    enddo
-                  enddo
-                enddo
-              endif
-            elseif(lakonl(4:4).eq.'8') then
+            if(lakonl(7:8).ne.'LC') then
               do j=1,8
                 do k=1,nfield
-                  field(k,j)=yiloc(k,1)
-                enddo
-              enddo
-            elseif(lakonl(4:5).eq.'10') then
-              do j=1,4
-                do k=1,nfield
                   field(k,j)=0.d0
-                  do l=1,4
-                    field(k,j)=field(k,j)+a4(j,l)*yiloc(k,l)
+                  do l=1,8
+                    field(k,j)=field(k,j)+a8(j,l)*yiloc(k,l)
                   enddo
                 enddo
               enddo
-            elseif(lakonl(4:4).eq.'2') then
-              do j=1,20
-                do k=1,nfield
-                  field(k,j)=0.d0
-                  do l=1,27
-                    field(k,j)=field(k,j)+a27(j,l)*yiloc(k,l)
-                  enddo
-                enddo
-              enddo
-            elseif(lakonl(4:4).eq.'4') then
-              do j=1,4
-                do k=1,nfield
-                  field(k,j)=yiloc(k,1)
-                enddo
-              enddo
-            elseif(lakonl(4:4).eq.'1') then
-              if(lakonl(7:8).ne.'LC') then
-                do j=1,6
-                  do k=1,nfield
-                    field(k,j)=0.d0
-                    do l=1,9
-                      field(k,j)=field(k,j)+a9(j,l)*yiloc(k,l)
-                    enddo
-                  enddo
-                enddo
-              else
-                do m=1,nlayer
-                  jj=15*(m-1)
-                  ll=6*(m-1)
-                  do j=1,6
-                    do k=1,nfield
-                      field(k,jj+j)=0.d0
-                      do l=1,6
-                        field(k,jj+j)=
-     &                       field(k,jj+j)+a6(j,l)*yiloc(k,ll+l)
-                      enddo
-                    enddo
-                  enddo
-                enddo
-              endif
             else
-              do j=1,6
-                do k=1,nfield
-                  field(k,j)=0.d0
-                  do l=1,2
-                    field(k,j)=field(k,j)+a2(j,l)*yiloc(k,l)
+              do m=1,nlayer
+                jj=20*(m-1)
+                ll=8*(m-1)
+                do j=1,8
+                  do k=1,nfield
+                    field(k,jj+j)=0.d0
+                    do l=1,8
+                      field(k,jj+j)=
+     &                       field(k,jj+j)+a8(j,l)*yiloc(k,ll+l)
+                    enddo
                   enddo
                 enddo
               enddo
             endif
+          elseif(lakonl(4:4).eq.'8') then
+            do j=1,8
+              do k=1,nfield
+                field(k,j)=yiloc(k,1)
+              enddo
+            enddo
+          elseif(lakonl(4:5).eq.'10') then
+            do j=1,4
+              do k=1,nfield
+                field(k,j)=0.d0
+                do l=1,4
+                  field(k,j)=field(k,j)+a4(j,l)*yiloc(k,l)
+                enddo
+              enddo
+            enddo
+          elseif(lakonl(4:4).eq.'2') then
+            do j=1,20
+              do k=1,nfield
+                field(k,j)=0.d0
+                do l=1,27
+                  field(k,j)=field(k,j)+a27(j,l)*yiloc(k,l)
+                enddo
+              enddo
+            enddo
+          elseif(lakonl(4:4).eq.'4') then
+            do j=1,4
+              do k=1,nfield
+                field(k,j)=yiloc(k,1)
+              enddo
+            enddo
+          elseif(lakonl(4:4).eq.'1') then
+            if(lakonl(7:8).ne.'LC') then
+              do j=1,6
+                do k=1,nfield
+                  field(k,j)=0.d0
+                  do l=1,9
+                    field(k,j)=field(k,j)+a9(j,l)*yiloc(k,l)
+                  enddo
+                enddo
+              enddo
+            else
+              do m=1,nlayer
+                jj=15*(m-1)
+                ll=6*(m-1)
+                do j=1,6
+                  do k=1,nfield
+                    field(k,jj+j)=0.d0
+                    do l=1,6
+                      field(k,jj+j)=
+     &                       field(k,jj+j)+a6(j,l)*yiloc(k,ll+l)
+                    enddo
+                  enddo
+                enddo
+              enddo
+            endif
+          else
+            do j=1,6
+              do k=1,nfield
+                field(k,j)=0.d0
+                do l=1,2
+                  field(k,j)=field(k,j)+a2(j,l)*yiloc(k,l)
+                enddo
+              enddo
+            enddo
           endif
         else
 !     

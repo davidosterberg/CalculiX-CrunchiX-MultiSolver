@@ -99,154 +99,155 @@
 !     calculation of the integration point coordinates for
 !     output in the local system
 !     
-        if(iorienloc.ne.0)then
-          if(ielorien(1,i).ne.0) then
+!     elements without an orientation are stored in global
+!     coordinates, also if other elements have one
 !     
-            iorien=ielorien(1,i)
+        if((iorienloc.ne.0).and.(ielorien(1,i).ne.0)) then
 !     
+          iorien=ielorien(1,i)
+!     
+          if(lakon(i)(4:5).eq.'8R') then
+            mint3d=1
+          elseif(lakon(i)(4:4).eq.'8') then
+            mint3d=8
+          elseif(lakon(i)(4:4).eq.'4') then
+            mint3d=1
+          elseif(lakon(i)(4:4).eq.'6') then
+            mint3d=2
+          endif
+!     
+          do j=1,nope
+            konl=kon(indexe+j)
+            do k=1,3
+              xl(k,j)=co(k,konl)
+            enddo
+          enddo
+!     
+          do j=1,mint3d
             if(lakon(i)(4:5).eq.'8R') then
-              mint3d=1
-            elseif(lakon(i)(4:4).eq.'8') then
-              mint3d=8
+              xi=gauss3d1(1,j)
+              et=gauss3d1(2,j)
+              ze=gauss3d1(3,j)
+              weight=weight3d1(j)
+            elseif(lakon(i)(4:4).eq.'8')then
+              xi=gauss3d2(1,j)
+              et=gauss3d2(2,j)
+              ze=gauss3d2(3,j)
+              weight=weight3d2(j)
             elseif(lakon(i)(4:4).eq.'4') then
-              mint3d=1
+              xi=gauss3d4(1,j)
+              et=gauss3d4(2,j)
+              ze=gauss3d4(3,j)
+              weight=weight3d4(j)
             elseif(lakon(i)(4:4).eq.'6') then
-              mint3d=2
+              xi=gauss3d7(1,j)
+              et=gauss3d7(2,j)
+              ze=gauss3d7(3,j)
+              weight=weight3d7(j)
             endif
 !     
-            do j=1,nope
-              konl=kon(indexe+j)
-              do k=1,3
-                xl(k,j)=co(k,konl)
-              enddo
-            enddo
-!     
-            do j=1,mint3d
-              if(lakon(i)(4:5).eq.'8R') then
-                xi=gauss3d1(1,j)
-                et=gauss3d1(2,j)
-                ze=gauss3d1(3,j)
-                weight=weight3d1(j)
-              elseif(lakon(i)(4:4).eq.'8')then
-                xi=gauss3d2(1,j)
-                et=gauss3d2(2,j)
-                ze=gauss3d2(3,j)
-                weight=weight3d2(j)
-              elseif(lakon(i)(4:4).eq.'4') then
-                xi=gauss3d4(1,j)
-                et=gauss3d4(2,j)
-                ze=gauss3d4(3,j)
-                weight=weight3d4(j)
-              elseif(lakon(i)(4:4).eq.'6') then
-                xi=gauss3d7(1,j)
-                et=gauss3d7(2,j)
-                ze=gauss3d7(3,j)
-                weight=weight3d7(j)
-              endif
-!     
-              if(nope.eq.8) then
-                call shape8h(xi,et,ze,xl,xsj,shp,iflag)
-              elseif(nope.eq.4) then
-                call shape4tet(xi,et,ze,xl,xsj,shp,iflag)
-              else
-                call shape6w(xi,et,ze,xl,xsj,shp,iflag)
-              endif
-!     
-              if(iorien.eq.0) then
-                if(nfield.eq.3) then
-                  do k=1,3
-                    yiloc(k,j)=yi(k,j,i)
-                  enddo
-                elseif(nfield.eq.6) then
-                  do k=1,6
-                    yiloc(k,j)=yi(k,j,i)
-                  enddo
-                endif
-                cycle
-              endif
-!     
-              do k=1,3
-                coords(k,j)=0.d0
-                do l=1,nope
-                  coords(k,j)=coords(k,j)+xl(k,l)*shp(4,l)
-                enddo
-              enddo
-!     
-              if(nfield.eq.3) then
-                call transformatrix(orab(1,iorien),coords(1,j),a)
-                yiloc(1,j)=yi(1,j,i)*a(1,1)+yi(2,j,i)*a(2,1)+
-     &               yi(3,j,i)*a(3,1)
-                yiloc(2,j)=yi(1,j,i)*a(1,2)+yi(2,j,i)*a(2,2)+
-     &               yi(3,j,i)*a(3,2)
-                yiloc(3,j)=yi(1,j,i)*a(1,3)+yi(2,j,i)*a(2,3)+
-     &               yi(3,j,i)*a(3,3)
-              elseif(nfield.eq.6) then
-                call transformatrix(orab(1,iorien),coords(1,j),a)
-                b(1,1)=yi(1,j,i)
-                b(2,2)=yi(2,j,i)
-                b(3,3)=yi(3,j,i)
-                b(1,2)=yi(4,j,i)
-                b(1,3)=yi(5,j,i)
-                b(2,3)=yi(6,j,i)
-                b(2,1)=b(1,2)
-                b(3,1)=b(1,3)
-                b(3,2)=b(2,3)
-                do k=1,3
-                  do l=1,3
-                    c(k,l)=0.d0
-                    do m=1,3
-                      c(k,l)=c(k,l)+b(k,m)*a(m,l)
-                    enddo
-                  enddo
-                enddo
-                do k=1,3
-                  do l=k,3
-                    b(k,l)=0.d0
-                    do m=1,3
-                      b(k,l)=b(k,l)+a(m,k)*c(m,l)
-                    enddo
-                  enddo
-                enddo
-                yiloc(1,j)=b(1,1)
-                yiloc(2,j)=b(2,2)
-                yiloc(3,j)=b(3,3)
-                yiloc(4,j)=b(1,2)
-                yiloc(5,j)=b(1,3)
-                yiloc(6,j)=b(2,3)
-              endif
-            enddo
-!     
-            if(lakonl(4:5).eq.'8 ') then
-              do j=1,8
-                do k=1,nfield
-                  field(k,j)=0.d0
-                  do l=1,8
-                    field(k,j)=field(k,j)+a8(j,l)*yiloc(k,l)
-                  enddo
-                enddo
-              enddo
-            elseif(lakonl(4:4).eq.'8') then
-              do j=1,8
-                do k=1,nfield
-                  field(k,j)=yiloc(k,1)
-                enddo
-              enddo
-            elseif(lakonl(4:4).eq.'4') then
-              do j=1,4
-                do k=1,nfield
-                  field(k,j)=yiloc(k,1)
-                enddo
-              enddo
+            if(nope.eq.8) then
+              call shape8h(xi,et,ze,xl,xsj,shp,iflag)
+            elseif(nope.eq.4) then
+              call shape4tet(xi,et,ze,xl,xsj,shp,iflag)
             else
-              do j=1,6
-                do k=1,nfield
-                  field(k,j)=0.d0
-                  do l=1,2
-                    field(k,j)=field(k,j)+a2(j,l)*yiloc(k,l)
+              call shape6w(xi,et,ze,xl,xsj,shp,iflag)
+            endif
+!     
+            if(iorien.eq.0) then
+              if(nfield.eq.3) then
+                do k=1,3
+                  yiloc(k,j)=yi(k,j,i)
+                enddo
+              elseif(nfield.eq.6) then
+                do k=1,6
+                  yiloc(k,j)=yi(k,j,i)
+                enddo
+              endif
+              cycle
+            endif
+!     
+            do k=1,3
+              coords(k,j)=0.d0
+              do l=1,nope
+                coords(k,j)=coords(k,j)+xl(k,l)*shp(4,l)
+              enddo
+            enddo
+!     
+            if(nfield.eq.3) then
+              call transformatrix(orab(1,iorien),coords(1,j),a)
+              yiloc(1,j)=yi(1,j,i)*a(1,1)+yi(2,j,i)*a(2,1)+
+     &               yi(3,j,i)*a(3,1)
+              yiloc(2,j)=yi(1,j,i)*a(1,2)+yi(2,j,i)*a(2,2)+
+     &               yi(3,j,i)*a(3,2)
+              yiloc(3,j)=yi(1,j,i)*a(1,3)+yi(2,j,i)*a(2,3)+
+     &               yi(3,j,i)*a(3,3)
+            elseif(nfield.eq.6) then
+              call transformatrix(orab(1,iorien),coords(1,j),a)
+              b(1,1)=yi(1,j,i)
+              b(2,2)=yi(2,j,i)
+              b(3,3)=yi(3,j,i)
+              b(1,2)=yi(4,j,i)
+              b(1,3)=yi(5,j,i)
+              b(2,3)=yi(6,j,i)
+              b(2,1)=b(1,2)
+              b(3,1)=b(1,3)
+              b(3,2)=b(2,3)
+              do k=1,3
+                do l=1,3
+                  c(k,l)=0.d0
+                  do m=1,3
+                    c(k,l)=c(k,l)+b(k,m)*a(m,l)
                   enddo
                 enddo
               enddo
+              do k=1,3
+                do l=k,3
+                  b(k,l)=0.d0
+                  do m=1,3
+                    b(k,l)=b(k,l)+a(m,k)*c(m,l)
+                  enddo
+                enddo
+              enddo
+              yiloc(1,j)=b(1,1)
+              yiloc(2,j)=b(2,2)
+              yiloc(3,j)=b(3,3)
+              yiloc(4,j)=b(1,2)
+              yiloc(5,j)=b(1,3)
+              yiloc(6,j)=b(2,3)
             endif
+          enddo
+!     
+          if(lakonl(4:5).eq.'8 ') then
+            do j=1,8
+              do k=1,nfield
+                field(k,j)=0.d0
+                do l=1,8
+                  field(k,j)=field(k,j)+a8(j,l)*yiloc(k,l)
+                enddo
+              enddo
+            enddo
+          elseif(lakonl(4:4).eq.'8') then
+            do j=1,8
+              do k=1,nfield
+                field(k,j)=yiloc(k,1)
+              enddo
+            enddo
+          elseif(lakonl(4:4).eq.'4') then
+            do j=1,4
+              do k=1,nfield
+                field(k,j)=yiloc(k,1)
+              enddo
+            enddo
+          else
+            do j=1,6
+              do k=1,nfield
+                field(k,j)=0.d0
+                do l=1,2
+                  field(k,j)=field(k,j)+a2(j,l)*yiloc(k,l)
+                enddo
+              enddo
+            enddo
           endif
         else
 !     
