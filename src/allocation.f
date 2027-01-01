@@ -2050,6 +2050,18 @@ c            nmpc_=nmpc_+3
               if(set(i).eq.elset) then
                 nload_=nload_+meminset(i)
                 nradiate=nradiate+meminset(i)
+                cycle
+              endif
+            endif
+!     
+!     check for facial surface
+!     
+            elset(ipos:ipos)='T'
+            call cident81(set,elset,nset_,i)
+            if(i.gt.0) then
+              if(set(i).eq.elset) then
+                nload_=nload_+meminset(i)
+                nradiate=nradiate+meminset(i)
               endif
             endif
           endif
