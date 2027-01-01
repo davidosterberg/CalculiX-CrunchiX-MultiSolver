@@ -313,7 +313,26 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	xstateini[k]=xstate[k];
       }
     }
+  }else{
+
+    /* no contact: the response is linear elastic and does not include the
+       displacements of the previous steps (also in a perturbation step) */
+
+    ielas=1;
+    if(*nstate_!=0){
+      NNEW(xstateini,double,*nstate_*mi[0]**ne);
+      memcpy(xstateini,xstate,sizeof(double)**nstate_*mi[0]**ne);
+      FORTRAN(linearstate,(xstateini,nstate_,mi,ne,ipkon,ielmat,nelcon));
+    }
   }
+
+  /* following fields are needed if *nener==1 or kode<-100 */
+
+  NNEW(vini,double,mt**nk);
+  NNEW(stiini,double,6*mi[0]**ne);
+  NNEW(emeini,double,6*mi[0]**ne);
+  if(*nener==1) NNEW(enerini,double,2*mi[0]**ne);
+  if(strcmp1(&filab[435],"PEEQ")==0) NNEW(epn,double,*nk);
 
   /* allocating a field for the instantaneous amplitude */
 
@@ -609,10 +628,6 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
 	      
       NNEW(eei,double,6*mi[0]**ne);
-      if(*nener==1){
-	NNEW(stiini,double,6*mi[0]**ne);
-	NNEW(emeini,double,6*mi[0]**ne);
-	NNEW(enerini,double,2*mi[0]**ne);}
 	      
       /* replacing the appropriate boundary value by unity */
 	      
@@ -650,7 +665,7 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
       if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
 	      
-      SFREE(eei);if(*nener==1){SFREE(stiini);SFREE(emeini);SFREE(enerini);}
+      SFREE(eei);
 	      
       /* storing the internal forces in the substructure
 	 stiffness matrix */
@@ -706,7 +721,9 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 
     //    if(*nbody>0) SFREE(ipobody);
 
-    SFREE(xstiff);
+    SFREE(xstiff);SFREE(vini);SFREE(stiini);SFREE(emeini);
+    SFREE(epn);SFREE(enerini);
+    if(*mortar<=-2) SFREE(xstateini);
       
     if(iglob!=0){SFREE(integerglob);SFREE(doubleglob);}
       
@@ -869,10 +886,6 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     if(strcmp1(&filab[2175],"CONT")==0) NNEW(cdn,double,6**nk);
 
     NNEW(eei,double,6*mi[0]**ne);
-    if(*nener==1){
-      NNEW(stiini,double,6*mi[0]**ne);
-      NNEW(emeini,double,6*mi[0]**ne);
-      NNEW(enerini,double,2*mi[0]**ne);}
 
     results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,stx,
 	    elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
@@ -895,9 +908,6 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	    itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 	    islavquadel,aut,irowt,jqt,&mortartrafoflag,
 	    &intscheme,physcon,dam,damn,iponoel);
-
-    if(*nener==1){
-      SFREE(stiini);SFREE(emeini);SFREE(enerini);}
 
     memcpy(&vold[0],&v[0],sizeof(double)*mt**nk);
     memcpy(&sti[0],&stx[0],sizeof(double)*6*mi[0]*ne0);
@@ -1052,7 +1062,9 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 
   //  if(*nbody>0) SFREE(ipobody);
 
-  SFREE(xstiff);
+  SFREE(xstiff);SFREE(vini);SFREE(stiini);SFREE(emeini);
+  SFREE(epn);SFREE(enerini);
+  if(*mortar<=-2) SFREE(xstateini);
 
   if(iglob!=0){SFREE(integerglob);SFREE(doubleglob);}
 

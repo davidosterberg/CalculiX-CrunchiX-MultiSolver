@@ -69,6 +69,9 @@ void expand(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   
     char *filabt,lakonl[2]=" \0";
 
+    /* nenermode=0: the internal energy of the modes is not needed */
+
+    ITG nenermode=0;
     ITG *inum=NULL,k,idir,j,iout=0,index,inode,id,i,idof,im,
       ielas,icmd,kk,l,nkt,icntrl,imag=1,icomplex,kkv,kk6,iterm,
       lprev,ilength,ij,i1,i2,iel,ielset,node,indexe,nope,ml1,nelem,
@@ -86,7 +89,7 @@ void expand(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
     double *stn=NULL,*v=NULL,*temp_array=NULL,*vini=NULL,*csmass=NULL,
       *een=NULL,cam[5],*f=NULL,*fn=NULL,qa[4],*epn=NULL,summass,
       *stiini=NULL,*emn=NULL,*emeini=NULL,*clearini=NULL,
-      *xstateini=NULL,theta,pi,*coefmpcnew=NULL,t[3],ctl,stl,
+      *xstatemode=NULL,theta,pi,*coefmpcnew=NULL,t[3],ctl,stl,
       *stx=NULL,*enern=NULL,*xstaten=NULL,*eei=NULL,*enerini=NULL,
       *qfx=NULL,*qfn=NULL,xreal,ximag,*vt=NULL,sum,*voldt=NULL,
       *coefright=NULL,coef,a[9],ratio,reltime,*physcon=NULL,
@@ -397,9 +400,17 @@ void expand(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	/* generating the cyclic MPC's (needed for nodal diameters
 	   different from 0 */
 	
-	//	NNEW(eei,double,6*mi[0]**ne);
 
 	DMEMSET(v,0,2*mt**nk,0.);
+
+	/* the material is evaluated if stresses or strains are requested:
+	   linear elastic, without the state variables of the model */
+
+	ielas=1;icmd=3;
+	NNEW(vini,double,mt**nk);
+	NNEW(stiini,double,6*mi[0]**ne);
+	NNEW(emeini,double,6*mi[0]**ne);
+	if(*nstate_!=0) NNEW(xstatemode,double,*nstate_*mi[0]**ne);
 	
 	for(k=0;k<2*neqh;k+=neqh){
 	    
@@ -461,7 +472,7 @@ void expand(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	      nodeboun,ndirboun,xboun,nboun,ipompc,
 	      nodempc,coefmpcnew,labmpc,nmpc,nmethod,cam,&neqh,veold,accold,
 	      &bet,&gam,&dtime,&time,ttime,plicon,nplicon,plkcon,nplkcon,
-	      xstateini,xstiff,xstate,npmat_,epn,matname,mi,&ielas,&icmd,
+	      xstatemode,xstiff,xstatemode,npmat_,epn,matname,mi,&ielas,&icmd,
 	      ncmat_,nstate_,stiini,vini,ikboun,ilboun,ener,&enern[kk],emeini,
 	      xstaten,eei,enerini,cocon,ncocon,set,nset,istartset,iendset,
 	      ialset,nprint,prlab,prset,qfx,qfn,trab,inotr,ntrans,fmpc,
@@ -470,13 +481,13 @@ void expand(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
               sideload,xload,xloadold,&icfd,inomat,pslavsurf,pmastsurf,
 	      &mortar,islavact,cdn,islavnode,nslavnode,ntie,clearini,
 	      islavsurf,ielprop,prop,energyini,energy,&iit,iponoeln,
-	      inoeln,nener,orname,&network,ipobody,xbody,ibody,typeboun,
+	      inoeln,&nenermode,orname,&network,ipobody,xbody,ibody,typeboun,
 	      itiefac,tieset,smscale,&mscalmethod,nbody,t0g,t1g,
 	      islavquadel,aut,irowt,jqt,&mortartrafoflag,
 	      &intscheme,physcon,dam,damn,iponoel);
 	    
 	}
-	//	SFREE(eei);
+	SFREE(vini);SFREE(stiini);SFREE(emeini);SFREE(xstatemode);
 
 	/* mapping the results to the other sectors */
 

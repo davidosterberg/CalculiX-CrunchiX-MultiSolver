@@ -115,9 +115,10 @@ int main(int argc,char *argv[])
     *velo=NULL,*veloo=NULL,energy[5],*ratiorfn=NULL,*dgdxglob=NULL,
     *g0=NULL,*xdesi=NULL,*coeffc=NULL,*edc=NULL,*coini=NULL,*dam=NULL,
     *pmastload=NULL,*voldref=NULL,*stiref=NULL,*voldmodal=NULL,
-    *stimodal=NULL;
+    *stimodal=NULL,*xstateini=NULL,*xstatesav=NULL;
 
   ITG nkref=0,neref=0,nkmodal=0,nemodal=0;
+  size_t nxstatelin=0;
     
   double ctrl[60];
 
@@ -1432,6 +1433,22 @@ int main(int argc,char *argv[])
       memcpy(sti,stiref,sizeof(double)*6*mi[0]*neref);
     }
 
+    /* linear steps (frequency steps and steps with contact: see arpack.c
+       and linstatic.c) do not change the state variables of the model;
+       xstateini: state variables at the start of the increment */
+
+    if((nstate_>0)&&(iperturb[0]<2)&&
+       ((((abs(nmethod)<=1)||(nmethod==11))&&(mortar<-1))||((nmethod>=3)&&(nmethod<=7)))){
+      nxstatelin=(size_t)nstate_*mi[0]*(ne+((mortar==1)?nintpoint:nslavs));
+      NNEW(xstatesav,double,nxstatelin);
+      memcpy(xstatesav,xstate,sizeof(double)*nxstatelin);
+      if(nmethod>=3){
+	NNEW(xstateini,double,nxstatelin);
+	memcpy(xstateini,xstate,sizeof(double)*nxstatelin);
+	FORTRAN(linearstate,(xstateini,&nstate_,mi,&ne,ipkon,ielmat,nelcon));
+      }
+    }
+
     if((nmethod<=1)||(nmethod==11)||((iperturb[0]>1)&&(nmethod<8)))
       {
 	if(iperturb[0]<2){
@@ -1602,7 +1619,7 @@ int main(int argc,char *argv[])
 	       t0,t1,t1old,ithermal,prestr,&iprestr,
 	       vold,iperturb,sti,nzs,&kode,mei,fei,filab,
 	       eme,&iexpl,plicon,nplicon,plkcon,nplkcon,
-	       xstate,&npmat_,matname,mi,&ncmat_,&nstate_,ener,output,
+	       xstate,xstateini,&npmat_,matname,mi,&ncmat_,&nstate_,ener,output,
 	       set,&nset,istartset,iendset,ialset,&nprint,prlab,
 	       prset,&nener,&isolver,trab,inotr,&ntrans,&ttime,fmpc,ipobody,
 	       ibody,xbody,&nbody,thicke,jobnamec,&nmat,ielprop,prop,
@@ -1636,7 +1653,7 @@ int main(int argc,char *argv[])
 	     namta,&nam,iamforc,iamload,&iamt1,
 	     jout,&kode,filab,&eme,xforcold,xloadold,
 	     &t1old,&iamboun,&xbounold,&iexpl,plicon,
-	     nplicon,plkcon,nplkcon,&xstate,&npmat_,matname,
+	     nplicon,plkcon,nplkcon,&xstate,xstateini,&npmat_,matname,
 	     mi,&ncmat_,&nstate_,&ener,jobnamec,&ttime,set,&nset,
 	     istartset,iendset,&ialset,&nprint,prlab,
 	     prset,&nener,trab,&inotr,&ntrans,&fmpc,ipobody,ibody,xbody,&nbody,
@@ -1671,7 +1688,7 @@ int main(int argc,char *argv[])
 		    namta,&nam,iamforc,iamload,&iamt1,
 		    jout,&kode,filab,&eme,xforcold,xloadold,
 		    &t1old,&iamboun,&xbounold,&iexpl,plicon,
-		    nplicon,plkcon,nplkcon,xstate,&npmat_,matname,
+		    nplicon,plkcon,nplkcon,xstate,xstateini,&npmat_,matname,
 		    mi,&ncmat_,&nstate_,&ener,jobnamec,&ttime,set,&nset,
 		    istartset,iendset,ialset,&nprint,prlab,
 		    prset,&nener,trab,&inotr,&ntrans,&fmpc,ipobody,ibody,xbody,
@@ -1701,7 +1718,7 @@ int main(int argc,char *argv[])
 		    namta,&nam,iamforc,iamload,&iamt1,
 		    jout,&kode,filab,&eme,xforcold,xloadold,
 		    &t1old,&iamboun,&xbounold,&iexpl,plicon,
-		    nplicon,plkcon,nplkcon,xstate,&npmat_,matname,
+		    nplicon,plkcon,nplkcon,xstate,xstateini,&npmat_,matname,
 		    mi,&ncmat_,&nstate_,&ener,jobnamec,&ttime,set,&nset,
 		    istartset,iendset,&ialset,&nprint,prlab,
 		    prset,&nener,trab,&inotr,&ntrans,&fmpc,ipobody,ibody,xbody,
@@ -1847,6 +1864,13 @@ int main(int argc,char *argv[])
     }
 
     SFREE(nactdof);SFREE(icol);SFREE(jq);SFREE(irow);SFREE(ipobody);
+
+    /* end of a linear step */
+
+    if(xstatesav!=NULL){
+      memcpy(xstate,xstatesav,sizeof(double)*nxstatelin);
+      SFREE(xstatesav);SFREE(xstateini);xstatesav=NULL;xstateini=NULL;
+    }
 
     /* end of a perturbation step after a modal dynamic step */
 

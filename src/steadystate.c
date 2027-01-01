@@ -66,7 +66,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
 		 double *xloadold,
 		 double **t1oldp,ITG **iambounp,double **xbounoldp,ITG *iexpl,
 		 double *plicon,ITG *nplicon,double *plkcon,ITG *nplkcon,
-		 double *xstate,ITG *npmat_,char *matname,ITG *mi,
+		 double *xstate,double *xstateini,ITG *npmat_,char *matname,ITG *mi,
 		 ITG *ncmat_,ITG *nstate_,double **enerp,char *jobnamec,
 		 double *ttime,char *set,ITG *nset,ITG *istartset,
 		 ITG *iendset,ITG *ialset,ITG *nprint,char *prlab,
@@ -84,8 +84,11 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
   char fneig[132]="",description[13]="            ",*lakon=NULL,*labmpc=NULL,
     *labmpcold=NULL,cflag[1]=" ";
 
+  double *xstatecs=NULL,*xstateinics=NULL;
+  size_t nxstate;
+
   ITG nev,i,j,k,*inum=NULL,nsectors,im,intscheme=0,*ibodysav=NULL,
-    iinc=0,l,iout,ielas,icmd=0,iprescribedboundary,ndata,nmd,nevd,
+    iinc=0,l,iout,ielas=1,icmd=0,iprescribedboundary,ndata,nmd,nevd,
     ndatatot,*iphaseforc=NULL,*iphaseload=NULL,*iphaseboun=NULL,
     *isave=NULL,nfour,ii,ir,ic,mode,noddiam=-1,*nm=NULL,*islavact=NULL,
     *kon=NULL,*ipkon=NULL,*ielmat=NULL,*ielorien=NULL,*inotr=NULL,
@@ -113,7 +116,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
     *t1act=NULL,*ampli=NULL,*aa=NULL,*bb=NULL,*vr=NULL,*vi=NULL,
     *stn=NULL,*stx=NULL,*een=NULL,*adb=NULL,*xstiff=NULL,ptime,
     *aub=NULL,*bjr=NULL,*bji=NULL,*xbodyr=NULL,*cdn=NULL,
-    *f=NULL,*fn=NULL,*xbounact=NULL,*epn=NULL,*xstateini=NULL,
+    *f=NULL,*fn=NULL,*xbounact=NULL,*epn=NULL,
     *enern=NULL,*xstaten=NULL,*eei=NULL,*enerini=NULL,*qfn=NULL,
     *qfx=NULL,*xbodyact=NULL,*cgr=NULL,*au=NULL,*xbodyi=NULL,
     time,dtime,reltime=1.,*co=NULL,*xboun=NULL,*xbounold=NULL,
@@ -734,9 +737,30 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
     RENEW(eme,double,6*mi[0]**ne);
 
     if(*nener==1) RENEW(ener,double,2*mi[0]**ne);
+
+    /* the state variables are the same in all sectors */
+
+    if(*nstate_!=0){
+      nxstate=(size_t)*nstate_*mi[0]**ne/nsectors;
+      NNEW(xstatecs,double,nxstate*nsectors);
+      NNEW(xstateinics,double,nxstate*nsectors);
+      for(i=0;i<nsectors;i++){
+	memcpy(&xstatecs[i*nxstate],xstate,sizeof(double)*nxstate);
+	memcpy(&xstateinics[i*nxstate],xstateini,sizeof(double)*nxstate);
+      }
+      xstate=xstatecs;xstateini=xstateinics;
+    }
   }
 
   fclose(f1);
+
+  /* following fields are needed if *nener==1 or kode<-100 */
+
+  NNEW(vini,double,mt**nk);
+  NNEW(stiini,double,6*mi[0]**ne);
+  NNEW(emeini,double,6*mi[0]**ne);
+  if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
+  if(strcmp1(&filab[435],"PEEQ")==0) NNEW(epn,double,*nk);
 
   /* allocating space for the friction coefficients */
 
@@ -896,10 +920,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
       if(strcmp1(&filab[522],"ENER")==0) NNEW(enern,double,*nk);
       if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
 	  
-      if(*nener==1){
-	NNEW(stiini,double,6*mi[0]**ne);
-	NNEW(emeini,double,6*mi[0]**ne);
-	NNEW(enerini,double,2*mi[0]**ne);}
+      if(*nener==1) NNEW(enerini,double,2*mi[0]**ne);
     }
       
     /* determining the frequency data points */
@@ -2441,7 +2462,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
       if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
       if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
 	  
-      if(*nener==1){SFREE(stiini);SFREE(emeini);SFREE(enerini);}
+      if(*nener==1) SFREE(enerini);
     }
 
   }else{
@@ -3345,10 +3366,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
 	if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
 	      
 	NNEW(eei,double,6*mi[0]**ne);
-	if(*nener==1){
-	  NNEW(stiini,double,6*mi[0]**ne);
-	  NNEW(emeini,double,6*mi[0]**ne);
-	  NNEW(enerini,double,2*mi[0]**ne);}
+	if(*nener==1) NNEW(enerini,double,2*mi[0]**ne);
       }
 	  
       /* storing the results */
@@ -3433,7 +3451,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
 	if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
 	if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
 	      
-	if(*nener==1){SFREE(stiini);SFREE(emeini);SFREE(enerini);}
+	if(*nener==1) SFREE(enerini);
       }
 	  
     }
@@ -3595,5 +3613,10 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
 
   SFREE(iponoel);
   
+  SFREE(vini);SFREE(stiini);SFREE(emeini);
+  if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
+  if(strcmp1(&filab[435],"PEEQ")==0) SFREE(epn);
+  if(xstatecs!=NULL){SFREE(xstatecs);SFREE(xstateinics);}
+
   return;
 }

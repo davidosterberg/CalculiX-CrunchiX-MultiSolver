@@ -65,7 +65,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
 	  double *xloadold,
 	  double **t1oldp,ITG **iambounp,double **xbounoldp,ITG *iexpl,
 	  double *plicon,ITG *nplicon,double *plkcon,ITG *nplkcon,
-	  double **xstatep,ITG *npmat_,char *matname,ITG *mi,
+	  double **xstatep,double *xstateini,ITG *npmat_,char *matname,ITG *mi,
 	  ITG *ncmat_,ITG *nstate_,double **enerp,char *jobnamec,
 	  double *ttime,char *set,ITG *nset,ITG *istartset,
 	  ITG *iendset,ITG **ialsetp,ITG *nprint,char *prlab,
@@ -85,7 +85,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
     *tchar3=NULL,cflag[1]=" ",jobnamef[396]="";
 
   ITG nev,i,j,k,idof,*inum=NULL,id,intscheme=0,
-    iinc=0,jprint=0,l,iout,ielas=0,icmd=3,iprescribedboundary,init,
+    iinc=0,jprint=0,l,iout,ielas=1,icmd=3,iprescribedboundary,init,
     mode=-1,noddiam=-1,*kon=NULL,*ipkon=NULL,*ielmat=NULL,*ielorien=NULL,
     *inotr=NULL,*nodeboun=NULL,*ndirboun=NULL,*iamboun=NULL,*ikboun=NULL,
     *ilboun=NULL,*nactdof=NULL,*ipompc=NULL,*nodempc=NULL,*ikmpc=NULL,
@@ -115,7 +115,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
     *v=NULL,*aamech=NULL,*emn=NULL,*cdn=NULL,ptime,
     *stn=NULL,*stx=NULL,*een=NULL,*adb=NULL,*xstiff=NULL,*bjp=NULL,
     *aub=NULL,*temp_array1=NULL,*temp_array2=NULL,
-    *f=NULL,*fn=NULL,*xbounact=NULL,*epn=NULL,*xstateini=NULL,
+    *f=NULL,*fn=NULL,*xbounact=NULL,*epn=NULL,
     *enern=NULL,*xstaten=NULL,*eei=NULL,*enerini=NULL,*qfn=NULL,
     *qfx=NULL,*xbodyact=NULL,*cgr=NULL,*au=NULL,*vbounact=NULL,
     *abounact=NULL,dtime,reltime,*t0=NULL,*t1=NULL,*t1old=NULL,
@@ -141,6 +141,9 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
   FILE *f1;
 
   ITG iit=-1;
+
+  double *xstatecs=NULL,*xstateinics=NULL;
+  size_t nxstate;
 
 #ifdef SGI
   ITG token;
@@ -717,6 +720,19 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
 
     //      RENEW(xstiff,double,(long long)27*mi[0]**ne);
     if(*nener==1) RENEW(ener,double,2*mi[0]**ne);
+
+    /* the state variables are the same in all sectors */
+
+    if(*nstate_!=0){
+      nxstate=(size_t)*nstate_*mi[0]**ne/nsectors;
+      NNEW(xstatecs,double,nxstate*nsectors);
+      NNEW(xstateinics,double,nxstate*nsectors);
+      for(i=0;i<nsectors;i++){
+	memcpy(&xstatecs[i*nxstate],xstate,sizeof(double)*nxstate);
+	memcpy(&xstateinics[i*nxstate],xstateini,sizeof(double)*nxstate);
+      }
+      xstate=xstatecs;xstateini=xstateinics;
+    }
   }
 
   fclose(f1);
@@ -954,13 +970,13 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
   if(strcmp1(&filab[261],"E   ")==0) NNEW(een,double,6**nk);
   if(strcmp1(&filab[522],"ENER")==0) NNEW(enern,double,*nk);
   if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
+  if(strcmp1(&filab[435],"PEEQ")==0) NNEW(epn,double,*nk);
   if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
 
   NNEW(eei,double,6*mi[0]**ne);
-  if(*nener==1){
-    NNEW(stiini,double,6*mi[0]**ne);
-    NNEW(emeini,double,6*mi[0]**ne);
-    NNEW(enerini,double,2*mi[0]**ne);}
+  NNEW(stiini,double,6*mi[0]**ne);
+  NNEW(emeini,double,6*mi[0]**ne);
+  if(*nener==1) NNEW(enerini,double,2*mi[0]**ne);
 
   /*  check for nonzero SPC's */
 
@@ -1279,6 +1295,11 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
   }
 
   if((intpointvar==1)) NNEW(stx,double,6*mi[0]**ne);
+
+  /* displacements at the start of the increment (for user materials:
+     the response is calculated from the undeformed state) */
+
+  NNEW(vini,double,mt**nk);
 
   /* major loop */
 
@@ -1916,11 +1937,13 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
   SFREE(vbounact);
   SFREE(abounact);
 
-  if(*nener==1){SFREE(stiini);SFREE(emeini);SFREE(enerini);}
+  SFREE(stiini);SFREE(emeini);SFREE(vini);
+  if(*nener==1) SFREE(enerini);
 
   if(strcmp1(&filab[261],"E   ")==0) SFREE(een);
   if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
   if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
+  if(strcmp1(&filab[435],"PEEQ")==0) SFREE(epn);
   if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
   if(*ithermal>1) {SFREE(qfn);SFREE(qfx);}
 
@@ -2120,7 +2143,8 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
   *voldp=vold;*emep=eme;*enerp=ener;*ipompcp=ipompc;*nodempcp=nodempc;
   *coefmpcp=coefmpc;*labmpcp=labmpc;*ikmpcp=ikmpc;*ilmpcp=ilmpc;
   *fmpcp=fmpc;*veoldp=veold;*iamt1p=iamt1;*t0p=t0;*t1oldp=t1old;*t1p=t1;
-  *stip=sti;*xstatep=xstate;
+  *stip=sti;
+  if(xstatecs!=NULL){SFREE(xstatecs);SFREE(xstateinics);}
 
   (*ttime)+=(*tper);
 

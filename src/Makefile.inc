@@ -478,6 +478,7 @@ knotmpc.f \
 lab_straight_ppkrit.f \
 labyrinth.f \
 limit_case_calc.f \
+linearstate.f \
 linel.f \
 linkdissimilar.f \
 linscal10.f \

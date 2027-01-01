@@ -71,7 +71,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	      char *filab, double *eme,
 	      ITG *iexpl, double *plicon, ITG *nplicon, double *plkcon,
 	      ITG *nplkcon,
-	      double *xstate, ITG *npmat_, char *matname, ITG *mi,
+	      double *xstate, double *xstateini, ITG *npmat_, char *matname, ITG *mi,
 	      ITG *ncmat_, ITG *nstate_, double *ener, char *output, 
 	      char *set, ITG *nset, ITG *istartset,
 	      ITG *iendset, ITG *ialset, ITG *nprint, char *prlab,
@@ -102,7 +102,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
     *workl=NULL,*d=NULL,sigma,*temp_array=NULL,*fnext=NULL,
     *een=NULL,cam[5],*f=NULL,*fn=NULL,qa[4],*fext=NULL,
     time=0.,*epn=NULL,*fnr=NULL,*fni=NULL,*emn=NULL,*cdn=NULL,
-    *xstateini=NULL,*xstiff=NULL,*stiini=NULL,*vini=NULL,*stx=NULL,
+    *xstiff=NULL,*stiini=NULL,*vini=NULL,*stx=NULL,
     *enern=NULL,*xstaten=NULL,*eei=NULL,*enerini=NULL,*cocon=NULL,
     *shcon=NULL,*physcon=NULL,*qfx=NULL,*qfn=NULL,tol, *cgr=NULL,
     *xloadold=NULL,reltime,*vr=NULL,*vi=NULL,*stnr=NULL,*stni=NULL,
@@ -155,6 +155,8 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   NNEW(v,double,mt**nk);
   NNEW(fn,double,mt**nk);
   NNEW(stx,double,6*mi[0]**ne);
+
+  if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
 
   /* following fields are needed if *ener==1 or kode<-100 */
     
@@ -550,7 +552,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
   memcpy(vold,vpre,sizeof(double)*mt**nk);
   SFREE(vpre);
 
-  if(*nmethod==1){SFREE(iponoel);return;}
+  if(*nmethod==1){SFREE(iponoel);SFREE(xstaten);return;}
 
   /* loop checking the plausibility of the buckling factor
      if (5*sigma<buckling factor<50000*sigma) the solution is accepted,
@@ -1053,6 +1055,7 @@ arpackbu_restart:
   if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
   if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
 
+  SFREE(xstaten);
   SFREE(iponoel);
   
   return;

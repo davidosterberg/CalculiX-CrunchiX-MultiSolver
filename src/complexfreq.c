@@ -43,7 +43,7 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
 		 double *xloadold,
 		 double **t1oldp,ITG **iambounp,double **xbounoldp,ITG *iexpl,
 		 double *plicon,ITG *nplicon,double *plkcon,ITG *nplkcon,
-		 double *xstate,ITG *npmat_,char *matname,ITG *mi,
+		 double *xstate,double *xstateini,ITG *npmat_,char *matname,ITG *mi,
 		 ITG *ncmat_,ITG *nstate_,double **enerp,char *jobnamec,
 		 double *ttime,char *set,ITG *nset,ITG *istartset,
 		 ITG *iendset,ITG **ialsetp,ITG *nprint,char *prlab,
@@ -63,7 +63,7 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
     *lakont=NULL,*turdir=NULL,*labmpc2=NULL;
 
   ITG nev,i,j,k,idof,*inum=NULL,id,
-    iinc=0,l,iout=1,ielas,icmd=3,ifreebody,mode,m,nherm,*inoel=NULL,
+    iinc=0,l,iout=1,ielas=1,icmd=3,ifreebody,mode,m,nherm,*inoel=NULL,
     *kon=NULL,*ipkon=NULL,*ielmat=NULL,*ielorien=NULL,*islavact=NULL,
     *inotr=NULL,*nodeboun=NULL,*ndirboun=NULL,*iamboun=NULL,*ikboun=NULL,
     *ilboun=NULL,*nactdof=NULL,*ipompc=NULL,*nodempc=NULL,*ikmpc=NULL,
@@ -86,7 +86,7 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
 
   double *d=NULL,*z=NULL,*stiini=NULL,*cc=NULL,*v=NULL,*zz=NULL,*emn=NULL,
     *stn=NULL,*stx=NULL,*een=NULL,*adb=NULL,*xstiff=NULL,*cdn=NULL,
-    *aub=NULL,*f=NULL,*fn=NULL,*epn=NULL,*xstateini=NULL,*damn=NULL,
+    *aub=NULL,*f=NULL,*fn=NULL,*epn=NULL,*damn=NULL,
     *enern=NULL,*xstaten=NULL,*eei=NULL,*enerini=NULL,*qfn=NULL,
     *qfx=NULL,*cgr=NULL,*au=NULL,dtime,reltime,*t0=NULL,*t1=NULL,*t1old=NULL,
     sum,qa[4],cam[5],accold[1],bet,gam,*ad=NULL,alpham,betam,*dam=NULL,
@@ -143,6 +143,12 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
   }
 
   NNEW(xstiff,double,(long long)27*mi[0]**ne);
+
+  /* following fields are needed if *nener==1 or kode<-100 */
+
+  NNEW(vini,double,mt**nk);
+  NNEW(stiini,double,6*mi[0]**ne);
+  NNEW(emeini,double,6*mi[0]**ne);
 
   dtime=*tinc;
 
@@ -1253,6 +1259,9 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
   nkt=ngraph**nk;
   net=ngraph**ne;
 
+  if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_*nkt);
+  if(strcmp1(&filab[435],"PEEQ")==0) NNEW(epn,double,nkt);
+
   /* copying the coordinates of the first sector */
 
   for(l=0;l<3**nk;l++){cot[l]=co[l];}
@@ -1397,10 +1406,7 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
     if(*nprint>0)FORTRAN(writehe,(&j));
 
     NNEW(eei,double,6*mi[0]**ne);
-    if(*nener==1){
-      NNEW(stiini,double,6*mi[0]**ne);
-      NNEW(emeini,double,6*mi[0]**ne);
-      NNEW(enerini,double,2*mi[0]**ne);}
+    if(*nener==1) NNEW(enerini,double,2*mi[0]**ne);
 
     DMEMSET(v,0,2*mt**nk,0.);
 
@@ -1508,7 +1514,7 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
 
     }
     SFREE(eei);
-    if(*nener==1){SFREE(stiini);SFREE(emeini);SFREE(enerini);}
+    if(*nener==1) SFREE(enerini);
 
     /* determining the turning direction */
 
@@ -1907,6 +1913,18 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
       }
     }
 
+    /* the state variables are the same in all sectors */
+
+    for(i=1;i<ngraph;i++){
+      if(strcmp1(&filab[609],"SDV ")==0){
+	memcpy(&xstaten[i**nstate_**nk],xstaten,
+	       sizeof(double)**nstate_**nk);
+      }
+      if(strcmp1(&filab[435],"PEEQ")==0){
+	memcpy(&epn[i**nk],epn,sizeof(double)**nk);
+      }
+    }
+
     ++*kode;
 
     /* storing the real part of the eigenfrequencies in freq */
@@ -1929,6 +1947,9 @@ void complexfreq(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG 
   }   // end loop over the eigenfrequencies
   
   SFREE(xstiff);
+  SFREE(vini);SFREE(stiini);SFREE(emeini);
+  if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
+  if(strcmp1(&filab[435],"PEEQ")==0) SFREE(epn);
   //if(*nbody>0) SFREE(ipobody);
   SFREE(cstr);SFREE(zz);SFREE(eigxx);SFREE(xx);
 
