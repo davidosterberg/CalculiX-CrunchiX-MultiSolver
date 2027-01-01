@@ -2701,10 +2701,13 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	/* recalculating the matrix structure */
 
 	/* for face-to-face contact (mortar=1) this is only done if
-	   the dependent term in nonlinear MPC's changed */
+	   the dependent term in nonlinear MPC's changed or if linear and
+	   nonlinear MPC's depend on each other (icascade=2): then the
+	   original MPC's were restored above and have to be decascaded
+	   again */
 	
 	if((icascade>0)||(ncont!=0)){
-	  if((*mortar!=1)||(kchdep==1)){
+	  if((*mortar!=1)||(kchdep==1)||(icascade==2)){
 	    remastruct(ipompc,&coefmpc,&nodempc,nmpc,
 		       &mpcfree,nodeboun,ndirboun,nboun,ikmpc,ilmpc,ikboun,
 		       ilboun,labmpc,nk,&memmpc_,&icascade,&maxlenmpc,
@@ -3202,6 +3205,10 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       /* storing the residuum in resold (for line search) */
 
       if((*mortar==1)&&(iit!=1)&&(*ne-ne0>0)&&(*nmethod!=4)){
+
+	/* remastruct may have changed neq[1] */
+
+	RENEW(resold,double,neq[1]);
 	isiz=neq[1];cpypardou(resold,b,&isiz,&num_cpus);
       }
 	  
