@@ -28,11 +28,11 @@
 !     
       implicit none
 !     
-      logical dload_flag,submodel,edgeload,surface
+      logical dload_flag,submodel,edgeload,surface,plainp
 !     
       character*1 inpc(*)
       character*8 lakon(*)
-      character*20 sideload(*),label
+      character*20 sideload(*),label,labelel
       character*80 amname(*),amplitude
       character*81 set(*),elset,cbody(*)
       character*132 textpart(16)
@@ -496,6 +496,10 @@ c     BernhardiEnd
             call bodyadd(cbody,ibody,xbody,nbody,nbody_,elset,label,
      &           iamplitude,xmagnitude,p1,p2,bodyf,xbodyold,lc,idefbody)
           else
+!
+!           plainp: label P without a face number on an element set
+!
+            plainp=(label(1:2).eq.'P ').and.(.not.surface)
             l=ialset(istartset(i))
             if(surface) then
               write(label(2:2),'(i1)') l-10*(l/10)
@@ -569,6 +573,17 @@ c     BernhardiEnd
                   write(label(2:2),'(i1)') l-10*(l/10)
                   l=l/10
                 endif
+                labelel=label
+                if(plainp) call dloadlabelp(labelel,lakon(l),ielform(l))
+                if((labelel(1:2).eq.'P ').and.(ielform(l).eq.0)) then
+                  write(*,*) '*ERROR reading *DLOAD: label P without'
+                  write(*,*) '       face number can only be used for'
+                  write(*,*) '       shell and membrane elements;'
+                  write(*,*) '       element: ',l
+                  call inputerror(inpc,ipoinpc,iline,
+     &                 "*DLOAD%",ier)
+                  return
+                endif
                 xxmagnitude=xmagnitude
 !     
 !     EDNOR is an edge load
@@ -592,11 +607,11 @@ c     BernhardiEnd
                   jsector=isector
                 endif
                 if(label(3:4).ne.'NP') then
-                  call loadadd(l,label,xxmagnitude,nelemload,
+                  call loadadd(l,labelel,xxmagnitude,nelemload,
      &                 sideload,xload,nload,nload_,iamload,
      &                 iamplitude,nam,jsector,idefload)
                 else
-                  call loadaddp(l,label,nelemload,
+                  call loadaddp(l,labelel,nelemload,
      &                 sideload,xload,nload,nload_,iamload,
      &                 iamplitude,nam,node)
                 endif
@@ -605,6 +620,18 @@ c     BernhardiEnd
                 do
                   l=l-ialset(j)
                   if(l.ge.ialset(j-1)) exit
+                  labelel=label
+                  if(plainp) call dloadlabelp(labelel,lakon(l),
+     &                 ielform(l))
+                  if((labelel(1:2).eq.'P ').and.(ielform(l).eq.0)) then
+                    write(*,*) '*ERROR reading *DLOAD: label P without'
+                    write(*,*) '       face number can only be used for'
+                    write(*,*) '       shell and membrane elements;'
+                    write(*,*) '       element: ',l
+                    call inputerror(inpc,ipoinpc,iline,
+     &                   "*DLOAD%",ier)
+                    return
+                  endif
                   xxmagnitude=xmagnitude
 !     
 !     EDNOR is an edge load
@@ -628,11 +655,11 @@ c     BernhardiEnd
                     jsector=isector
                   endif
                   if(label(3:4).ne.'NP') then
-                    call loadadd(l,label,xxmagnitude,nelemload,
+                    call loadadd(l,labelel,xxmagnitude,nelemload,
      &                   sideload,xload,nload,nload_,
      &                   iamload,iamplitude,nam,jsector,idefload)
                   else
-                    call loadaddp(l,label,nelemload,
+                    call loadaddp(l,labelel,nelemload,
      &                   sideload,xload,nload,nload_,
      &                   iamload,iamplitude,nam,node)
                   endif
@@ -643,5 +670,27 @@ c     BernhardiEnd
         endif
       enddo
 !     
+      return
+      end
+!
+!     label P without a face number for one element of a set: native
+!     shells (ielform.ne.0) keep P, expanded shells and membranes need P1.
+!     A set can contain both. Other elements keep the label of the set.
+!
+      subroutine dloadlabelp(label,lakonl,ielforml)
+!
+      implicit none
+!
+      character*8 lakonl
+      character*20 label
+      integer ielforml
+!
+      if(ielforml.ne.0) then
+        label(1:2)='P '
+      elseif((lakonl(1:1).eq.'S').or.(lakonl(1:3).eq.'US3').or.
+     &       (lakonl(1:3).eq.'M3D').or.(lakonl(7:7).eq.'L')) then
+        label(1:2)='P1'
+      endif
+!
       return
       end
