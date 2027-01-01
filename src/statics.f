@@ -57,6 +57,10 @@
       tmax=0.d0
       timereset=.false.
 !
+!     NLGEOM remains active after a linear procedure
+!
+      call nlgeomstep('APPLY',iperturb)
+!
       if(istep.lt.1) then
          write(*,*) '*ERROR reading *STATIC: *STATIC can only be used'
          write(*,*) '       within a STEP'

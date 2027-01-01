@@ -52,6 +52,10 @@
       nmethod=4
       timereset=.false.
 !
+!     NLGEOM remains active after a linear procedure
+!
+      call nlgeomstep('APPLY',iperturb)
+!
       if(iperturb(1).eq.0) then
          iperturb(1)=2
       elseif((iperturb(1).eq.1).and.(istep.gt.1)) then

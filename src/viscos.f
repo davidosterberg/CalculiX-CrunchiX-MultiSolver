@@ -47,6 +47,10 @@
       tmin=0.d0
       tmax=0.d0
 !
+!     NLGEOM remains active after a linear procedure
+!
+      call nlgeomstep('APPLY',iperturb)
+!
       if((iperturb(1).eq.1).and.(istep.gt.1)) then
          write(*,*) '*ERROR reading *VISCO: perturbation analysis is'
          write(*,*) '       not provided in a *VISCO step. Perform'

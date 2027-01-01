@@ -63,8 +63,10 @@
         ithermal(1)=1
       endif
 !     
-!     only nonlinear analysis allowed for this procedure
+!     only nonlinear analysis allowed for this procedure; NLGEOM
+!     remains active after a linear procedure
 !     
+      call nlgeomstep('APPLY',iperturb)
       if(iperturb(1).lt.2) iperturb(1)=2
 !     
 !     default values

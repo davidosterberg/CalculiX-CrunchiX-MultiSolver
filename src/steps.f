@@ -48,6 +48,12 @@
          newstep=1
       endif
 !
+!     keeping the selection of NLGEOM for steps after a linear
+!     procedure
+!
+      if(istep.eq.0) call nlgeomstep('START',iperturb)
+      call nlgeomstep('STORE',iperturb)
+!
       if(iperturb(1).lt.2) iperturb(1)=0
       if(irstrt(1).lt.0) irstrt(1)=0
       istep=istep+1
@@ -178,6 +184,7 @@ c            iprestr=0
      &              "*STEP%",ier)
                return
             endif
+            call nlgeomstep('STORE',iperturb)
 !
          elseif(textpart(i)(1:9).eq.'NLGEOM=NO') then
 !
@@ -187,6 +194,7 @@ c            iprestr=0
 !           nonlinear material laws....)
 !
             iperturb(2)=0
+            call nlgeomstep('CLEAR',iperturb)
             write(*,*) '*INFO reading *STEP: nonlinear geometric'
             write(*,*) '      effects are turned off'
             write(*,*)
