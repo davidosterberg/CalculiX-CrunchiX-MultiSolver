@@ -52,7 +52,6 @@
       cavlabel='   '
 !     
       environmentnode=.false.
-      surface=.false.
 !     
       if(istep.lt.1) then
         write(*,*) 
@@ -228,6 +227,10 @@
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)
         if((istat.lt.0).or.(key.eq.1)) return
+!
+!       an element set can follow a facial surface
+!
+        surface=.false.
 !     
         read(textpart(2)(1:20),'(a20)',iostat=istat) label
 !     

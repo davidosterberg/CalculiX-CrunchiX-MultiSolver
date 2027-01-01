@@ -57,7 +57,6 @@
       isector=0
       submodel=.false.
       iglobstep=0
-      surface=.false.
 !     
       if(istep.lt.1) then
         write(*,*) '*ERROR reading *DLOAD: *DLOAD should only be used'
@@ -238,6 +237,10 @@
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)
         if((istat.lt.0).or.(key.eq.1)) return
+!
+!       an element set can follow a facial surface
+!
+        surface=.false.
 !
 !     an EDNOR label only applies to its own line
 !

@@ -58,7 +58,6 @@
       idelay=0
       user=.false.
       fixed=.false.
-      surface=.false.
 !
       do i=2,n
          if(textpart(i)(1:10).eq.'AMPLITUDE=') then
@@ -143,6 +142,10 @@
          call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &        ipoinp,inp,ipoinpc)
          if((istat.lt.0).or.(key.eq.1)) return
+!
+!        an element set can follow a facial surface
+!
+         surface=.false.
 !
          read(textpart(3)(1:10),'(i10)',iostat=istat) ibounstart
          if(istat.gt.0) then

@@ -48,7 +48,6 @@
       iampfilm=0
       idelay1=0
       idelay2=0
-      surface=.false.
 !     
       if(istep.lt.1) then
         write(*,*) '*ERROR reading *FILM: *FILM should only be used'
@@ -218,6 +217,10 @@ c     call reorderampl(amname,namta,nam)
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
      &       ipoinp,inp,ipoinpc)
         if((istat.lt.0).or.(key.eq.1)) return
+!
+!       an element set can follow a facial surface
+!
+        surface=.false.
 !     
         read(textpart(2)(1:20),'(a20)',iostat=istat) label
 !     
