@@ -280,11 +280,12 @@ See section 9.3 B for the details. It affects only explicit dynamic analyses
 (`*DYNAMIC, EXPLICIT`) and mass scaling. This fix will be documented in full and
 proposed to upstream separately.
 
-Enhanced also corrects six upstream defects which gave wrong results without a
+Enhanced also corrects eight upstream defects which gave wrong results without a
 message. There is no switch for the old behaviour. They are checked by
 `test_NewLib/run_silent_results_test.py`; for #381 it covers the stiffness and
 mass matrices with and without cyclic symmetry (`mafillsm.f`, `mafillsmcs.f`),
-not the damping, electromagnetic and fluid matrices:
+not the damping, electromagnetic and fluid matrices. For #368 it covers
+`extrapolate.f`:
 
 | Upstream issue | Affected models | Files |
 |:---|:---|:---|
@@ -292,6 +293,8 @@ not the damping, electromagnetic and fluid matrices:
 | [#313](https://github.com/Dhondtguido/CalculiX/issues/313) | Linear static steps in which a prescribed displacement acts on SPRING1 or SPRING2 | `resultsmech.f` |
 | [#314](https://github.com/Dhondtguido/CalculiX/issues/314) | Norton creep with A t^m below 1e-20, usual for Pa and s | `incplas.f`, `incplas_lin.f` |
 | [#315](https://github.com/Dhondtguido/CalculiX/issues/315) | Kinematic or combined hardening without NLGEOM | `incplas_lin.f` |
+| [#358](https://github.com/Dhondtguido/CalculiX/issues/358) | Implicit dynamics with only CPE4R, CPS4R, CAX4R, M3D4R, S4R or B31R elements: too small arrays, giving NaN or random results | `allocation.f` |
+| [#368](https://github.com/Dhondtguido/CalculiX/issues/368) | GLOBAL=NO in a model in which only some elements have an orientation: random nodal results for the others | `extrapolate.f`, `extrapolate_se.f`, `extrapolatefem.f` |
 | [#381](https://github.com/Dhondtguido/CalculiX/issues/381) | A dependent node (`*TIE`, `*EQUATION`) which occurs more than once in an element, as in collapsed hexahedra | `mafillsm.f`, `mafillsmcs.f`, `mafilldm.f`, `mafilldmss.f`, `mafillem.f`, `mafillplhs.f` |
 | [#392](https://github.com/Dhondtguido/CalculiX/issues/392) | Surface-to-surface contact in a model in which linear and nonlinear MPCs depend on each other | `nonlingeo.c` |
 

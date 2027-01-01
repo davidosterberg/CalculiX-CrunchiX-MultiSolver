@@ -41,15 +41,17 @@ CUBE = """*NODE,NSET=NALL
 """
 
 
-def execute(ccx, deck):
-    """Return the .dat file."""
+def execute(ccx, deck, output="dat"):
+    """Return the .dat file, or the one with the given extension."""
     with tempfile.TemporaryDirectory(prefix="ccx_silent_") as folder:
         Path(folder, "job.inp").write_text(deck)
         result = subprocess.run([str(ccx), "job"], cwd=folder, text=True,
                                 capture_output=True, timeout=60,
-                                env=dict(os.environ, OMP_NUM_THREADS="1"))
-        assert result.returncode == 0, result.stdout[-3000:] + result.stderr
-        return Path(folder, "job.dat").read_text()
+                                # fill allocated memory: no zeros by chance
+                                env=dict(os.environ, OMP_NUM_THREADS="1",
+                                         MALLOC_PERTURB_="85"))
+        assert result.returncode == 0, result.stdout[-300:] + result.stderr
+        return Path(folder, f"job.{output}").read_text()
 
 
 def parse(dat):
@@ -243,6 +245,94 @@ U
 """)
         for values in blocks[-1][1].values():
             close(values[free - 1], expected, 1e-4, f"{kind} {load}")
+
+
+def reduced_integration_mass(ccx):
+    """#358: free fall of 4-node and 2-node elements with reduced integration."""
+    sections = {"S4R": "SHELL SECTION", "M3D4R": "MEMBRANE SECTION",
+                "B31R": "BEAM SECTION,SECTION=RECT"}
+    for kind in ("CPE4R", "CPS4R", "CAX4R", "S4R", "M3D4R", "B31R"):
+        plane = kind.startswith("C")
+        beam = kind == "B31R"
+        section = sections.get(kind, "SOLID SECTION")
+        # plane elements fall in y, the others across their plane or axis
+        gravity = "0.,1.,0." if plane else "0.,0.,1."
+        blocks = run(ccx, f"""*NODE,NSET=NALL
+1,1.,0.,0.
+2,2.,0.,0.
+3,2.,1.,0.
+4,1.,1.,0.
+*ELEMENT,TYPE={kind},ELSET=E
+{"1,1,2" if beam else "1,1,2,3,4"}
+*NSET,NSET=NE
+{"1,2" if beam else "1,2,3,4"}
+*MATERIAL,NAME=M
+*ELASTIC
+1000.,0.3
+*DENSITY
+2.
+*{section},ELSET=E,MATERIAL=M
+{"0.1,0.1" if beam else "0.1"}
+*STEP
+*DYNAMIC,DIRECT
+0.1,1.
+*DLOAD
+E,GRAV,1.,{gravity}
+*NODE PRINT,NSET=NE
+U
+*END STEP
+""")
+        assert len(blocks) == 10, f"{kind}: {len(blocks)} increments"
+        u = {n: v[1 if plane else 2] for n, v in blocks[-1][1].items()}
+        if kind == "CAX4R":
+            # One point gives all nodes the same load, but the outer ones have
+            # more mass (4:5): the ring deforms, its mean motion is exact.
+            u = {"mean": (4 * (u[1] + u[4]) + 5 * (u[2] + u[3])) / 18}
+        for n, value in u.items():
+            close(value, 0.5, 1e-4, f"{kind} node {n}")
+
+
+def mixed_orientation(ccx):
+    """#368: nodal stress of elements without orientation with GLOBAL=NO."""
+    # Uniaxial stress 1; only the second cube has an orientation, cos = 0.8.
+    deck = """*NODE
+9,2.,0.,0.
+10,2.,1.,0.
+11,2.,0.,1.
+12,2.,1.,1.
+*ELEMENT,TYPE={0},ELSET=E2
+2,2,9,10,3,6,11,12,7
+*ORIENTATION,NAME=O
+0.8,0.6,0.,-0.6,0.8,0.
+*SOLID SECTION,ELSET=E2,MATERIAL=M,ORIENTATION=O
+*STEP
+*STATIC
+*BOUNDARY
+9,1,1,0.002
+10,1,1,0.002
+11,1,1,0.002
+12,1,1,0.002
+*EL FILE,GLOBAL=NO
+S
+*END STEP
+"""
+    for kind in ("C3D8", "C3D8R", "C3D8I"):
+        cube = CUBE.format(material="*ELASTIC\n1000.,0.3")
+        frd = execute(ccx, cube.replace("C3D8", kind) + deck.format(kind), "frd")
+        stress = frd[frd.index(" -4  STRESS"):]
+        rows = {int(line[3:13]): [float(line[k:k + 12]) for k in (13, 25, 49)]
+                for line in stress[:stress.index("\n -3")].splitlines()
+                if line.startswith(" -1")}
+        for nodes, share in (((1, 4, 5, 8), 0.), ((2, 3, 6, 7), .5),
+                             ((9, 10, 11, 12), 1.)):
+            for n in nodes:
+                # SXX, SYY, SXY in the system of each element, averaged
+                for value, turned, name in zip(rows[n], (.64, .36, -.48),
+                                               ("SXX", "SYY", "SXY")):
+                    first = 1. if name == "SXX" else 0.
+                    expected = (1 - share) * first + share * turned
+                    assert abs(value - expected) < 1e-4, (
+                        f"{kind} node {n} {name}: {value}, expected {expected}")
 
 
 EDGES = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4),
@@ -445,7 +535,8 @@ S,M
 
 
 TESTS = (kinematic_hardening, norton_units, prescribed_springs, plane_mass,
-         collapsed_tied_element, contact_with_knot)
+         reduced_integration_mass, mixed_orientation, collapsed_tied_element,
+         contact_with_knot)
 
 
 def main():
