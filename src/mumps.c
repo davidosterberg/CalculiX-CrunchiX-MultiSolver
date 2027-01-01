@@ -80,8 +80,26 @@ static void mumps_free_snapshot(void){
   mumps_snapshot_pattern = 0;
 }
 
+/* memory in millions of bytes, one process: INFOG(16) and (26) are the
+   estimates for in-core and out-of-core factorization, INFOG(36) and (38)
+   the same with low-rank factors. A new line only if it is larger. */
+
+static double mumps_printed_estimate = 0.;
+
+static void mumps_print_estimate(void){
+  int ooc = (id.icntl[21] != 0);
+  int blr = (id.icntl[34] == 1 || id.icntl[34] == 2);
+  double e = (double)id.infog[blr ? (ooc ? 37 : 35) : (ooc ? 25 : 15)];
+  if(e <= 1.05*mumps_printed_estimate) return;
+  mumps_printed_estimate = e;
+  printf(" MUMPS estimates %.3f GB for the factorization (%d %% extra working space included)\n",
+         e/1000., (int)id.icntl[13]);
+  fflush(stdout);
+}
+
 static void mumps_print_error_hint(int error_code){
   if(error_code == -13){
+    ccx_memlog_failed();
     if(id.icntl[21] != 1){
       printf(" *HINT: MUMPS could not allocate workspace. You can try out-of-core mode\n"
              "        with CCX_MUMPS_OUT_OF_CORE=1; this uses disk space for factor data.\n");
@@ -371,6 +389,7 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
       FORTRAN(stop,());
     }
     mumps_analyzed = 1;
+    mumps_print_estimate();
   }
 
   /* 7. Numerical Factorization (JOB = 2) with automatic ICNTL(14) retry on -8/-9.
@@ -395,6 +414,8 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
       mumps_cleanup(neq, symmetryflag, inputformat);
       FORTRAN(stop,());
     }
+    /* INFOG(18): allocated, INFOG(21): effectively used in the factorization */
+    ccx_memlog_solver("MUMPS",1.e6*id.infog[17],1.e6*id.infog[20]);
     if(reuse_requested){
       mumps_free_snapshot();
       NNEW(mumps_prev_irn, MUMPS_INT, (size_t)assembled_nnz);

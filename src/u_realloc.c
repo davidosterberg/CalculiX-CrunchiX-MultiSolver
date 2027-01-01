@@ -32,14 +32,18 @@ void *u_realloc(void* ptr,size_t size,const char *file,const int line, const cha
   void *a;
   char *env;
 
+  size_t oldsize=ccx_memlog_free(ptr);
   a=realloc(ptr,size);
 
   if(a==NULL && ptr!=NULL && size!=0){
     printf(" *ERROR in u_realloc: error allocating memory\n");
     printf("variable=%s, file=%s, line=%d, size(bytes)=%ld, oldaddress=%ld\n",ptr_name,file,line,size,(long int)ptr);
+    if(oldsize>0) ccx_memlog_new(ptr,oldsize,ptr_name);
+    ccx_memlog_failed();
     exit(16);
   }
   else {
+    ccx_memlog_new(a,size,ptr_name);
     if(log_realloc==-1) {
       log_realloc=0;
       env=getenv("CCX_LOG_ALLOC");

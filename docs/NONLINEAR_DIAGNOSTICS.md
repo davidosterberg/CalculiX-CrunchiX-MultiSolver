@@ -237,6 +237,9 @@ With no block or no frequency setting, the default is `END_OF_STEP`. This is an
 experimental solver control (not merely extra logging); compare results and convergence
 carefully, and do not treat successful completion as physical validation.
 
+`MEMORY_LOG` accepts `ON` or `OFF` (the default) and works for all procedures. It
+adds a memory table to the log file; see section 6a of `CHANGES_VS_CCX.md`.
+
 `NEWTON_RELAXATION_FACTOR` accepts a number in `(0,1]` and defaults to `1.0`.
 It multiplies each solved mechanical Newton correction before applying it;
 `1.0` is the unmodified Newton update, while smaller values under-relax it.

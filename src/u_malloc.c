@@ -46,9 +46,11 @@ void *u_malloc(size_t size,const char *file,const int line, const char* ptr_name
     if(size<0){
 	printf("\n It looks like you may need the i8 (integer*8) version of CalculiX\n");
     }
+    ccx_memlog_failed();
     exit(16);
   }
   else {
+    ccx_memlog_new(a,size,ptr_name);
     if(log_realloc==-1) {
       log_realloc=0;
       env=getenv("CCX_LOG_ALLOC");

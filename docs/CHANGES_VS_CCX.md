@@ -205,6 +205,38 @@ The resulting `<jobname>.json` provides:
 
 ---
 
+## 6a. Memory figures in the log file
+
+Always printed:
+
+- the real number of nodes and elements next to the highest numbers;
+- a hint with the approximate extra memory, if gaps in the element numbering
+  can take 0.5 GB or more: all element fields are dimensioned by the highest
+  element number;
+- the memory MUMPS estimates before a factorization (again only if it grows by
+  more than 5 %);
+- the peak memory of the whole program, at the end.
+
+The following adds a table at the end, and when a memory request is refused
+(`src/memlog.c`):
+
+```text
+*EXPERIMENTAL
+MEMORY_LOG=ON
+```
+
+It shows the memory reserved for element results, contact and other arrays, and
+the memory needed for the first two. "Needed" is calculated from the element
+types and their integration points, with one point for each contact element; the
+contents of the arrays are not looked at.
+
+The table also shows the equation solver's own figures for its largest
+factorization. MUMPS reports what it reserved (`INFOG(18)`) and used
+(`INFOG(21)`), PARDISO its peak (`iparm(15)` to `iparm(17)`). SPOOLES, PaStiX
+and Accelerate are listed as not reported. The peaks can come at different times
+and reserved memory is not always touched, so the figures do not add up to the
+peak of the whole program.
+
 ## 7. Verification, Validation & Benchmark Infrastructure
 
 To maintain complete scientific and academic rigor, the test harness is explicitly decoupled from Dr. Guido Dhondt's baseline files.

@@ -792,6 +792,7 @@ double *sigma,ITG *icol, ITG *irow,
 		return;
 		
 	pastix_task_numfact( pastix_data, spm );
+	ccx_memlog_solver("PaStiX",-1.,-1.);
 }
 
 

@@ -1062,6 +1062,9 @@ if(BUILD_TESTING)
                 --ccx $<TARGET_FILE:CalculiX>
                 --input "${CMAKE_CURRENT_SOURCE_DIR}/test/section4.inp"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/tests/elvtu_beam")
+        add_test(NAME test_memory_log
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/check_memory_log.py"
+                $<TARGET_FILE:CalculiX>)
         add_test(NAME test_elvtu_contact
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/native_shells/run_el_vtu_contact_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)

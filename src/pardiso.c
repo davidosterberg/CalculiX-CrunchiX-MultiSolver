@@ -314,6 +314,14 @@ void pardiso_factor(double *ad, double *au, double *adb, double *aub,
 		   pointers,icolpardiso,perm,&nrhs,iparm,&msglvl,
                    b,x,&error));
 
+  /* memory in kilobytes: iparm(15) peak of the analysis, iparm(16) kept from
+     it, iparm(17) factorization and solution */
+
+  {
+    double analysis=(double)iparm[14],rest=(double)iparm[15]+(double)iparm[16];
+    ccx_memlog_solver("PARDISO",1024.*((analysis>rest)?analysis:rest),-1.);
+  }
+
   return;
 }
 

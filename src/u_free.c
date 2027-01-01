@@ -31,6 +31,7 @@ void *u_free(void* ptr,const char *file,const int line, const char* ptr_name){
 
   char *env;
 
+  ccx_memlog_free(ptr);
   free(ptr);
 
   if(log_realloc==-1) {

@@ -412,6 +412,7 @@ void accelerate_factor(double *ad, double *au, double *adb, double *aub,
     else fact_name = "Symmetric";
   }
   const char *ord_name = (ord == SparseOrderMetis) ? "METIS" : ((ord == SparseOrderAMD) ? "AMD" : "Default");
+  ccx_memlog_solver("Apple Accelerate",-1.,-1.);
   printf(" Factoring the system of equations using Apple Accelerate (%s, %s ordering)\n", fact_name, ord_name);
   printf(" number of threads = %d\n\n", (int)acc_nthread);
 

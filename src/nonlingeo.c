@@ -114,6 +114,8 @@ static ITG ccx_read_input_settings(char *jobname, ITG *every_increment,
         fprintf(stderr,"*ERROR: invalid NONLINEAR_DIAGNOSTIC_VECTORS=%s\n",equals);
         fclose(input); return -1;
       }
+    } else if(strcmp(p,"MEMORY_LOG")==0) {
+      /* evaluated in ccx_memlog_scan */
     } else if(strcmp(p,"MAX_PRESSURE_RECOVERY_INCREMENTS")==0) {
       char *number_end;
       long value=strtol(equals,&number_end,10);

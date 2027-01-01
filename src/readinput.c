@@ -500,6 +500,10 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,
   
   *inpcp=inpc;
   *ipoinpcp=ipoinpc;
+
+  /* setting MEMORY_LOG under *EXPERIMENTAL */
+
+  ccx_memlog_scan(inpc,ipoinpc,*nline);
   *inpp=inp;
   
 //  FORTRAN(writeinput,(inpc,ipoinp,inp,nline,&ipoinp[2*ikey-1],ipoinpc));

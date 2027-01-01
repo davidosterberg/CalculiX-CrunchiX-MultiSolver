@@ -1379,6 +1379,8 @@ int main(int argc,char *argv[])
       json_start_step(istep, stype);
     }
 
+    ccx_memlog_step(&ne,mi,lakon,ipkon,ielmat,&nstate_,&nmethod);
+
     if((nmethod<=1)||(nmethod==11)||((iperturb[0]>1)&&(nmethod<8)))
       {
 	if(iperturb[0]<2){
@@ -2148,6 +2150,8 @@ int main(int argc,char *argv[])
   totalCalculixTime = (totalCalculixTimeEnd.tv_sec - totalCalculixTimeStart.tv_sec) * 1e9; 
   totalCalculixTime = (totalCalculixTime + (totalCalculixTimeEnd.tv_nsec - totalCalculixTimeStart.tv_nsec)) * 1e-9;
   
+  ccx_memlog_end();
+
   printf("________________________________________\n\n");
   
   printf("Total CalculiX Time: %lf\n", totalCalculixTime);

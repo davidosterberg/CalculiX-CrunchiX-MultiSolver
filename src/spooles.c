@@ -474,6 +474,7 @@ void spooles_factor(double *ad, double *au,  double *adb, double *aub,
 	int symmetryflagi4=*symmetryflag;
 	InpMtx *mtxA;
 
+	ccx_memlog_solver("SPOOLES",-1.,-1.);
 	if(symmetryflagi4==0){
 	    printf(" Factoring the system of equations using the symmetric spooles solver\n");
 	}else if((symmetryflagi4==2)&&(*inputformat!=4)){

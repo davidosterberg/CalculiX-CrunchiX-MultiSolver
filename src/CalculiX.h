@@ -5370,6 +5370,21 @@ void FORTRAN(updategeodata,(ITG *nktet,ITG *netet_,double *h,double *d,
 			    ITG *ifac,ITG *ipofa,double *doubleglob,
 			    ITG *integerglob,ITG *ipoeln));
 
+void ccx_memlog_scan(const char *inpc,const ITG *ipoinpc,ITG nline);
+
+size_t ccx_memlog_free(void *p);
+
+void ccx_memlog_failed(void);
+
+void ccx_memlog_solver(const char *name,double reserved,double used);
+
+void ccx_memlog_new(void *p,size_t size,const char *name);
+
+void ccx_memlog_step(ITG *nelem,ITG *mi,char *lakon,ITG *ipkon,ITG *ielmat,
+		     ITG *nstate_,ITG *nmethod);
+
+void ccx_memlog_end(void);
+
 void *u_calloc(size_t num,size_t size,const char *file,const int line,const char *ptr_name);
 
 void *u_free(void* num,const char *file,const int line,const char *ptr_name);

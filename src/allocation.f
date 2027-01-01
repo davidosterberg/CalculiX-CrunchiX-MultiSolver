@@ -39,6 +39,10 @@
 !     b. initial conditions (defined by *depvar)
 !     
       implicit none
+!
+      integer nelread,maxelread,nnoderead,maxnoderead
+!
+      real*8 gapgb
 !     
       logical igen,lin,frequency,cyclicsymmetry,composite,native,
      &     tabular,massflow,beamgeneralsection,johnsoncook
@@ -1251,6 +1255,7 @@ c     Bernhardi end
             enddo
           endif
           ne_=max(ne_,i)
+          call deckelement(i)
           nkon_=nkon_+nopeexp
           if(ielset.eq.1) then
             meminset(js)=meminset(js)+1
@@ -1899,6 +1904,7 @@ c            nmpc_=nmpc_+3
           exit
         endif
         nk_=max(nk_,i)
+        call decknode(i)
         if(inoset.eq.1) then
           meminset(js)=meminset(js)+1
           rmeminset(js)=rmeminset(js)+1
@@ -2837,13 +2843,33 @@ c            nmpc_=nmpc_+3
 !     
       norien_=norien_+nesr*max(nlayerexp,min(mi(3),2))
 !     
+      call deckcount(nelread,maxelread,nnoderead,maxnoderead)
+      write(*,*)
+      write(*,*) ' The input deck contains:'
+      write(*,*)
+      write(*,'(a,i12,a,i12,a)') '    nodes:    ',nnoderead,
+     &     '  (highest number ',maxnoderead,')'
+      write(*,'(a,i12,a,i12,a)') '    elements: ',nelread,
+     &     '  (highest number ',maxelread,')'
+!
+!     rough size of the fields per integration point (stiffness 27,
+!     six fields with 6 values, energies and state variables twice)
+!
+      gapgb=8.d0*(69+2*nstate_)*mi(1)*(maxelread-nelread)/1.d9
+      if(gapgb.ge.0.5d0) then
+        write(*,'(a,f9.1,a)')
+     &    '     the gaps in the element numbering can take up to',
+     &     gapgb,' GB;'
+        write(*,*) '   element numbers without gaps avoid this'
+      endif
+      flush(6)
       write(*,*)
       write(*,*) ' The numbers below are estimated upper bounds'
       write(*,*)
       write(*,*) ' number of:'
       write(*,*)
-      write(*,*) '  nodes: ',nk_
-      write(*,*) '  elements: ',ne_
+      write(*,*) '  node numbers (with expansion): ',nk_
+      write(*,*) '  element numbers: ',ne_
       write(*,*) '  one-dimensional elements: ',ne1d
       write(*,*) '  two-dimensional elements: ',ne2d
       write(*,*) '  integration points per element: ',mi(1)

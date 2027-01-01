@@ -1195,6 +1195,7 @@ transpose.c \
 u_calloc.c \
 u_free.c \
 u_malloc.c \
+memlog.c \
 u_realloc.c \
 utempread.c \
 worparll.c \
