@@ -98,8 +98,8 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
     imax,*icole=NULL,*irowe=NULL,*jqe=NULL,nzse[3],
     nalset_=*nalset,*ialset=*ialsetp,*istartset_=NULL,*iendset_=NULL,
     *itiefac=NULL,*islavsurf=NULL,*islavnode=NULL,mt=mi[1]+1,
-    *nslavnode=NULL,mortar=0,*imddof=NULL,nmddof,kchdep=0,
-    *ikactmech=NULL,nactmech,iabsload=0,iprev=1,inonlinmpc=0,ielem,
+    *nslavnode=NULL,mortar=0,*imddof=NULL,nmddof,
+    *ikactmech=NULL,nactmech,iabsload=0,iprev=1,ielem,
     *imdnode=NULL,nmdnode,*imdboun=NULL,nmdboun,*imdmpc=NULL,
     nmdmpc,intpointvar,*izdof=NULL,*iponoelt=NULL,*inoelt=NULL,
     nzdof,iload,iforc,*iponoeln=NULL,*inoeln=NULL,*imdelem=NULL,nmdelem,
@@ -114,7 +114,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
     *t1act=NULL,*ampli=NULL,*aa=NULL,*bb=NULL,*aanew=NULL,*bj=NULL,
     *v=NULL,*aamech=NULL,*emn=NULL,*cdn=NULL,ptime,
     *stn=NULL,*stx=NULL,*een=NULL,*adb=NULL,*xstiff=NULL,*bjp=NULL,
-    *aub=NULL,*temp_array1=NULL,*temp_array2=NULL,*aux=NULL,
+    *aub=NULL,*temp_array1=NULL,*temp_array2=NULL,
     *f=NULL,*fn=NULL,*xbounact=NULL,*epn=NULL,*xstateini=NULL,
     *enern=NULL,*xstaten=NULL,*eei=NULL,*enerini=NULL,*qfn=NULL,
     *qfx=NULL,*xbodyact=NULL,*cgr=NULL,*au=NULL,*vbounact=NULL,
@@ -140,9 +140,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
 
   FILE *f1;
 
-  /* dummy variables for nonlinmpc */
-
-  ITG *iaux=NULL,maxlenmpc,icascade=0,newstep=0,iit=-1,idiscon;
+  ITG iit=-1;
 
 #ifdef SGI
   ITG token;
@@ -739,7 +737,6 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
     if((strcmp1(&labmpc[20*i]," ")!=0)&&
        (strcmp1(&labmpc[20*i],"CYCLIC")!=0)&&
        (strcmp1(&labmpc[20*i],"SUBCYCLIC")!=0)){
-      inonlinmpc=1;
       iabsload=2;
       break;
     }
@@ -1741,17 +1738,8 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
       }
     }
       
-    /* update nonlinear MPC-coefficients (e.g. for rigid
-       body MPC's */
-
-    if(inonlinmpc==1){
-      FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpc,
-			 nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
-			 &maxlenmpc,ikmpc,ilmpc,&icascade,
-			 kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
-			 &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,
-			 &kchdep,iperturb));
-    }
+    /* the coefficients of nonlinear MPC's are not updated: the
+       eigenmodes were determined with constant coefficients */
       
     /* calculating displacements/temperatures */
       
@@ -1912,17 +1900,8 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
       }
     }
       
-    /* update nonlinear MPC-coefficients (e.g. for rigid
-       body MPC's */
-
-    if(inonlinmpc==1){
-      FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpc,
-			 nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
-			 &maxlenmpc,ikmpc,ilmpc,&icascade,
-			 kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
-			 &iit,&idiscon,&ncont,trab,ntrans,ithermal,mi,
-			 &kchdep,iperturb));
-    }
+    /* the coefficients of nonlinear MPC's are not updated: the
+       eigenmodes were determined with constant coefficients */
       
     /* calculating displacements/temperatures */
       
