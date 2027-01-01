@@ -31,15 +31,18 @@ git branch --track vendor/dhondt upstream/master
 | `vendor/dhondt` | Exact copy of `upstream/master`; fast-forward updates only |
 | `main` | Enhanced product and GitHub default branch; normal PR base and target |
 | `integration/enhanced` | Maintainer staging for multi-feature/vendor integration before promotion to `main` |
-| `work/us3-shells`, `work/us6-shells` | Maintained shell feature work, without product branding |
-| `maintained/nonlinear-diagnostics` | Maintained diagnostics work, without product branding |
-| `feature/...`, `fix/...` | Focused changes based on actual dependencies |
+| `feature/...`, `fix/...` | Short-lived, focused changes; deleted after they are merged |
 
 `main` contains the Enhanced features and branding, not a clean copy of Carlo.
 Its initial promotion fast-forwards the former Carlo-only `2d1acc2` baseline
 to the validated product history; no existing commits are replaced. The old
 `origin/integration/clean` (`e70b5ec`) remains untouched for historical reference.
 Clean source tracking belongs on the vendor branches, not `main`.
+
+Shells and nonlinear diagnostics are developed on `main` like everything else.
+Their former long-lived branches `work/us3-shells`, `work/us6-shells` and
+`maintained/nonlinear-diagnostics` were retired on 1 January 2027, after all
+their changes were contained in `main`.
 
 ## Initial product baseline (29 December 2026)
 
@@ -62,16 +65,14 @@ residual is fabricated for an assembly that aborted before the solve.
 ## Where to start new work
 
 **Normal Enhanced contributions:** branch from the latest `origin/main` and
-open the PR against `main`. Contributors do not need to discover which of the
-maintainer's shell/diagnostics work branches contains the current product.
+open the PR against `main`. This includes shell and diagnostics work.
 
 ```bash
 git fetch origin
 git switch -c feature/my-enhancement origin/main
 ```
 
-For maintained feature work or contributions intended for an external project,
-choose the smallest baseline containing the real dependencies:
+Contributions intended for an external project start from its vendor baseline:
 
 ```bash
 # Independent improvement to offer Carlo
@@ -79,18 +80,13 @@ git switch -c feature/standalone-improvement vendor/carlo
 
 # Independent upstream solver fix
 git switch -c fix/upstream-improvement vendor/dhondt
-
-# Extension needing existing native-shell infrastructure
-git switch -c feature/shell-extension work/us6-shells
-
-# Work requiring the combined Enhanced product
-git switch -c feature/cross-feature-work origin/main
 ```
 
 Use a new linked worktree instead of switching an occupied feature worktree.
-Do not merge diagnostics into the shell branch (or vice versa) as a substitute
-for product integration. Integrate and validate the feature in the product
-branch. A contribution to Carlo/Dhondt must include or explicitly identify its
+After a branch is merged, delete it and remove its worktree. Check first that
+the worktree has no uncommitted changes.
+
+A contribution to Carlo/Dhondt must include or explicitly identify its
 prerequisites, but not unrelated branding. Never cherry-pick only the last
 commit of a dependent feature and assume it is standalone.
 

@@ -10,9 +10,10 @@ Preserve compatibility names and upstream copyright/license notices.
 
 - Keep `main` as the maintained Enhanced product, never as a vendor mirror.
 - Keep vendor branches pristine; fast-forward them from their matching remotes.
-- Maintained feature extensions can use the smallest branch with their real
-  prerequisites. Standalone contributions to Carlo/Dhondt use the intended
-  recipient's baseline and must exclude unrelated product branding.
+- Shell, diagnostics and other feature work starts from `main`, on short-lived
+  branches which are deleted after the merge.
+- Standalone contributions to Carlo/Dhondt use the intended recipient's
+  baseline and must exclude unrelated product branding.
 - Preserve published history; use normal merges/fast-forwards, not force pushes.
 - Integration and promotion need relevant validation; never claim that a
   tracking vendor revision was integrated or tested merely because it was fetched.
