@@ -72,6 +72,8 @@
      &     pmastsurf,springarea(2,*),xbody(7,*),pslavsurf(3,*),
      &     cocon(0:6,ntmat_,*),dam(mi(1),*),damn(*),accold(0:mi(2),*)
 !     
+      real*8,dimension(:,:),allocatable::voldsec
+!     
       data iflag /3/
       data iperm /5,6,7,8,1,2,3,4,13,14,15,16,9,10,11,12,17,18,19,20/
 !     
@@ -112,12 +114,29 @@
         write(5,*)
       endif
 !
+!     voldsec: displacements of the sections of beams and shells, for the
+!     section forces and moments. In a geometrically linear step the
+!     sections are undeformed (vold contains the displacements of the
+!     previous step or iteration); a perturbation step refers to vold
+!
+        allocate(voldsec(0:mi(2),nk))
+        do i=1,nk
+          voldsec(0,i)=vold(0,i)
+          do j=1,mi(2)
+            if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+              voldsec(j,i)=vold(j,i)
+            else
+              voldsec(j,i)=0.d0
+            endif
+          enddo
+        enddo
+!
 !     output in dat file (with *NODE PRINT or *EL PRINT)
 !
         call printout(set,nset,istartset,iendset,ialset,nprint,
      &     prlab,prset,v,t1,fn,ipkon,lakon,stx,eei,xstate,ener,
      &     mi(1),nstate_,ithermal,co,kon,qfx,ttime,trab,inotr,ntrans,
-     &     orab,ielorien,norien,nk,ne,inum,filab,vold,ikin,ielmat,
+     &     orab,ielorien,norien,nk,ne,inum,filab,voldsec,ikin,ielmat,
      &     thicke,eme,islavsurf,mortar,time,ielprop,prop,veold,orname,
      &     nelemload,nload,sideload,xload,rhcon,nrhcon,ntmat_,ipobody,
      &     ibody,xbody,nbody,nmethod,dam,nactdof,accold)
@@ -284,7 +303,7 @@ c     &       ne,cflag,co,vold,iforce,mi,ielprop,prop)
 !     
         call extrapolate(stx,stn,ipkon,inum,kon,lakon,nfield,nk,
      &       ne,mi(1),ndim,orab,ielorien,co,iorienloc,cflag,
-     &       vold,iforce,ielmat,thicke,ielprop,prop)
+     &       voldsec,iforce,ielmat,thicke,ielprop,prop)
         iextrapolate=1
 !     
       endif

@@ -144,6 +144,15 @@ void FORTRAN(elvtu_beam_force_cache,(double *forces,ITG *nk,double *time)){
   beam_force_cache_time=*time;
 }
 
+/* the sections of beams are undeformed in a geometrically linear step
+   without reference state (as in resultsprint.f) */
+
+static ITG deformed_sections=1;
+
+void elvtu_set_geometry(ITG *iperturb){
+  deformed_sections=((iperturb[0]==1)||(iperturb[1]==1));
+}
+
 void mitc_set_material(double *elcon,ITG *nelcon,ITG *ncmat_,ITG *ntmat_){
   mat_elcon=elcon;mat_nelcon=nelcon;mat_ncmat_=ncmat_;mat_ntmat_=ntmat_;
 }
@@ -1363,6 +1372,7 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
   double *beam_forces=NULL;
   int beam_forces_owned=0;
   char beam_cflag='M';
+  double *beam_disp=NULL;
   static int told=0;
   uint64_t npoints,offset,bytes;
   float x[3];
@@ -1419,10 +1429,13 @@ void elvtu(double *co,double *v,double *vold,double *stx,double *eme,double *eei
           NNEW(beam_forces,double,6*(*nk));
           NNEW(beam_inum,ITG,*nk);
           beam_forces_owned=1;
+          beam_disp=vold;
+          if(deformed_sections==0) NNEW(beam_disp,double,(mi[1]+1)**nk);
           FORTRAN(extrapolate,(stx,beam_forces,ipkon,beam_inum,kon,lakon,
                    &beam_nfield,nk,ne,mi,&beam_ndim,orab,ielorien,co,
-                   &beam_iorienloc,&beam_cflag,vold,&beam_iforce,ielmat,
+                   &beam_iorienloc,&beam_cflag,beam_disp,&beam_iforce,ielmat,
                    thicke,ielprop,prop));
+          if(deformed_sections==0) SFREE(beam_disp);
         }
       }
       if(!write_beam_vtu(r,&m,beams,nbeams,beam_forces,time,istep,iinc,

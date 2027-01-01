@@ -1890,6 +1890,8 @@ void FORTRAN(elvtu_beam_force_cache,(double *forces,ITG *nk,double *time));
 
 void FORTRAN(mitc_layer_count,(ITG *mi,ITG *ielmat,ITG *nlayer));
 
+void elvtu_set_geometry(ITG *iperturb);
+
 void mitc_set_material(double *elcon,ITG *nelcon,ITG *ncmat_,ITG *ntmat_);
 
 void FORTRAN(mitc_layer_recover,(ITG *nope,double *stxe,double *co,ITG *konl,ITG *mi,
