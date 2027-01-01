@@ -263,7 +263,8 @@ void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 		    
 	  ichange=1;iexpand=1;
 	  if((strcmp1(&labmpc[20*i],"                    ")==0)&&
-	     (strcmp1(&labmpc[20*(mpc-1)],"CYCLIC")==0))
+	     ((strcmp1(&labmpc[20*(mpc-1)],"CYCLIC")==0)||
+	      (strcmp1(&labmpc[20*(mpc-1)],"SUBCYCLIC")==0)))
 	    strcpy1(&labmpc[20*i],"SUBCYCLIC",9);
 	  indexnew=ipompc[mpc-1];
 	  coef=-coef/coefmpc[indexnew-1];
