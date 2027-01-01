@@ -1049,8 +1049,9 @@ c     Bernhardi end
      &             (label.eq.'CAX4R   ').or.
      &             (label.eq.'M3D4R   ').or.
      &             (label.eq.'S4R     ')) then
+!     expanded into C3D8R: 8 points for the mass matrix
               mi(1)=max(mi(1),1)
-              ipdyn=max(ipdyn,1)
+              ipdyn=max(ipdyn,8)
               nope=4
               nopeexp=12
             elseif((label.eq.'CPE4    ').or.
@@ -1105,8 +1106,9 @@ c     Bernhardi end
 !     modified into C3D8I (11 nodes)
               nopeexp=13
             elseif(label.eq.'B31R    ') then
+!     expanded into C3D8R: 8 points for the mass matrix
               mi(1)=max(mi(1),1)
-              ipdyn=max(ipdyn,1)
+              ipdyn=max(ipdyn,8)
               nope=2
               nopeexp=10
             elseif((label.eq.'B32     ').or.
