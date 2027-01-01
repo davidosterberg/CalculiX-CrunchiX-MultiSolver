@@ -4943,6 +4943,10 @@ void FORTRAN(springstiff_n2f,(double *xl,double *elas,ITG *konl,double *voldl,
              ITG *nstate_,double *xstateini,double *xstate,double *reltime,
              ITG *nasym,ITG *ielorien,double *orab,ITG *norien,ITG *nelem));
 
+void FORTRAN(slavesize,(ITG *ntie,char *tieset,ITG *nset,char *set,
+			ITG *istartset,ITG *iendset,ITG *ialset,ITG *nk,
+			ITG *ipoface,ITG *nodface,ITG *maxface,ITG *maxnoel));
+
 void steadystate(double **co,ITG *nk,ITG **kon,ITG **ipkon,char **lakon,ITG *ne,
           ITG **nodeboun,ITG **ndirboun,double **xboun,ITG *nboun,
           ITG **ipompcp,ITG **nodempcp,double **coefmpcp,char **labmpcp,ITG *nmpc,

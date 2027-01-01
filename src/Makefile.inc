@@ -825,6 +825,7 @@ shellsections.f \
 sigini.f \
 skip.f \
 slavintmortar.f \
+slavesize.f \
 slavintpoints.f \
 sluicegate.f \
 smalldist.f \

@@ -38,7 +38,8 @@ void inicont(ITG * nk,ITG *ncont, ITG *ntie, char *tieset, ITG *nset, char *set,
       *islavnode=NULL,*imastnode=NULL,*nslavnode=NULL,*nmastnode=NULL,
       nmasts,*ipe=NULL,*ime=NULL,*imastop=NULL,
       *iponoels=NULL,*inoels=NULL,ifreenoels,ifreeme,*ipoface=NULL,
-      *nodface=NULL,ncone;
+      *nodface=NULL,ncone,
+      maxface,maxnoel;
     
   double *xnoels=NULL;
     
@@ -88,12 +89,18 @@ void inicont(ITG * nk,ITG *ncont, ITG *ntie, char *tieset, ITG *nset, char *set,
 		 tieset));
     
   NNEW(itiefac,ITG,2**ntie);
-  RENEW(islavsurf,ITG,2*6**ne);DMEMSET(islavsurf,0,12**ne,0);
+
+  /* the size of the fields depends on the slave surfaces, not on the
+     mesh: a face can be a slave face in several contact pairs */
+
+  FORTRAN(slavesize,(ntie,tieset,nset,set,istartset,iendset,ialset,nk,
+		     ipoface,nodface,&maxface,&maxnoel));
+  RENEW(islavsurf,ITG,2*maxface+2);DMEMSET(islavsurf,0,2*maxface+2,0);
   NNEW(islavnode,ITG,8*ncone);
   NNEW(nslavnode,ITG,*ntie+1);
   NNEW(iponoels,ITG,*nk);
-  NNEW(inoels,ITG,2**nkon);
-  NNEW(xnoels,double,*nkon);
+  NNEW(inoels,ITG,2*maxnoel);
+  NNEW(xnoels,double,maxnoel);
   
   NNEW(imastnode,ITG,3**ncont);
   NNEW(nmastnode,ITG,*ntie+1);
