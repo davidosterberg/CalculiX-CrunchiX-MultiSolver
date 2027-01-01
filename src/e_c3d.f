@@ -2263,13 +2263,43 @@ c     Bernhardi end
       endif
 !     
 !     for axially symmetric and plane stress/strain elements: 
-!     complete s and sm
+!     complete s and sm (only half of the element was integrated,
+!     for intscheme=0 as well as for intscheme=1)
 !     
-      if(intscheme.eq.0) then
-        if(((lakonl(4:5).eq.'8 ').or.
-     &       ((lakonl(4:6).eq.'20R').and.(lakonl(7:8).ne.'BR'))).and.
-     &       ((lakonl(7:7).eq.'A').or.(lakonl(7:7).eq.'S').or.
-     &       (lakonl(7:7).eq.'E'))) then
+      if(((lakonl(4:5).eq.'8 ').or.
+     &     ((lakonl(4:6).eq.'20R').and.(lakonl(7:8).ne.'BR'))).and.
+     &     ((lakonl(7:7).eq.'A').or.(lakonl(7:7).eq.'S').or.
+     &     (lakonl(7:7).eq.'E'))) then
+        do i=1,60
+          do j=i,60
+            k=abs(iperm(i))
+            l=abs(iperm(j))
+            if(k.gt.l) then
+              m=k
+              k=l
+              l=m
+            endif
+            sax(i,j)=s(k,l)*iperm(i)*iperm(j)/(k*l)
+          enddo
+        enddo
+        do i=1,60
+          do j=i,60
+            s(i,j)=s(i,j)+sax(i,j)
+          enddo
+        enddo
+!     
+        if((nload.ne.0).or.(nbody.ne.0)) then
+          do i=1,60
+            k=abs(iperm(i))
+            ffax(i)=ff(k)*iperm(i)/k
+          enddo
+          do i=1,60
+            ff(i)=ff(i)+ffax(i)
+          enddo
+        endif
+!     
+        if(mass.eq.1) then
+          summass=2.d0*summass
           do i=1,60
             do j=i,60
               k=abs(iperm(i))
@@ -2279,45 +2309,14 @@ c     Bernhardi end
                 k=l
                 l=m
               endif
-              sax(i,j)=s(k,l)*iperm(i)*iperm(j)/(k*l)
+              sax(i,j)=sm(k,l)*iperm(i)*iperm(j)/(k*l)
             enddo
           enddo
           do i=1,60
             do j=i,60
-              s(i,j)=s(i,j)+sax(i,j)
+              sm(i,j)=sm(i,j)+sax(i,j)
             enddo
           enddo
-!     
-          if((nload.ne.0).or.(nbody.ne.0)) then
-            do i=1,60
-              k=abs(iperm(i))
-              ffax(i)=ff(k)*iperm(i)/k
-            enddo
-            do i=1,60
-              ff(i)=ff(i)+ffax(i)
-            enddo
-          endif
-!     
-          if(mass.eq.1) then
-            summass=2.d0*summass
-            do i=1,60
-              do j=i,60
-                k=abs(iperm(i))
-                l=abs(iperm(j))
-                if(k.gt.l) then
-                  m=k
-                  k=l
-                  l=m
-                endif
-                sax(i,j)=sm(k,l)*iperm(i)*iperm(j)/(k*l)
-              enddo
-            enddo
-            do i=1,60
-              do j=i,60
-                sm(i,j)=sm(i,j)+sax(i,j)
-              enddo
-            enddo
-          endif
         endif
       endif
 !     
