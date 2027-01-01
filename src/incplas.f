@@ -139,7 +139,7 @@ c      if(kode.eq.-52) then
          else
             user_creep=0
             xxa=elconloc(3)*(ttime+time)**elconloc(5)
-            if(xxa.lt.1.d-20) xxa=1.d-20
+            if(xxa.le.0.d0) xxa=1.d-20
             xxn=elconloc(4)
             a1=xxa*dtime
          endif
