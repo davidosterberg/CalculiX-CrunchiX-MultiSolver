@@ -37,15 +37,22 @@ DECK = """*NODE
 *NODE PRINT,NSET=N
 U
 *END STEP
+*STEP
+*STATIC
+*CLOAD
+7,3,2
+*END STEP
 """.replace("*NODE\n", "*NODE,NSET=N\n", 1)
 
 
 def run(number, setting=""):
     with tempfile.TemporaryDirectory() as d:
         pathlib.Path(d, "a.inp").write_text(DECK.format(number=number, setting=setting))
-        p = subprocess.run([ccx, "-i", "a"], cwd=d, capture_output=True, text=True, timeout=300)
+        # a file: the order of the lines depends on the kind of output
+        with open(pathlib.Path(d, "log"), "w") as out:
+            p = subprocess.run([ccx, "-i", "a"], cwd=d, stdout=out, timeout=300)
         dat = pathlib.Path(d, "a.dat")
-        return p.returncode, p.stdout, dat.read_text() if dat.exists() else ""
+        return p.returncode, pathlib.Path(d, "log").read_text(), dat.read_text() if dat.exists() else ""
 
 
 failed = 0
@@ -65,6 +72,12 @@ check("element count", re.search(r"elements: +1 +\(highest number +1\)", log))
 check("no gap hint without gaps", "gaps in the element" not in log)
 check("peak memory", re.search(r"Peak memory of the whole program: +\d+\.\d+ GB", log))
 check("no table by default", "element results" not in log)
+# lines of Fortran and C in the order in which they happen
+order = ["The input deck contains", "estimated upper bounds", "STEP            1",
+         "number of equations", "STEP            2",
+         "Job finished", "Peak memory", "Total CalculiX Time"]
+places = [log.find(text) for text in order]
+check("lines in the right order", -1 not in places and places == sorted(places))
 code, log, same = run(1, on)
 check("table with MEMORY_LOG=ON", code == 0 and "element results" in log and "other arrays" in log)
 check("results are the same", same == dat)

@@ -217,6 +217,10 @@ Always printed:
   more than 5 %);
 - the peak memory of the whole program, at the end.
 
+The lines are in the order in which they happen, also if the output goes to a
+file: `printf` in the C sources is `ccx_printf` (`src/logprintf.c`), which first
+writes what Fortran has buffered.
+
 The following adds a table at the end, and when a memory request is refused
 (`src/memlog.c`):
 

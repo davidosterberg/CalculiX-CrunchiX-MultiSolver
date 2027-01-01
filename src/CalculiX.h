@@ -17,6 +17,16 @@
 
 #include <pthread.h>
 #include <stdio.h>
+
+/* lines of C and Fortran in the log file in the right order (logprintf.c) */
+
+int ccx_printf(const char *format,...)
+#ifdef __GNUC__
+  __attribute__((format(__printf__,1,2)))
+#endif
+  ;
+#define printf(...) ccx_printf(__VA_ARGS__)
+
 #include "element_state.h"
 
 #define Linux 1
@@ -5369,6 +5379,8 @@ void FORTRAN(updategeodata,(ITG *nktet,ITG *netet_,double *h,double *d,
 			    double *planfa,double *bc,double *cg,ITG *kontet,
 			    ITG *ifac,ITG *ipofa,double *doubleglob,
 			    ITG *integerglob,ITG *ipoeln));
+
+void FORTRAN(flushlog,(void));
 
 void ccx_memlog_scan(const char *inpc,const ITG *ipoinpc,ITG nline);
 

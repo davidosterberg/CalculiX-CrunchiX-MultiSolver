@@ -2858,7 +2858,7 @@ c            nmpc_=nmpc_+3
       gapgb=8.d0*(69+2*nstate_)*mi(1)*(maxelread-nelread)/1.d9
       if(gapgb.ge.0.5d0) then
         write(*,'(a,f9.1,a)')
-     &    '     the gaps in the element numbering can take up to',
+     &    '    the gaps in the element numbering can take up to',
      &     gapgb,' GB;'
         write(*,*) '   element numbers without gaps avoid this'
       endif

@@ -117,7 +117,7 @@ static void treatExternalBehaviour(const char *n,
 		'\0','\0','\0','\0','\0','\0','\0','\0','\0','\0'};
 #endif
 #ifdef CALCULIX_EXTERNAL_BEHAVIOUR_DEBUG
-  fprintf(stdout,"treatExternalBehaviour: loading function '%s' from library '%s'\n",f,l);
+  printf("treatExternalBehaviour: loading function '%s' from library '%s'\n",f,l);
 #endif
   CalculixExternalBehaviour** rf;
   size_t *nrf;
@@ -145,7 +145,7 @@ static void treatExternalBehaviour(const char *n,
   check(ptr!=NULL,n,"unable to load function");
   if(calculix_searchExternalBehaviour(n)==NULL){
 #ifdef CALCULIX_EXTERNAL_BEHAVIOUR_DEBUG
-    fprintf(stdout,"treatExternalBehaviour: registering material (library '%s', function '%s')\n",l,f);
+    printf("treatExternalBehaviour: registering material (library '%s', function '%s')\n",l,f);
 #endif
     RENEW(*rf,CalculixExternalBehaviour,*nrf+1);
     char *nn = malloc(81*sizeof(char));;
@@ -158,7 +158,7 @@ static void treatExternalBehaviour(const char *n,
     *nrf+=1;
 #ifdef CALCULIX_EXTERNAL_BEHAVIOUR_DEBUG
   } else {
-    fprintf(stdout,"searchExternalBehaviour: material is already registered\n");
+    printf("searchExternalBehaviour: material is already registered\n");
 #endif
   }
 }
@@ -200,7 +200,7 @@ calculix_searchExternalBehaviour(const char* n){
   size_t i = 0;
   while(i!=*nrf){
 #ifdef CALCULIX_EXTERNAL_BEHAVIOUR_DEBUG
-    fprintf(stdout,"searchExternalBehaviour: considering material %s\n",(*rf)[i].n);
+    printf("searchExternalBehaviour: considering material %s\n",(*rf)[i].n);
 #endif
     if(compareMaterialName((*rf)[i].n,n)==1){
       return (*rf)+i;
@@ -208,7 +208,7 @@ calculix_searchExternalBehaviour(const char* n){
     ++i;
   }
 #ifdef CALCULIX_EXTERNAL_BEHAVIOUR_DEBUG
-  fprintf(stdout,"searchExternalBehaviour: material not registered yet\n");
+  printf("searchExternalBehaviour: material not registered yet\n");
 #endif
   return NULL;
 }

@@ -344,6 +344,7 @@ findsurface.f \
 fixnode.f \
 flowbc.f \
 flowoutput.f \
+flushlog.f \
 fluidconstantss.f \
 fluidsections.f \
 flux.f \
@@ -1196,6 +1197,7 @@ u_calloc.c \
 u_free.c \
 u_malloc.c \
 memlog.c \
+logprintf.c \
 u_realloc.c \
 utempread.c \
 worparll.c \
