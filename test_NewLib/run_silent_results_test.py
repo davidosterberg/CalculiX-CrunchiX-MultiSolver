@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check six upstream bugs which gave wrong results without a message.
+"""Check upstream bugs which gave wrong results without a message.
 
 The numbers are the issues at https://github.com/Dhondtguido/CalculiX/issues,
 on whose input decks the small models below are based. The expected values are
@@ -42,7 +42,7 @@ CUBE = """*NODE,NSET=NALL
 
 
 def execute(ccx, deck, output="dat"):
-    """Return the .dat file, or the one with the given extension."""
+    """Return the .dat file, or the one with the given extension or ending."""
     with tempfile.TemporaryDirectory(prefix="ccx_silent_") as folder:
         Path(folder, "job.inp").write_text(deck)
         result = subprocess.run([str(ccx), "job"], cwd=folder, text=True,
@@ -51,7 +51,8 @@ def execute(ccx, deck, output="dat"):
                                 env=dict(os.environ, OMP_NUM_THREADS="1",
                                          MALLOC_PERTURB_="85"))
         assert result.returncode == 0, result.stdout[-600:] + result.stderr
-        return Path(folder, f"job.{output}").read_text()
+        name = f"job{output}" if output.startswith("_") else f"job.{output}"
+        return Path(folder, name).read_text()
 
 
 def parse(dat):
@@ -626,9 +627,204 @@ S,M
             assert abs(a - b) < 2e-3 * largest, (n, actual[n], expected[n])
 
 
+COLUMN = """*NODE,NSET=NALL
+1,0.,0.,0.
+2,0.2,0.,0.
+3,0.2,0.2,0.
+4,0.,0.2,0.
+5,0.,0.,1.
+6,0.2,0.,1.
+7,0.2,0.2,1.
+8,0.,0.2,1.
+*ELEMENT,TYPE=C3D8I,ELSET=E
+1,1,2,3,4,5,6,7,8
+*NSET,NSET=TOP
+5,6,7,8
+*MATERIAL,NAME=M
+*ELASTIC
+1000.,0.3
+*DENSITY
+1.
+*SOLID SECTION,ELSET=E,MATERIAL=M
+*BOUNDARY
+1,1,3
+2,1,3
+3,1,3
+4,1,3
+"""
+
+
+def perturbation_reference(ccx):
+    """#283: a perturbation step refers to the last static step."""
+    def step(procedure, load="", parameter="", output=""):
+        return (f"*STEP{parameter}\n*{procedure}\n"
+                + (f"*CLOAD\nTOP,{load}\n" if load else "") + output + "*END STEP\n")
+
+    lateral = step("BUCKLE\n2", "1,0.1", ",PERTURBATION")
+    plain = step("BUCKLE\n2", "1,0.1")
+    # the output at the integration points stores the stresses, too
+    modal = (step("FREQUENCY,STORAGE=YES\n4", "1,0.")
+             + step("MODAL DYNAMIC\n0.1,1.", "1,0.1",
+                    output="*EL PRINT,ELSET=E\nS,ENER\n"))
+    frequency = step("FREQUENCY\n2", parameter=",PERTURBATION")
+    buckle = step("BUCKLE\n2", "3,-0.1", ",PERTURBATION")
+    fixed = step("STATIC", output="*BOUNDARY,FIXED\nTOP,1,3\n"
+                                  "*NODE PRINT,NSET=TOP\nU\n")
+
+    def last_step(steps):
+        dat = execute(ccx, COLUMN + steps)
+        if steps.endswith(fixed):
+            return [x for v in parse(dat)[-1][1].values() for x in v]
+        if steps.endswith(buckle):
+            table = dat[dat.rindex("B U C K L I N G"):]
+            return [float(x) for x in re.findall(r"^ +\d+ +(\S+)$", table, re.M)]
+        return eigenvalues(dat[dat.rindex("E I G E N V A L U E   O U T P U T"):])
+
+    for preload, parameter in (("", ""), ("3,-0.05", ""), ("3,-0.05", ",NLGEOM")):
+        static = step("STATIC", preload, parameter)
+        for last in (frequency, buckle, fixed):
+            expected = last_step(static + last)
+            assert expected, last
+            for name, between in (("perturbation buckle", lateral),
+                                  ("buckle", plain), ("modal", modal),
+                                  ("two modal", modal + modal),
+                                  ("modal and frequency", modal + frequency)):
+                # the displacements of a modal dynamic step can be frozen
+                if (last == fixed) and ("modal" in name):
+                    continue
+                actual = last_step(static + between + last)
+                assert len(actual) == len(expected), (name, last, actual)
+                for a, b in zip(actual, expected):
+                    assert abs(a - b) <= 1e-5 * max(map(abs, expected)), (
+                        f"{name}, preload {preload + parameter}, {last.split()[1]}:"
+                        f" {actual}, expected {expected}")
+    free, loaded = (last_step(step("STATIC", x) + frequency)[0]
+                    for x in ("", "3,-0.05"))
+    assert loaded < 0.9 * free
+
+
+def nonlinear_springs(ccx):
+    """#335: nonlinear springs and materials in steps without NLGEOM."""
+    table = "0.,0.\n50.,0.5\n100.,1.5\n"
+    kinds = (("SPRING2", "1,1,2", "1,1\n"), ("SPRING1", "1,1", "1\n"),
+             ("SPRINGA", "1,1,2", ""))
+    for kind, nodes, dofs in kinds:
+        model = (f"*NODE,NSET=NALL\n1,1.,0.,0.\n2,0.,0.,0.\n"
+                 f"*ELEMENT,TYPE={kind},ELSET=K\n{nodes}\n"
+                 f"*SPRING,ELSET=K,NONLINEAR\n{dofs}{table}"
+                 # another degree of freedom, since one is not enough for ARPACK
+                 "*NODE,NSET=NALL\n3,5.,0.,0.\n*ELEMENT,TYPE=SPRING1,ELSET=L\n3,3\n"
+                 "*SPRING,ELSET=L\n2\n1.e4\n*BOUNDARY\n3,1\n3,3\n"
+                 "*ELEMENT,TYPE=MASS,ELSET=P\n4,1\n5,3\n*MASS,ELSET=P\n1.\n"
+                 "*BOUNDARY\n1,2,3\n2,1,3\n")
+        pull = ("*CLOAD\n1,1,60.\n*NODE PRINT,NSET=NALL\nU,RF\n*END STEP\n")
+        frequency = "*STEP\n*FREQUENCY\n1\n*END STEP\n"
+        for name, steps in (
+                ("static", "*STEP\n*STATIC\n" + pull),
+                ("increments", "*STEP\n*STATIC,DIRECT\n0.1,1.\n" + pull),
+                ("NLGEOM=NO", "*STEP,NLGEOM=NO\n*STATIC\n" + pull),
+                ("after frequency", frequency + "*STEP\n*STATIC\n" + pull)):
+            dat = execute(ccx, model + steps)
+            blocks = parse(dat[dat.rindex(" displacements"):])
+            close(blocks[0][1][1][0], 0.7, 1e-5, f"{kind}, {name}")
+            if kind != "SPRING1":
+                close(blocks[1][1][2][0], -60., 1e-5, f"{kind}, {name}, reaction")
+
+        # A modal dynamic step is still linear, with the first slope.
+        modal = ("*STEP\n*MODAL DYNAMIC\n0.01,0.1\n*CLOAD\n1,1,10.\n"
+                 "*NODE PRINT,NSET=NALL\nU\n*END STEP\n")
+        store = frequency.replace("FREQUENCY", "FREQUENCY,STORAGE=YES").replace(
+            "*END", "*CLOAD\n1,1,0.\n*END")
+        dat = execute(ccx, model + store + modal)
+        value = parse(dat[dat.rindex(" displacements"):])[0][1][1][0]
+        close(value, 0.1 * (1. - math.cos(1.)), 1e-4, f"{kind}, modal dynamic")
+
+    # Plasticity: a static step after a linear procedure.
+    plastic = CUBE.format(material="*ELASTIC\n1000.,0.\n*DENSITY\n1.\n"
+                                   "*PLASTIC\n50.,0.\n150.,1.")
+    pull = ("*STEP\n*STATIC\n*CLOAD\nXMAX,1,20.\n*NODE PRINT,NSET=XMAX\nU\n"
+            "*END STEP\n")
+    dat = execute(ccx, plastic + "*STEP\n*FREQUENCY\n1\n*END STEP\n" + pull)
+    values = parse(dat[dat.rindex(" displacements"):])[0][1]
+    assert len(values) == 4
+    for value in values.values():
+        close(value[0], 80. / 1000. + 30. / 100., 1e-4, "plastic")
+
+
+def undeformed_sections(ccx):
+    """#362: section forces and moments in linear steps after the first."""
+    beam = ("*NODE,NSET=NALL\n1,0.,0.,0.\n2,0.5,0.,0.\n3,1.,0.,0.\n4,1.5,0.,0.\n"
+            "5,2.,0.,0.\n*ELEMENT,TYPE=B32R,ELSET=E\n1,1,2,3\n2,3,4,5\n"
+            "*MATERIAL,NAME=M\n*ELASTIC\n{}\n"
+            "*BEAM SECTION,ELSET=E,MATERIAL=M,SECTION={}\n0.1,0.1\n0.,0.,1.\n"
+            "*BOUNDARY\n1,1,6\n")
+    shell = ("*NODE,NSET=NALL\n1,0.,0.,0.\n2,1.,0.,0.\n3,1.,1.,0.\n4,0.,1.,0.\n"
+             "5,0.5,0.,0.\n6,1.,0.5,0.\n7,0.5,1.,0.\n8,0.,0.5,0.\n"
+             "*ELEMENT,TYPE=S8R,ELSET=E\n1,1,2,3,4,5,6,7,8\n"
+             "*MATERIAL,NAME=M\n*ELASTIC\n210000.,0.3\n"
+             "*SHELL SECTION,ELSET=E,MATERIAL=M\n0.1\n"
+             "*BOUNDARY\n1,1,6\n4,1,6\n8,1,6\n")
+    elastic = "210000.,0.3"
+    plastic = elastic + "\n*PLASTIC\n1.e9,0.\n1.1e9,1."
+    beam_output = "*EL FILE,SECTION FORCES,OUTPUT=2D\nS\n"
+
+    def step(load, output, parameter=""):
+        return (f"*STEP{parameter}\n*STATIC\n1.,1.\n*CLOAD\n{load}\n{output}"
+                "*END STEP\n")
+
+    def stresses(frd):
+        block = frd[frd.rindex(" -4  STRESS"):].split(" -3")[0]
+        return {int(line[3:13]): [float(line[k:k + 12]) for k in range(13, 85, 12)]
+                for line in block.splitlines() if line.startswith(" -1")}
+
+    for material in (elastic, plastic):
+        for first in ("5,2,0.1", "5,3,-0.1", "5,2,0."):
+            frd = execute(ccx, beam.format(material, "RECT")
+                          + step(first, beam_output) + step("5,2,0.2\n5,3,0.",
+                                                            beam_output), "frd")
+            forces = stresses(frd)
+            assert sorted(forces) == [1, 2, 3, 4, 5]
+            for n, actual in forces.items():
+                moment = 0.2 * (2. - 0.5 * (n - 1))
+                for a, b in zip(actual, (0., -0.2, 0., 0., moment, 0.)):
+                    assert abs(a - b) < 2e-4, f"beam, node {n}: {actual}"
+
+    # A geometrically nonlinear step uses the deformed section.
+    frd = execute(ccx, beam.format(elastic, "RECT")
+                  + step("5,2,0.5", beam_output, ",NLGEOM"), "frd")
+    assert stresses(frd)[5][2] > 0.1
+
+    # Other outputs: step 2 must be the same after another step 1.
+    for name, model, output, load in (
+            ("SBEAM", beam.format(elastic, "CIRC"), "*EL PRINT,ELSET=E\nSBEAM\n",
+             "5,2,20.\n"),
+            ("RM", shell, "*NODE PRINT,NSET=NALL\nRM\n", "3,3,20.\n")):
+        results = []
+        for factor in (0., -2.):
+            first = load.replace("20.", str(20. * factor))
+            dat = execute(ccx, model + step(first, "") + step(load, output))
+            results.append([float(x) for x in re.findall(
+                r"-?\d\.\d+E[+-]\d+", dat)])
+        size = max(map(abs, results[0]))
+        assert len(results[0]) == len(results[1]) > 10 and size > 1e-3, name
+        for a, b in zip(*results):
+            assert abs(a - b) < 1e-5 * size, f"{name}: {a}, {b}"
+
+    # *EL VTU: the stresses are proportional to the load.
+    largest = []
+    for load in (0.02, 20.):
+        vtu = execute(ccx, beam.format(elastic, "CIRC")
+                      + step(f"5,2,{load}", "*EL VTU,ELSET=E\nS\n"),
+                      "_E_beams.1.vtu")
+        values = re.search(r'Name="S"[^>]*>([^<]*)<', vtu).group(1).split()
+        largest.append(max(abs(float(x)) for x in values) / load)
+    close(largest[1], largest[0], 1e-4, "*EL VTU")
+
+
 TESTS = (kinematic_hardening, norton_units, prescribed_springs, plane_mass,
          reduced_integration_mass, mixed_orientation, collapsed_tied_element,
-         cyclic_symmetry_mpcs, contact_with_knot)
+         cyclic_symmetry_mpcs, contact_with_knot, perturbation_reference,
+         nonlinear_springs, undeformed_sections)
 
 
 def main():

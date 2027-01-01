@@ -280,7 +280,7 @@ See section 9.3 B for the details. It affects only explicit dynamic analyses
 (`*DYNAMIC, EXPLICIT`) and mass scaling. This fix will be documented in full and
 proposed to upstream separately.
 
-Enhanced also corrects eight upstream defects which gave wrong results without a
+Enhanced also corrects eleven upstream defects which gave wrong results without a
 message. There is no switch for the old behaviour. They are checked by
 `test_NewLib/run_silent_results_test.py`; for #381 it covers the stiffness and
 mass matrices with and without cyclic symmetry (`mafillsm.f`, `mafillsmcs.f`),
@@ -289,14 +289,20 @@ not the damping, electromagnetic and fluid matrices. For #368 it covers
 
 | Upstream issue | Affected models | Files |
 |:---|:---|:---|
+| [#283](https://github.com/Dhondtguido/CalculiX/issues/283) | Perturbation steps after `*BUCKLE` or `*MODAL DYNAMIC`, and `*BOUNDARY,FIXED` after `*BUCKLE`: they now refer to the last static or direct dynamic step | `arpackbu.c`, `CalculiX.c` |
 | [#306](https://github.com/Dhondtguido/CalculiX/issues/306) | Implicit dynamics with CPE4, CPS4, CAX4, CPE8R, CPS8R or CAX8R: only half the mass was used | `e_c3d.f` |
 | [#313](https://github.com/Dhondtguido/CalculiX/issues/313) | Linear static steps in which a prescribed displacement acts on SPRING1 or SPRING2 | `resultsmech.f` |
 | [#314](https://github.com/Dhondtguido/CalculiX/issues/314) | Norton creep with A t^m below 1e-20, usual for Pa and s | `incplas.f`, `incplas_lin.f` |
 | [#315](https://github.com/Dhondtguido/CalculiX/issues/315) | Kinematic or combined hardening without NLGEOM | `incplas_lin.f` |
+| [#335](https://github.com/Dhondtguido/CalculiX/issues/335) | `*SPRING,NONLINEAR` in static steps without NLGEOM: now solved iteratively | `springs.f` |
 | [#358](https://github.com/Dhondtguido/CalculiX/issues/358) | Implicit dynamics with only CPE4R, CPS4R, CAX4R, M3D4R, S4R or B31R elements: too small arrays, giving NaN or random results | `allocation.f` |
+| [#362](https://github.com/Dhondtguido/CalculiX/issues/362) | Beam section forces in linear steps after the first; also RM of shells, and SBEAM and `*EL VTU` stresses of beams | `resultsprint.f`, `elvtu.c` |
 | [#368](https://github.com/Dhondtguido/CalculiX/issues/368) | GLOBAL=NO in a model in which only some elements have an orientation: random nodal results for the others | `extrapolate.f`, `extrapolate_se.f`, `extrapolatefem.f` |
 | [#381](https://github.com/Dhondtguido/CalculiX/issues/381) | A dependent node (`*TIE`, `*EQUATION`) which occurs more than once in an element, as in collapsed hexahedra | `mafillsm.f`, `mafillsmcs.f`, `mafilldm.f`, `mafilldmss.f`, `mafillem.f`, `mafillplhs.f` |
 | [#392](https://github.com/Dhondtguido/CalculiX/issues/392) | Surface-to-surface contact in a model in which linear and nonlinear MPCs depend on each other | `nonlingeo.c` |
+
+If a restart file is written after a modal dynamic step, the reference state of
+the last static step (#283) is not stored in it.
 
 Four more corrections concern multi-step decks and ties. They are checked by
 `test_NewLib/run_steps_and_ties_test.py`:
@@ -304,7 +310,9 @@ Four more corrections concern multi-step decks and ties. They are checked by
 - [#309](https://github.com/Dhondtguido/CalculiX/issues/309): NLGEOM stays active
   in static and dynamic steps after a linear procedure such as `*FREQUENCY` or
   `*BUCKLE`, as described in the manual, until `NLGEOM=NO` (`nlgeomstep.f`). The
-  selection is not stored in a restart file written by such a linear step.
+  selection is not stored in a restart file written by such a linear step. In the
+  same way, steps after a linear procedure take nonlinear materials, contact and
+  nonlinear springs into account again.
 - [#332](https://github.com/Dhondtguido/CalculiX/issues/332): `*BOUNDARY,OP=NEW`
   no longer removes equations and ties at a node with a `*TRANSFORM`
   (`boundarys.f`, `mpcsubtract.f`).
