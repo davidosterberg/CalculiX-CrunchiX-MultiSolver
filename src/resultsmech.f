@@ -506,11 +506,13 @@ c              if(nener.eq.1) venergy=enerini(2,1,ne0+igauss)
               endif
             endif
 !     
-!     next lines are not executed in linstatic.c before the
-!     setup of the stiffness matrix (i.e. nmethod=1 and
-!     iperturb(1)<1 and iout=-1).
+!     contact springs: next lines are not executed in linstatic.c
+!     before the setup of the stiffness matrix (i.e. nmethod=1 and
+!     iperturb(1)<1 and iout=-1). For the other springs they give
+!     the force due to nonzero prescribed displacements.
 !     
-            if((lakonl(7:7).eq.'A').or.
+            if((lakonl(7:7).eq.'A').or.(lakonl(7:7).eq.'1').or.
+     &           (lakonl(7:7).eq.'2').or.
      &           ((nmethod.ne.1).or.(iperturb(1).ge.2).or.(iout.ne.-1)))
      &           then
               do j=1,nope
