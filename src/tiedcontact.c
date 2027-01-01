@@ -38,7 +38,8 @@ void tiedcontact(ITG *ntie, char *tieset, ITG *nset, char *set,
       *iendfield=NULL,*ifield=NULL,ntrimax,index,
       ncont,ncone,*ipompc=NULL,*ikmpc=NULL,
       *ilmpc=NULL,*nodempc=NULL,ismallsliding=0,neq,neqterms,
-      nmpctied,mortar=0,*ipe=NULL,*ime=NULL,*imastop=NULL,ifreeme;
+      nmpctied,mortar=0,*ipe=NULL,*ime=NULL,*imastop=NULL,ifreeme,
+      first,ntri;
 
   double *xo=NULL,*yo=NULL,*zo=NULL,*x=NULL,*y=NULL,*z=NULL,
     *cg=NULL,*straight=NULL,*fmpc=NULL,*coefmpc=NULL;
@@ -80,14 +81,26 @@ void tiedcontact(ITG *ntie, char *tieset, ITG *nset, char *set,
   
   /* catalogueing the neighbors of the master triangles */
   
-  RENEW(ipe,ITG,*nk);
-  RENEW(ime,ITG,12*ncont);
-  DMEMSET(ipe,0,*nk,0.);
-  DMEMSET(ime,0,12*ncont,0.);
+  NNEW(ipe,ITG,*nk);
+  NNEW(ime,ITG,4*3*ncont);
   NNEW(imastop,ITG,3*ncont);
 
-  FORTRAN(trianeighbor,(ipe,ime,imastop,&ncont,koncont,
-		        &ifreeme));
+  /* each tie has its own master surface: triangles of different ties
+     are no neighbors, even if they share an edge */
+  
+  for(i=0;i<*ntie;i++){
+    if(itietri[2*i]<=0) continue;
+    first=itietri[2*i]-1;
+    ntri=itietri[2*i+1]-first;
+    if(ntri<=0) continue;
+    DMEMSET(ipe,0,*nk,0);
+    DMEMSET(ime,0,12*ntri,0);
+    FORTRAN(trianeighbor,(ipe,ime,&imastop[3*first],&ntri,&koncont[4*first],
+			  &ifreeme));
+    for(k=3*first;k<3*(first+ntri);k++){
+      if(imastop[k]>0) imastop[k]+=first;
+    }
+  }
 
   SFREE(ipe);SFREE(ime);
 

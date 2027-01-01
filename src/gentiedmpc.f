@@ -93,17 +93,6 @@
 !     
       nmpctied=nmpc
 !     
-!     calculating a typical element size
-!     
-      tolloc=0.d0
-      do i=1,ncont
-        tolloc=tolloc+dabs(straight(1,i)*cg(1,i)+
-     &       straight(2,i)*cg(2,i)+
-     &       straight(3,i)*cg(3,i)+
-     &       straight(4,i))
-      enddo
-      tolloc=0.025d0*tolloc/ncont
-!     
 !     maximum number of neighboring master triangles for a slave node
 !     
       kflag=2
@@ -157,6 +146,20 @@
         kneigh=1
         slavset=tieset(2,i)
 !     
+!     calculating a typical element size of the master surface of
+!     this tie
+!     
+        nstart=itietri(1,i)-1
+        n=itietri(2,i)-nstart
+        tolloc=0.d0
+        do j=nstart+1,nstart+n
+          tolloc=tolloc+dabs(straight(1,j)*cg(1,j)+
+     &         straight(2,j)*cg(2,j)+
+     &         straight(3,j)*cg(3,j)+
+     &         straight(4,j))
+        enddo
+        if(n.gt.0) tolloc=0.025d0*tolloc/n
+!     
 !     default tolerance if none is specified 
 !     
         if(tietol(1,i).lt.1.d-10) tietol(1,i)=tolloc
@@ -183,8 +186,6 @@ c     enddo
           jend=iendfield(i)
         endif
 !     
-        nstart=itietri(1,i)-1
-        n=itietri(2,i)-nstart
         if(n.lt.kneigh) kneigh=n
         do j=1,n
           xo(j)=cg(1,nstart+j)
@@ -245,7 +246,16 @@ c     write(*,*) '**border reached'
                   exit loop1
                 elseif(itrinew.eq.itriold) then
 c     write(*,*) '**solution in between triangles'
-                  isol=itri
+!     
+!     the node is beyond the common edge (e.g. a convex edge of the
+!     master surface) of both triangles: it must be close to this edge
+!     
+                  call nodeedgedist(co,koncont(1,itri),l,p,dist)
+                  if(dist**2.gt.tietol(1,i)**2+tolloc**2) then
+                    isol=-1
+                  else
+                    isol=itri
+                  endif
                   exit loop1
                 else
                   call nident(itriangle,itrinew,ntriangle,id)
@@ -498,7 +508,16 @@ c     write(*,*) '**border reached'
                   exit loop2
                 elseif(itrinew.eq.itriold) then
 c     write(*,*) '**solution in between triangles'
-                  isol=itri
+!     
+!     the node is beyond the common edge (e.g. a convex edge of the
+!     master surface) of both triangles: it must be close to this edge
+!     
+                  call nodeedgedist(co,koncont(1,itri),l,p,dist)
+                  if(dist**2.gt.tietol(1,i)**2+tolloc**2) then
+                    isol=-1
+                  else
+                    isol=itri
+                  endif
                   exit loop2
                 else
                   call nident(itriangle,itrinew,ntriangle,id)
@@ -739,4 +758,35 @@ c     &                                tietol(1,i)
       return
 !     
       end
-
+!     
+!     distance of point p to the edge of a triangle opposite of node l
+!     
+      subroutine nodeedgedist(co,nodetri,l,p,dist)
+!     
+      implicit none
+!     
+      integer nodetri(3),l,k,n1,n2
+!     
+      real*8 co(3,*),p(3),dist,t,dd
+!     
+      n1=nodetri(mod(l,3)+1)
+      n2=nodetri(mod(l+1,3)+1)
+!     
+!     t: position of the closest point between n1 and n2
+!     
+      t=0.d0
+      dd=0.d0
+      do k=1,3
+        t=t+(p(k)-co(k,n1))*(co(k,n2)-co(k,n1))
+        dd=dd+(co(k,n2)-co(k,n1))**2
+      enddo
+      if(dd.gt.0.d0) t=min(1.d0,max(0.d0,t/dd))
+!     
+      dist=0.d0
+      do k=1,3
+        dist=dist+(p(k)-co(k,n1)-t*(co(k,n2)-co(k,n1)))**2
+      enddo
+      dist=dsqrt(dist)
+!     
+      return
+      end
