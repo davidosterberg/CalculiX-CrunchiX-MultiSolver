@@ -1,0 +1,61 @@
+** Two elastic cubes of 1 mm which touch each other, no initial overlap.
+** The top is moved down by 0.003 mm in four increments.
+** Springs in series: cubes 2.1E5 N/mm each, contact 2.E4 N/mm.
+** From theory: 0.003/(2/2.1E5+1/2.E4) = 50.4 N at the end, linear in time:
+** 12.6, 25.2, 37.8, 50.4 N
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+9, 0., 0., 1.
+10, 1., 0., 1.
+11, 1., 1., 1.
+12, 0., 1., 1.
+13, 0., 0., 2.
+14, 1., 0., 2.
+15, 1., 1., 2.
+16, 0., 1., 2.
+*ELEMENT, TYPE=C3D8, ELSET=LOW
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=UP
+2, 9, 10, 11, 12, 13, 14, 15, 16
+*NSET, NSET=NLOW
+1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=NUP
+9, 10, 11, 12, 13, 14, 15, 16
+*NSET, NSET=BOT
+1, 2, 3, 4
+*NSET, NSET=TOP
+13, 14, 15, 16
+*MATERIAL, NAME=M
+*ELASTIC
+210000., 0.
+*SOLID SECTION, ELSET=LOW, MATERIAL=M
+*SOLID SECTION, ELSET=UP, MATERIAL=M
+*SURFACE, NAME=LTOP
+LOW, S2
+*SURFACE, NAME=UBOT
+UP, S1
+*SURFACE INTERACTION, NAME=SI
+*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR
+20000.
+*CONTACT PAIR, INTERACTION=SI, TYPE=SURFACE TO SURFACE
+UBOT, LTOP
+*BOUNDARY
+NALL, 1, 2
+BOT, 3, 3
+*STEP, NLGEOM
+*STATIC, DIRECT
+0.25, 1.
+*BOUNDARY
+TOP, 3, 3, -3.E-3
+*NODE PRINT, NSET=TOP
+U
+*NODE PRINT, NSET=BOT, TOTALS=ONLY
+RF
+*END STEP

@@ -255,9 +255,74 @@ def matrix_storage(ccx):
                           1e-9, f"{name}.mas")
 
 
+def blank_name(ccx):
+    """Patch 07, #54: blanks in the job name."""
+    with tempfile.TemporaryDirectory(prefix="ccx_decks_") as folder:
+        other = Path(folder, "my.frd")
+        other.write_text("keep")
+        execute(ccx, folder, "my bar", (DECKS / "four_increments.inp").read_text())
+        assert other.exists() and other.read_text() == "keep", "my.frd changed"
+        for end in "dat", "sta", "cvg", "frd":
+            assert Path(folder, f"my bar.{end}").exists(), f"my bar.{end}"
+        assert not Path(folder, "my.dat").exists(), "my.dat written"
+
+
+def sdv_frequency(ccx):
+    """Patch 38, PR #234: state variables in *FREQUENCY."""
+    with tempfile.TemporaryDirectory(prefix="ccx_decks_") as folder:
+        execute(ccx, folder, "sdv_frequency")
+        frd = Path(folder, "sdv_frequency.frd").read_text()
+    blocks = re.findall(r"^ -4  SDV.*?^ -3", frd, re.M | re.S)
+    assert len(blocks) == 4, f"{len(blocks)} blocks with SDV"
+    for block in blocks:
+        values = [(float(a), float(b)) for a, b in re.findall(
+            r"^ -1.{10}(.{12})(.{12})", block, re.M)]
+        for column, limits in enumerate(((3., 8.), (-4., 26.))):
+            found = [v[column] for v in values]
+            for actual, expected in zip((min(found), max(found)), limits):
+                close(actual, expected, 1e-3, "SDV")
+
+
+def forces(dat):
+    """Return time and normal force of each "total force" block."""
+    return [(float(t), numbers(line)[2]) for t, line in re.findall(
+        r"total force.* time +(\S+)\n\n(.*)", dat)]
+
+
+def tabular_contact(ccx):
+    """Patch 47, PR #205, #316: TABULAR laws, surface to surface."""
+    close(abs(forces(results(ccx, "tabular_pressure")[1])[-1][1]), 60., 1e-4,
+          "force")
+    for name in "tabular_conductance", "long_conductance_table":
+        dat = results(ccx, name)[1]
+        close(abs(numbers(dat.split("total heat")[-1])[1]), 3333.333, 1e-4, name)
+    close(abs(forces(results(ccx, "cut_face")[1])[-1][1]), 122.34, 1e-3,
+          "cut face")
+    close(numbers(results(ccx, "energy_past_table")[1])[-1], 0.17, 1e-4,
+          "contact energy")
+
+
+def first_step_contact(ccx):
+    """Patch 47: surface to surface contact during the first step."""
+    for time, force in forces(results(ccx, "four_increments")[1]):
+        close(force, 50.4 * time, 1e-3, f"force at {time}")
+    dat = results(ccx, "friction_after_pressing")[1]
+    line = re.search(r"total force.* time +0.1000000E\+01\n\n(.*)", dat)[1]
+    close(numbers(line)[0], -1.4, 2e-3, "friction force")
+    # a ramped clearance must not be added again after a cutback
+    with tempfile.TemporaryDirectory(prefix="ccx_decks_") as folder:
+        execute(ccx, folder, "clearance_cutback")
+        dat = Path(folder, "clearance_cutback.dat").read_text()
+        sta = Path(folder, "clearance_cutback.sta").read_text()
+    assert re.search(r"^ +\d+ +\d+ +\d+U", sta, re.M), "no cutback"
+    for time, force in forces(dat):
+        close(force, 50.4 * time, 1e-3, f"clearance, force at {time}")
+
+
 TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
-         matrix_storage)
+         matrix_storage,
+         blank_name, sdv_frequency, tabular_contact, first_step_contact)
 
 
 def main():

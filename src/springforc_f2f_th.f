@@ -39,7 +39,7 @@
       real*8 xl(3,*),al(3),vl(0:mi(2),*),conductance,
      &  pl(3,17),xn(3),alpha,beta,
      &  elcon(0:ncmat_,ntmat_,*),pproj(3),clear,
-     &  xi,et,elconloc(*),plconloc(802),xk,xiso(20),yiso(20),
+     &  xi,et,elconloc(*),plconloc(802),xk,xiso(200),yiso(200),
      &  plicon(0:2*npmat_,ntmat_,*),coords(3),
      &  springarea(2),overlap,clearini(3,9,*),
      &  reltime,weight,xsj2m(3),xs2m(3,7),shp2m(7,9),
@@ -157,6 +157,13 @@
          clear=clear-springarea(2)*(1.d0-reltime)
       endif
 !
+!     calculating the temperature difference across the contact
+!     area and the mean temperature for the determination of the
+!     pressure (tabular overclosure) and the conductance
+!
+      dtemp=t1lm-t1ls
+      tmean=(t1lm+t1ls)/2.d0
+!
 !     pressure-overclosure relationship
 !
       if(int(elcon(3,1,imat)).eq.1) then
@@ -190,7 +197,7 @@
          call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
      &     elconloc,kode,plicon,nplicon,npmat_,plconloc,ncmat_)
          overlap=-clear
-         niso=int(plconloc(81))
+         niso=int(plconloc(801))
          do i=1,niso
             xiso(i)=plconloc(2*i-1)
             yiso(i)=plconloc(2*i)
@@ -205,13 +212,6 @@
             pressure=yiso(id)+xk*(overlap-xiso(id))
          endif
       endif
-!
-!     calculating the temperature difference across the contact
-!     area and the mean temperature for the determination of the
-!     conductance
-!
-      dtemp=t1lm-t1ls
-      tmean=(t1lm+t1ls)/2.d0
 !
 !     interpolating the material data according to temperature
 !

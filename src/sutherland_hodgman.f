@@ -31,13 +31,23 @@
       integer nvertex,nopes,ipe(*),ime(4,*),iactiveline(2,*),
      &     nactiveline,itri,ifacem,i,ii,j,k,npg,id,
      &     nodepg(*),ncvertex,node1,node2,modf,node,indexline,itwo, 
-     &     insertl(3),ninsertl,node1loc,node2loc,node3loc
+     &     insertl(8),ninsertl,node1loc,node2loc,node3loc
 !     
       real*8 pvertex(3,*),xn(3),xl3sp(3,*),pa(3),pb(3),xinters(3),
-     &     xcp(3),diff,dd,xlpgp(3,*),c_pvertex(3,13),t,cedge(3),
+     &     xcp(3),diff,dd,xlpgp(3,*),c_pvertex(3,40),t,cedge(3),
      &     xtest(3),eplane
 !     
       data itwo /2/
+!     
+!     insertl: at most one line per clipping edge, i.e. npg entries;
+!     all polygon fields of the calling routines end at 8
+!     
+!     pvertex, c_pvertex: a clipping edge cuts off at least one vertex
+!     and creates at most two each time the slave polygon leaves the
+!     master side and comes back. This can happen nvertex/2 times if
+!     the slave polygon is not convex (quadratic slave face with sides
+!     which are bent inwards). With at most 8 slave vertices and 4
+!     clipping edges: 8 -> 12 -> 18 -> 27 -> 40
 !     
       nvertex=0
       ninsertl=0
@@ -108,8 +118,12 @@
         endif
         oldactive=.false.
         call nidentk(iactiveline,indexline,nactiveline,id,itwo)
-        if((id.gt.0).and.(iactiveline(1,id).eq.indexline)) then
-          oldactive=.true.
+!     
+!     id=0: no entry; the test on id has to stand alone, since
+!     Fortran may evaluate both operands of .and.
+!     
+        if(id.gt.0) then
+          if(iactiveline(1,id).eq.indexline) oldactive=.true.
         endif    
         if(oldactive) then
           nactiveline=nactiveline-1

@@ -31,10 +31,9 @@
       implicit none
 !     
       character*8 lakon(*)
-      character*33 cfile
       character*81 tieset(3,*),slavset,set(*),noset,setname
       character*87 filab(*)
-      character*132 jobnamef(*)
+      character*132 jobnamef(*),cfile
 !     
       integer ntie,ifree,nasym,icutb,ne0,mortar,jqw(*),iroww(*),
      &     itietri(2,ntie),ipkon(*),kon(*),koncont(4,*),ne,node,
@@ -104,10 +103,7 @@
 !     
       filedebug=0
       if(filedebug.gt.0) then
-        do i=1,132
-          if(jobnamef(1)(i:i).eq.' ') exit
-        enddo
-        i=i-1
+        i=len_trim(jobnamef(1))
         cfile=jobnamef(1)(1:i)//'.wb'
         open(88,file=cfile,status='unknown',position='append')
         setname(1:15)='contactelements'
@@ -152,10 +148,7 @@
       if(filab(1)(3:3).eq.'C') then
 c     iteller=iteller+1
 !     
-        do i=1,132
-          if(jobnamef(1)(i:i).eq.' ') exit
-        enddo
-        i=i-1
+        i=len_trim(jobnamef(1))
         cfile=jobnamef(1)(1:i)//'.cel'
         open(27,file=cfile,status='unknown',position='append')
 !     

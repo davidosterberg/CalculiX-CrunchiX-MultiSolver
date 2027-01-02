@@ -32,13 +32,8 @@
 !
 !     storing the objectives
 !
-      do i=1,132
-         cfile(i:i)=' '
-      enddo
-      do i=1,132
-         if(jobnamef(1)(i:i).eq.' ') exit
-         cfile(i:i)=jobnamef(1)(i:i)
-      enddo
+      cfile=jobnamef(1)
+      i=len_trim(jobnamef(1))+1
       cfile(i:i+4)='.sen0'
       open(27,file=cfile,status='unknown')
 !

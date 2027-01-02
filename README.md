@@ -501,6 +501,19 @@ AI assistance is not a substitute for those responsibilities or evidence of
 correctness. Validation claims must identify the tested revision, build,
 cases and limitations rather than imply universal equivalence to upstream.
 
+## Thanks
+
+CalculiX Enhanced integrates fixes published in many CalculiX forks, and in pull
+requests and issues of the upstream repository. Thank you to everyone who shares
+their work!
+
+Special mention goes to the
+[patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches),
+which documents each problem with its cause, example decks and values from theory.
+
+[Changes relative to CalculiX](docs/CHANGES_VS_CCX.md) lists the integrated fixes
+with links to their sources.
+
 ## Attribution and license
 
 CalculiX CrunchiX is free software under the GNU General Public License version 2 ([LICENSE](LICENSE)). CalculiX CrunchiX is written and maintained by Dr. Guido Dhondt; CalculiX GraphiX was created by Klaus Wittig. The MultiSolver edition is maintained by Dr. Carlo Monjaraz-Tec. CalculiX Enhanced is David Osterberg's fork of that work. Original copyright and license notices are retained.

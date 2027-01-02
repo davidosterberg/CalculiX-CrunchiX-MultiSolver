@@ -1,0 +1,97 @@
+** The rod of sdv_static.inp. State variables are requested in a *STATIC,
+** NLGEOM step; the request stays active in the *FREQUENCY step.
+** ccx 2.24: segmentation fault in the second step.
+** From theory: an elastic material keeps its initial state variables. In the
+** nodes (.frd file):  SDV1 = 3 for y < 2, 8 for y > 2, mean value 5.5 at
+** y = 2; SDV2 = 6*y - 4, that is -4, 2, 8, 17, 26 at y = 0, 1, 2, 3.5, 5.
+** The planes x = 0 and z = 0 are planes of symmetry: C3D20R has zero-energy
+** modes, and with fewer supports the stiffness matrix of this rod is singular.
+*NODE
+1, 0, 0, 0
+2, 0, 2, 0
+3, 0, 2, 1
+4, 0, 0, 1
+5, 1.5, 0, 0
+6, 1.5, 2, 0
+7, 1.5, 2, 1
+8, 1.5, 0, 1
+9, 0, 1, 0
+10, 0, 2, 0.5
+11, 0, 1, 1
+12, 0, 0, 0.5
+13, 1.5, 1, 0
+14, 1.5, 2, 0.5
+15, 1.5, 1, 1
+16, 1.5, 0, 0.5
+17, 0.75, 0, 0
+18, 0.75, 2, 0
+19, 0.75, 2, 1
+20, 0.75, 0, 1
+21, 0, 5, 0
+22, 0, 5, 1
+23, 1.5, 5, 0
+24, 1.5, 5, 1
+25, 0, 3.5, 0
+26, 0, 5, 0.5
+27, 0, 3.5, 1
+28, 1.5, 3.5, 0
+29, 1.5, 5, 0.5
+30, 1.5, 3.5, 1
+31, 0.75, 5, 0
+32, 0.75, 5, 1
+*ELEMENT, TYPE=C3D20R, ELSET=ROD
+1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+13, 14, 15, 16, 17, 18, 19, 20
+2, 2, 21, 22, 3, 6, 23, 24, 7, 25, 26, 27, 10,
+28, 29, 30, 14, 18, 31, 32, 19
+*NSET, NSET=FOOT
+1, 4, 5, 8, 12, 16, 17, 20
+*NSET, NSET=HEAD
+21, 22, 23, 24, 26, 29, 31, 32
+*NSET, NSET=SIDEX
+1, 2, 3, 4, 9, 10, 11, 12
+21, 22, 25, 26, 27
+*NSET, NSET=SIDEZ
+1, 2, 5, 6, 9, 13, 17, 18
+21, 23, 25, 28, 31
+*MATERIAL, NAME=TITAN
+*ELASTIC
+110000., 0.34
+*DENSITY
+4.4E-9
+*DEPVAR
+2
+*SOLID SECTION, ELSET=ROD, MATERIAL=TITAN
+** element, integration point, SDV1, SDV2 = 6*y - 4
+*INITIAL CONDITIONS, TYPE=SOLUTION
+1, 1, 3.0, -1.46410
+1, 2, 3.0, 5.46410
+1, 3, 3.0, -1.46410
+1, 4, 3.0, 5.46410
+1, 5, 3.0, -1.46410
+1, 6, 3.0, 5.46410
+1, 7, 3.0, -1.46410
+1, 8, 3.0, 5.46410
+2, 1, 8.0, 11.80385
+2, 2, 8.0, 22.19615
+2, 3, 8.0, 11.80385
+2, 4, 8.0, 22.19615
+2, 5, 8.0, 11.80385
+2, 6, 8.0, 22.19615
+2, 7, 8.0, 11.80385
+2, 8, 8.0, 22.19615
+*BOUNDARY
+FOOT, 2, 2
+SIDEX, 1, 1
+SIDEZ, 3, 3
+*STEP, NLGEOM
+*STATIC
+*DLOAD
+2, P4, -11.
+*EL FILE
+SDV
+*END STEP
+*STEP
+*FREQUENCY
+3
+*END STEP

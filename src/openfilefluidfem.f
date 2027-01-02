@@ -25,10 +25,7 @@
 !
 !     opening frd file
 !
-      do i=1,132
-         if(jobname(i:i).eq.' ') exit
-      enddo
-      i=i-1
+      i=len_trim(jobname)
       if(i.gt.128) then
          write(*,*) 
      &     '*ERROR in openfilefluid: input file name is too long:'

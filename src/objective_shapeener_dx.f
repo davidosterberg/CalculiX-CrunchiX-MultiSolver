@@ -463,8 +463,21 @@ c     Bernhardi end
               jfaces=kon(indexe+nope+2)
               igauss=kon(indexe+nope+1)
               if(nener.eq.1) venergy=enerini(2,1,ne0+igauss)
+!
+!     temperature in the nodes of the contact element
+!
+              do i1=1,nope
+                if(ithermal(1).eq.0) then
+                  vl(0,i1)=0.d0
+                elseif(ithermal(1).eq.1) then
+                  vl(0,i1)=t1(konl(i1))
+                else
+                  vl(0,i1)=vold(0,konl(i1))
+                endif
+              enddo
+!
               call springforc_f2f(xl,vl,imat,elcon,nelcon,stiff,
-     &             fnl,ncmat_,ntmat_,nope,lakonl,t1l,kode,
+     &             fnl,ncmat_,ntmat_,nope,lakonl,kode,
      &             elconloc,plicon,nplicon,npmat_,senergy,
      &             nener,stx(1,1,i),mi,springarea(1,igauss),
      &             nmethod,ne0,nstate_,xstateini,xstate,reltime,

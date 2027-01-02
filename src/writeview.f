@@ -41,10 +41,7 @@
       write(*,*)
 !     
       if(jobnamef(3)(1:1).eq.' ') then
-         do i=1,132
-            if(jobnamef(1)(i:i).eq.' ') exit
-         enddo
-         i=i-1
+         i=len_trim(jobnamef(1))
          fnvw=jobnamef(1)(1:i)//'.vwf'
       else
          fnvw=jobnamef(3)

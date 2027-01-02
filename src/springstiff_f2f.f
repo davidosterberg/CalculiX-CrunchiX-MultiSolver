@@ -17,7 +17,7 @@
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !
       subroutine springstiff_f2f(xl,stiff,voldl,s,imat,elcon,nelcon,
-     &  ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,plicon,
+     &  ncmat_,ntmat_,nope,lakonl,kode,elconloc,plicon,
      &  nplicon,npmat_,iperturb,springarea,nmethod,mi,ne0,
      &  nstate_,xstateini,xstate,reltime,nasym,
      &  jfaces,igauss,pslavsurf,pmastsurf,clearini,kscale)
@@ -37,14 +37,14 @@
      &  al(3),s(60,60),voldl(0:mi(2),*),pl(3,17),xn(3),
      &  c1,c3,alpha,beta,elcon(0:ncmat_,ntmat_,*),xm(3),
      &  fpu(3,3),xi,et,fnl(3),
-     &  xs2(3,7),t1l,elconloc(*),plconloc(82),xk,stickslope,
-     &  xiso(20),yiso(20),plicon(0:2*npmat_,ntmat_,*),
+     &  xs2(3,7),elconloc(*),plconloc(802),xk,stickslope,
+     &  xiso(200),yiso(200),plicon(0:2*npmat_,ntmat_,*),
      &  springarea(2),t(3),tu(3,3),overlap,pres,dpresdoverlap,
      &  xstate(nstate_,mi(1),*),xstateini(nstate_,mi(1),*),
      &  um,dftdt(3,3),tp(3),te(3),ftrial(3),clear,
      &  dftrial,dfnl,dfshear,dg,dte,alnew(3),dfn(3),reltime,
      &  xsj2s(3),xs2s(3,7),shp2s(7,9),weight,pslavsurf(3,*),
-     &  pmastsurf(6,*),clearini(3,9,*)
+     &  pmastsurf(6,*),clearini(3,9,*),t1ls,t1lm,tmean
 !
       iflag=1
 !     
@@ -182,12 +182,24 @@ c     &       kscale
 !     
 !        tabular overclosure
 !
+!        mean temperature at the contact point
+!
+         t1ls=0.d0
+         do j=1,nopes
+            t1ls=t1ls+shp2s(4,j)*voldl(0,nopem+j)
+         enddo
+         t1lm=0.d0
+         do j=1,nopem
+            t1lm=t1lm+shp2m(4,j)*voldl(0,j)
+         enddo
+         tmean=(t1lm+t1ls)/2.d0
+!
 !        interpolating the material data
 !
-         call materialdata_sp(elcon,nelcon,imat,ntmat_,i,t1l,
+         call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
      &     elconloc,kode,plicon,nplicon,npmat_,plconloc,ncmat_)
          overlap=-clear
-         niso=int(plconloc(81))
+         niso=int(plconloc(801))
          do i=1,niso
             xiso(i)=plconloc(2*i-1)
             yiso(i)=plconloc(2*i)

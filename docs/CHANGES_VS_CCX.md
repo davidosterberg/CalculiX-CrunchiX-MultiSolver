@@ -325,7 +325,7 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
-Twelve more corrections are taken from the
+Fifteen more corrections are taken from the
 [patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
 the numbers are those of its patches, whose pages name who found each problem.
 They are checked by `test_NewLib/run_silent_decks_test.py`:
@@ -336,6 +336,9 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   shows this only in a build with PaStiX.
 - 06 ([PR #352](https://github.com/Dhondtguido/CalculiX/pull/352)): with PaStiX,
   memory was lost at each change to double precision. Not checked by the test.
+- 07 ([#54](https://github.com/Dhondtguido/CalculiX/issues/54)): with a blank in
+  the job name results went to a file with the name before the blank, and an
+  existing `.frd` file of that name was deleted (`openfile.f` and others).
 - 08: `*COMPLEX FREQUENCY,CORIOLIS` missed frequencies or gave values which are
   no solution. All of them now come from one LAPACK call (`coriolissolve.f`).
 - 11 ([#164](https://github.com/Dhondtguido/CalculiX/issues/164)): a support
@@ -356,12 +359,27 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
 - 33 ([PR #189](https://github.com/Dhondtguido/CalculiX/pull/189)):
   `*ELSET,GENERATE` with an end value above the last element number lost
   elements or stopped with a memory error (`noelsets.f`).
+- 38 ([PR #234](https://github.com/Dhondtguido/CalculiX/pull/234)): `*FREQUENCY`
+  stopped with a memory error if SDV was requested in an earlier step
+  (`arpack.c`). With cyclic symmetry (`arpackcs.c`) this is not corrected.
 - 44 ([#296](https://github.com/Dhondtguido/CalculiX/issues/296)):
   `*BUCKLE` with PERTURBATION after a step which changed the temperature took
   the thermal strain for a part of the buckling load (`arpackbu.c`).
 - 46 ([#378](https://github.com/Dhondtguido/CalculiX/issues/378)): in implicit
   dynamics with contact the increment stayed at the minimum while a gap was open
   or a tied contact was in tension (`checkimpacts.f`, `storecontactprop.f`).
+- 47 ([PR #205](https://github.com/Dhondtguido/CalculiX/pull/205),
+  [#316](https://github.com/Dhondtguido/CalculiX/issues/316)): surface-to-surface
+  contact. `PRESSURE-OVERCLOSURE=TABULAR` gave no force, and a long
+  `*GAP CONDUCTANCE` table a wrong heat flow (`springforc_f2f.f`,
+  `springstiff_f2f.f` and the thermal routines). In static steps with several
+  increments the contact was too soft during the first step, or a step in which
+  the pair is activated: the compression of the contact was taken for an initial
+  overlap. The overlap is now measured once, in the geometry at the start of the
+  step (`gencontelem_f2f.f`, `nonlingeo.c`). Results within such steps change; with
+  friction also at their end. Slave faces with sides bent inwards could lose
+  contact force (`slavintpoints.f`, `sutherland_hodgman.f`). Here it also works
+  with a ramped `*CLEARANCE`, which is not in the patch.
 - 48: an implicit `*DYNAMIC` or coupled temperature-displacement step after
   `*RESTART,READ` from a static step started with a wrong mass matrix for C3D8R,
   C3D20R and C3D4 elements, also those expanded from shells. In Enhanced this

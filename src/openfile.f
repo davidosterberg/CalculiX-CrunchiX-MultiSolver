@@ -25,10 +25,9 @@
 !
 !     opening the input and output file
 !
-      do i=1,132
-         if(jobname(i:i).eq.' ') exit
-      enddo
-      i=i-1
+!     the job name may contain blanks: only trailing blanks are cut
+!
+      i=len_trim(jobname)
       if(i.gt.128) then
          write(*,*) '*ERROR in openfile: input file name is too long:'
          write(*,'(a132)') jobname(1:132)

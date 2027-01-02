@@ -31,7 +31,9 @@
      &     nactiveline,npg,i,j,k,nintpoint,
      &     nodepg(*),modf,ifacem,num_of_tria
 !     
-      real*8 pvertex(3,13),xn(4),xl2s(3,*),p1(2),p2(2),pslavsurf(3,*),
+!     pvertex(3,40): see sutherland_hodgman.f
+!     
+      real*8 pvertex(3,40),xn(4),xl2s(3,*),p1(2),p2(2),pslavsurf(3,*),
      &     xil,etl,p(3),dist,area,xlpg(3,8),al,err,xl3sp(3,*),
      &     xlpgp(3,8),cgp(3),xit(3),etat(3),areaslav
 !     

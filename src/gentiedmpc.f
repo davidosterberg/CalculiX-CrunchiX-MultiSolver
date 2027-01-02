@@ -86,7 +86,7 @@
 !     opening a file to store the nodes which are not connected
 !     
       iwrite=0
-      ilen=index(jobnamef,' ')-1
+      ilen=len_trim(jobnamef)
       fn=jobnamef(1:ilen)//'_WarnNodeMissTiedContact.nam'
       open(40,file=fn,status='unknown')
       write(40,*) '*NSET,NSET=WarnNodeMissTiedContact'
