@@ -14,21 +14,21 @@
 
  total force (fx,fy,fz) for set BASE and time  0.5000000E+00
 
-        2.655997E-02  2.359074E-14  3.449668E+03
+        2.819507E-02 -2.368927E-13  3.562463E+03
 
                                 INCREMENT     3
 
 
  total force (fx,fy,fz) for set BASE and time  0.7500000E+00
 
-        7.703050E-02 -2.488571E-13  5.122872E+03
+        8.454002E-02  1.932204E-14  5.343030E+03
 
                                 INCREMENT     4
 
 
  total force (fx,fy,fz) for set BASE and time  0.1000000E+01
 
-        1.651032E-01 -3.880602E-13  7.123155E+03
+        1.689740E-01  5.452494E-13  7.123155E+03
 
                         S T E P       2
 
@@ -38,28 +38,28 @@
 
  total force (fx,fy,fz) for set BASE and time  0.1250000E+01
 
-        1.761466E-01 -1.578397E-13  7.123155E+03
+        1.783767E-01 -1.656190E-14  7.123155E+03
 
                                 INCREMENT     2
 
 
  total force (fx,fy,fz) for set BASE and time  0.1500000E+01
 
-        1.761585E-01 -4.556175E-13  7.123155E+03
+        1.783887E-01 -2.603136E-13  7.123155E+03
 
                                 INCREMENT     3
 
 
  total force (fx,fy,fz) for set BASE and time  0.1750000E+01
 
-        1.761585E-01 -1.901871E-13  7.123155E+03
+        1.783887E-01 -2.968029E-14  7.123155E+03
 
                                 INCREMENT     4
 
 
  total force (fx,fy,fz) for set BASE and time  0.2000000E+01
 
-        1.761585E-01 -4.466361E-13  7.123155E+03
+        1.783887E-01  4.938014E-13  7.123155E+03
 
                         S T E P       3
 
@@ -69,14 +69,14 @@
 
  total force (fx,fy,fz) for set BASE and time  0.2500000E+01
 
-        3.137956E-01 -4.407764E-13  9.496426E+03
+        3.160251E-01 -7.923455E-13  9.496426E+03
 
                                 INCREMENT     2
 
 
  total force (fx,fy,fz) for set BASE and time  0.3000000E+01
 
-        2.637697E-01  4.039500E-13  9.496426E+03
+        2.660000E-01  2.571695E-13  9.496426E+03
 
                         S T E P       4
 
@@ -86,11 +86,11 @@
 
  total force (fx,fy,fz) for set BASE and time  0.3500000E+01
 
-        2.637681E-01 -1.205262E-13  4.749672E+03
+        2.659976E-01 -1.156759E-13  4.749672E+03
 
                                 INCREMENT     2
 
 
  total force (fx,fy,fz) for set BASE and time  0.4000000E+01
 
-       -8.460339E-39  7.770638E-39 -1.250659E-38
+       -1.250659E-38  8.736220E-39 -1.618500E-38
