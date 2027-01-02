@@ -25338,6 +25338,15 @@ the program stops after creating these files. No further steps are
 treated. Consequently, *FREQUENCY, SOLVER=MATRIXSTORAGE only makes sense as the last
 step in a calculation. 
 
+With SPOOLES, PARDISO, PaStiX and MUMPS and symmetric matrices the eigenvalues
+are checked with the stiffness and the mass matrix, and corrected if needed: the
+residuals, a search for skipped modes and, except for PARDISO, the number of
+eigenvalues below the last one, which is counted with the signs of the pivots
+of a second factorization. Messages on the screen and, in case of doubt, in the
+.dat file tell the result. If the mass matrix is singular the number of
+eigenvalues may be smaller than requested. Setting the environment variable
+CCX\_EIGENCHECK to 0 switches the check off.
+
 The parameter STORAGE indicates whether the eigenvalues, eigenmodes, mass and
 stiffness matrix should be stored in binary form in file jobname.eig for
 further use in a *MODAL DYNAMICS, *STEADY STATE DYNAMICS or *SENSITIVITY procedure. Default

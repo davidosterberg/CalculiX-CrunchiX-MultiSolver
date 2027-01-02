@@ -1358,6 +1358,8 @@ void FORTRAN(dneupd,(ITG *rvec,char *howmny,ITG *select,double *d,
              ITG *ldv,ITG *iparam,ITG *ipntr,double *workd,
              double *workl,ITG *lworkl,ITG *info));
 
+void FORTRAN(dlarnv,(ITG *idist,ITG *iseed,ITG *n,double *x));
+
 void FORTRAN(dseupd,(ITG *rvec,char *howmny,ITG *select,double *d,double *z,
              ITG *ldz,double *sigma,char *bmat,ITG *neq,char *which,
              ITG *nev,double *tol,double *resid,ITG *ncv,double *v,
@@ -1365,6 +1367,10 @@ void FORTRAN(dseupd,(ITG *rvec,char *howmny,ITG *select,double *d,double *z,
              double *workl,ITG *lworkl,ITG *info));
 
 void FORTRAN(dsort,(double *dx,ITG *iy,ITG *n,ITG *kflag));
+
+void FORTRAN(dsygv,(ITG *itype,char *jobz,char *uplo,ITG *n,double *a,
+		   ITG *lda,double *b,ITG *ldb,double *w,double *work,
+		   ITG *lwork,ITG *info));
 
 void dudsmain(ITG *isolver,double *au,double *ad,double *aub,double*adb,
 	 ITG *icol,ITG *irow,ITG *jq,ITG *neq,ITG *nzs,double *df,ITG *jqs,
@@ -1496,6 +1502,16 @@ void FORTRAN(edgedivide,(ITG *nnewnodes,ITG *nktet_,ITG *ipoed,
 void FORTRAN(effectivemodalmass,(ITG *neq,ITG *nactdof,ITG *mi,double *adb,
                         double *aub,ITG *jq,ITG *irow,ITG *nev,double *z,
                         double *co,ITG *nk));
+
+ITG eigencheck(double *d,double *z,ITG *nev,ITG *ncv,ITG *neq,double *ad,
+	       double *au,double *adb,double *aub,ITG *icol,ITG *jq,
+	       ITG *irow,ITG *nzs,ITG *nzs3,double *sigma,ITG *isolver,
+	       ITG *infoaupd,ITG *info,ITG *nconv,ITG *symmetryflag,
+	       ITG *inputformat,ITG *icyclic,ITG *ieig,double *taumin,
+	       double **sp);
+
+void FORTRAN(eigenwarn,(ITG *nbad,ITG *nchg,ITG *nmiss,ITG *nlower,
+		       ITG *nopen,ITG *nosign));
 
 void electromagnetics(double **co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
              ITG *ne,ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,

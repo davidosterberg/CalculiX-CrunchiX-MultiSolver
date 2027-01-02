@@ -62,6 +62,22 @@ int num_cpus = -1;
 #define MAGIC_DTOL		0.0
 #define MAGIC_TAU		100.0
 
+/* 1: a singular matrix does not stop the program (spooles_inertia) */
+
+static int nostop = 0;
+
+/* free the chevrons which are left over if the matrix is singular */
+
+static void free_rootchv(Chv *rootchv)
+{
+	Chv *chv;
+
+	while ((chv = rootchv) != NULL) {
+		rootchv = chv->next;
+		Chv_free(chv);
+	}
+}
+
 /*
  * Substeps for solving A X = B:
  *
@@ -184,6 +200,7 @@ static void ssolve_permuteout(DenseMtx *mtxX, IV *newToOldIV, FILE *msgFile)
 	pfi->msgFile = msgFile;
 	pfi->solvemap = NULL;
 	DVfill(10, pfi->cpus, 0.0);
+	pfi->singular = 0;
 
 	/*
 	 * STEP 1 : find a low-fill ordering
@@ -230,6 +247,15 @@ static void ssolve_permuteout(DenseMtx *mtxX, IV *newToOldIV, FILE *msgFile)
 			fprintf(msgFile, "\n\n factor matrix");
 			FrontMtx_writeForHumanEye(pfi->frontmtx, pfi->msgFile);
 			fflush(msgFile);
+		}
+		if (nostop && ((rootchv != NULL) || (error >= 0))) {
+			pfi->singular = 1;
+			free_rootchv(rootchv);
+			pfi->solvemap = NULL;
+			IVL_free(symbfacIVL);
+			InpMtx_free(mtxA);
+			Graph_free(graph);
+			return;
 		}
 		if (rootchv != NULL) {
 			fprintf(pfi->msgFile, "\n\n matrix found to be singular\n");
@@ -305,6 +331,7 @@ void factor_MT(struct factorinfo *pfi, InpMtx *mtxA, int size, FILE *msgFile, in
 	pfi->size = size;
 	pfi->msgFile = msgFile;
 	DVfill(10, pfi->cpus, 0.0);
+	pfi->singular = 0;
 
 	/*
 	 * STEP 1 : find a low-fill ordering
@@ -384,6 +411,16 @@ void factor_MT(struct factorinfo *pfi, InpMtx *mtxA, int size, FILE *msgFile, in
 			fprintf(msgFile, "\n\n factor matrix");
 			FrontMtx_writeForHumanEye(pfi->frontmtx, pfi->msgFile);
 			fflush(pfi->msgFile);
+		}
+		if (nostop && ((rootchv != NULL) || (error >= 0))) {
+			pfi->singular = 1;
+			free_rootchv(rootchv);
+			pfi->solvemap = NULL;
+			IVL_free(symbfacIVL);
+			InpMtx_free(mtxA);
+			Graph_free(graph);
+			IV_free(ownersIV);
+			return;
 		}
 		if (rootchv != NULL) {
 			fprintf(pfi->msgFile, "\n\n matrix found to be singular\n");
@@ -802,6 +839,30 @@ void spooles_cleanup()
 		SolveMap_free(pfi.solvemap);
 	ETree_free(pfi.frontETree);
 	fclose(msgFile);
+}
+
+/**
+ * factor (au - sigma * aub), symmetric matrix, and count the negative pivots,
+ * i.e. the eigenvalues below sigma (Sylvester)
+ * return value: -1 if the matrix is singular; spooles_solve must not be
+ * called then
+ */
+
+ITG spooles_inertia(double *ad, double *au, double *adb, double *aub,
+             double *sigma, ITG *icol, ITG *irow, ITG *neq, ITG *nzs,
+	     ITG *symmetryflag, ITG *inputformat, ITG *nzs3)
+{
+	int nneg, nzero, npos;
+
+	nostop = 1;
+	spooles_factor(ad, au, adb, aub, sigma, icol, irow, neq, nzs,
+		       symmetryflag, inputformat, nzs3);
+	nostop = 0;
+	if (pfi.singular) return -1;
+
+	FrontMtx_inertia(pfi.frontmtx, &nneg, &nzero, &npos);
+	if ((nzero > 0) || (nneg + npos != *neq)) return -1;
+	return nneg;
 }
 
 

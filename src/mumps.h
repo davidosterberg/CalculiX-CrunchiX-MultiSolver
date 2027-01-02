@@ -32,6 +32,18 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
 void mumps_solve(double *b, ITG *neq, ITG *symmetryflag, ITG *inputformat,
                  ITG *nrhs);
 
+/* return values of mumps_inertia without a count */
+
+#define MUMPS_NO_COUNT (-1)   /* factorization usable, signs not */
+#define MUMPS_NO_FACTOR (-3)  /* no factorization in memory */
+
+ITG mumps_has_inertia(void);
+
+ITG mumps_inertia(double *ad, double *au, double *adb, double *aub,
+                  double *sigma, ITG *icol, ITG *irow,
+                  ITG *neq, ITG *nzs, ITG *symmetryflag, ITG *inputformat,
+                  ITG *jq, ITG *nzs3);
+
 void mumps_cleanup(ITG *neq, ITG *symmetryflag, ITG *inputformat);
 
 void mumps_factor_cp(double *ad, double *au, double *adb, double *aub,

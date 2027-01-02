@@ -43,6 +43,7 @@ struct factorinfo
 	SubMtxManager *mtxmanager;
 	ETree *frontETree;
 	ITG nthread;
+	int singular;
 	FILE *msgFile;
 
 };
@@ -55,6 +56,11 @@ void spooles_factor(double *ad, double *au, double *adb, double *aub,
 void spooles_solve(double *b, ITG *neq);
 
 void spooles_cleanup();
+
+ITG spooles_inertia(double *ad, double *au, double *adb, double *aub,
+                    double *sigma, ITG *icol, ITG *irow,
+                    ITG *neq, ITG *nzs, ITG *symmetryflag,
+                    ITG *inputformat, ITG *nzs3);
 
 void spooles_factor_rad(double *ad, double *au, double *adb, double *aub, 
 			double *sigma, ITG *icol, ITG *irow,

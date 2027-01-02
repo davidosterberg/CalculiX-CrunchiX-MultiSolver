@@ -325,7 +325,7 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
-Thirty-one more corrections are taken from the
+Thirty-two more corrections are taken from the
 [patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
 the numbers are those of its patches, whose pages name who found each problem.
 They are checked by `test_NewLib/run_silent_decks_test.py`:
@@ -434,6 +434,20 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   stopped with a cascade error. Common nodes are left out with a warning, and
   equations which follow from others are dropped. The same surface as slave and
   master is an error (`gentiedmpclate.f`, `tiedmpccircular.f`).
+- 27: `*FREQUENCY` could miss eigenvalues without a message: one of two
+  equal ones (round or square parts), a negative one, or all of them if the
+  eigenvalues are below about 2 in the units used. If the mass matrix is
+  singular it could add false ones. Each list is now checked with K and M and
+  corrected (`src/eigencheck.c`): the residuals, a search for further modes, and
+  the number of eigenvalues from the signs of the pivots. Messages tell whether
+  the list is proven to be complete. A list which passes is not changed.
+  In addition to the patch: the count with MUMPS, products on several threads,
+  and no stop if ARPACK fails in a repeated calculation.
+  The check needs a second factorization and about half as many solutions again:
+  with 20 modes the run time rose by 25 % (270,000 equations) to 70 % (950,000).
+  `CCX_EIGENCHECK=0` switches it off and gives the old list. Not checked:
+  `*BUCKLE`, unsymmetric matrices, and the Accelerate solver. No count: PARDISO,
+  `CCX_MUMPS_BLR`, and modes with neither stiffness nor mass.
 - 28: `*CFD` with several threads gave other residuals and iteration numbers in
   every run; compressible flow with equations or cyclic symmetry could also
   give wrong velocities and pressures (`applybounfem.f`, `calcdev.f`).

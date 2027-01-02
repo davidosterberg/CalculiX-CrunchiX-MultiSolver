@@ -156,12 +156,16 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 
   /* calls the Arnoldi Package (ARPACK) */
   
+  ITG infoaupd=0,icyclic=0,ieig[12]={0,0,0,0,0,0,0,0,0,0,0,0};
+
+  double *scheck=NULL,taumin=0.;
+
   char bmat[2]="G", which[3]="LM", howmny[2]="A", fneig[132]="",
     description[13]="            ",*lakon=NULL,jobnamef[396]="";
 
   ITG *inum=NULL,k,ido,ldz,iparam[11],ipntr[14],lworkl,ngraph=1,im,
     info,rvec=1,*select=NULL,lfin,j,lint,iout,ielas=1,icmd=0,mt=mi[1]+1,
-    retry_count=0,retry_ncv=0,
+    retry_count=0,retry_ncv=0,ifail=0,irepeat=0,
     iinc=1,nev,ncv,mxiter,jrow,iprestrsav=0,nramp=-1,inoelsize,*inoel=NULL,
     mass[2]={1,1}, stiffness=1, buckling=0, rhsi=0, intscheme=0,noddiam=-1,
     coriolis=0,symmetryflag=0,inputformat=0,*ipneigh=NULL,*neigh=NULL,ne0,
@@ -709,6 +713,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
     if(*nforc>0){sigma=xforc[0];}
   }
 
+  arpack_newshift:
   if(*isolver==0){
 #ifdef SPOOLES
     spooles_factor(ad,au,adb,aub,&sigma,icol,irow,&neq[1],&nzs[1],
@@ -805,6 +810,8 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 
     ido=0;
     ldz=neq[1];
+    retry_count=0;
+    for(j=0;j<11;j++){iparam[j]=0;}
     iparam[0]=1;
     iparam[2]=mxiter;
     iparam[3]=1;
@@ -1003,7 +1010,9 @@ arpack_restart:
       }
     }
     
-    if(info!=0){
+    /* failure in a new calculation: message in eigencheck.c */
+
+    if((info!=0)&&(ieig[0]==0)&&(ieig[1]==0)){
       printf(" *ERROR in d[n,s]aupd: info=%" ITGFORMAT "\n",info);
       if(info==-9999){
         printf("       size of partial factorization=%" ITGFORMAT "\n\n",
@@ -1014,7 +1023,14 @@ arpack_restart:
       }
     }
 
-    if((info<0)||(iparam[4]<0)||(iparam[4]>nev)){
+    /* a new calculation may fail: eigencheck continues with the vectors of
+       the previous one (dseupd must not be called then) */
+
+    irepeat=(nasym==0)&&((ieig[0]!=0)||(ieig[1]!=0));
+    ifail=(info<0)||(iparam[4]<0)||(iparam[4]>nev);
+    if(ifail&&irepeat){
+      if(info==0) info=-9999;
+    }else if(ifail){
       printf(" *ERROR in arpack: refusing eigenvalue extraction "
              "(info=%" ITGFORMAT ", values=%" ITGFORMAT
              ", requested=%" ITGFORMAT ")\n\n",
@@ -1050,8 +1066,27 @@ arpack_restart:
       SFREE(di);SFREE(dc);
     }else{
       NNEW(d,double,nev);
-      FORTRAN(dseupd,(&rvec,howmny,select,d,z,&ldz,&sigma,bmat,&neq[1],which,
+      infoaupd=info;
+      if(!ifail) FORTRAN(dseupd,(&rvec,howmny,select,d,z,&ldz,&sigma,bmat,&neq[1],which,
 		      &nev,&tol,resid,&ncv,z,&ldz,iparam,ipntr,workd,workl,&lworkl,&info));
+
+      /* check with K and M; new calculation if another shift is needed;
+	 nev and ncv may be raised for it */
+
+      RENEW(z,double,(long long)nev*neq[1]);
+      if(eigencheck(d,z,&nev,&ncv,&neq[1],ad,au,adb,aub,icol,jq,irow,
+		    &nzs[1],&nzs[2],&sigma,isolver,&infoaupd,&info,&iparam[4],
+		    &symmetryflag,&inputformat,&icyclic,ieig,&taumin,
+		    &scheck)){
+	SFREE(select);SFREE(resid);SFREE(workd);SFREE(workl);SFREE(d);
+	SFREE(z);SFREE(temp_array);
+	goto arpack_newshift;
+      }
+      if(ifail&&(info!=0)){
+	printf(" *ERROR in arpack: no eigenvalues (info=%" ITGFORMAT
+	       ")\n\n",infoaupd);
+	FORTRAN(stop,());
+      }
       FORTRAN(writeev,(d,&nev,&fmin,&fmax));
       if(json_is_active()){
         json_export_eigenvalues(d, nev, fmin, fmax);
