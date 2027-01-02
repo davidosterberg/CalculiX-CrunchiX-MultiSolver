@@ -20,13 +20,13 @@
      &     coefmpc,nmpc,nmpc_,mpcfree,nk,ikmpc,ilmpc,
      &     labmpc,istep,istat,n,iline,ipol,inl,ipoinp,inp,ipoinpc,lakon,
      &     kon,ipkon,set,nset,istartset,iendset,ialset,co,ics,dcs,t0,
-     &     ithermal,ne,ier)
+     &     ithermal,ne,rig,ier)
 !     
 !     reading the input deck: *PRE-TENSION SECTION
 !     
       implicit none
 !     
-      logical twod,quad,normal
+      logical twod,quad,normal,cuttied,cutgiven,beam1,beam2
 !     
       character*1 inpc(*)
       character*8 lakon(*)
@@ -43,7 +43,7 @@
      &     k,ipos,nkold,nope,m,kon(*),ipkon(*),indexe,iset,nset,idir,
      &     istartset(*),iendset(*),ialset(*),index1,ics(2,*),mpcpret,
      &     mint,iflag,ithermal(*),ielem,three,in(3),node1,node2,isign,
-     &     ndep,nind,kflag,ne,nkref,noderef,ier
+     &     ndep,nind,kflag,ne,nkref,noderef,ier,rig(*)
 !     
       real*8 coefmpc(*),xn(3),xt(3),xd(3),dd,co(3,*),dcs(*),area,
      &     xl2(3,8),xi,et,weight,shp2(7,8),t0(*),
@@ -113,6 +113,8 @@
       endif
 !     
       ielem=0
+      cuttied=.false.
+      cutgiven=.false.
       do i=1,81
         surface(i:i)=' '
       enddo
@@ -223,6 +225,21 @@
      &           "*PRE-TENSION SECTION%",ier)
             return
           endif             
+      elseif(textpart(i)(1:4).eq.'CUT=') then
+!     
+!     behaviour of a cut in a beam perpendicular to the axis and in
+!     rotation: free (default) or tied
+!     
+         cutgiven=.true.
+         if(textpart(i)(5:9).eq.'TIED ') then
+            cuttied=.true.
+         elseif(textpart(i)(5:9).ne.'FREE ') then
+            write(*,*) '*ERROR reading *PRE-TENSION SECTION:'
+            write(*,*) '       parameter CUT must be FREE or TIED'
+            call inputerror(inpc,ipoinpc,iline,
+     &           "*PRE-TENSION SECTION%",ier)
+            return
+         endif
         else
           write(*,*) 
      &       '*WARNING reading *PRE-TENSION SECTION: parameter not recog
@@ -233,6 +250,15 @@
      &         "*PRE-TENSION SECTION%")
         endif
       enddo
+!     
+      if(cutgiven.and.(ielem.eq.0)) then
+        write(*,*) '*ERROR reading *PRE-TENSION SECTION:'
+        write(*,*) '       parameter CUT can only be used together'
+        write(*,*) '       with parameter ELEMENT'
+        call inputerror(inpc,ipoinpc,iline,
+     &       "*PRE-TENSION SECTION%",ier)
+        return
+      endif
 !     
 !     checking whether the surface exists and is an element face
 !     surface
@@ -332,6 +358,118 @@ c     enddo
           yn(i)=dabs(xn(i))
           in(i)=i
         enddo
+!     
+!     cut in a continuous beam: the cut opens along the normal only
+!     
+        if(cuttied) then
+!     
+!     both nodes must belong to a beam, since the rotations are needed
+!     
+          beam1=.false.
+          beam2=.false.
+          do i=1,ne
+            if(ipkon(i).lt.0) cycle
+            if(lakon(i)(1:1).ne.'B') cycle
+            nope=3
+            if(lakon(i)(1:3).eq.'B31') nope=2
+            do j=1,nope
+              if(kon(ipkon(i)+j).eq.node1) beam1=.true.
+              if(kon(ipkon(i)+j).eq.node2) beam2=.true.
+            enddo
+          enddo
+          if(.not.(beam1.and.beam2)) then
+            write(*,*) '*ERROR reading *PRE-TENSION SECTION:'
+            write(*,*) '       CUT=TIED requires that both nodes of'
+            write(*,*) '       element',ielem,' belong to another'
+            write(*,*) '       beam element, which must be defined'
+            write(*,*) '       before *PRE-TENSION SECTION'
+            ier=1
+            return
+          endif
+!     
+!     knots keep the sections at the cut rigid and provide their
+!     rotations (cf. gen3dnor.f); gen3dmpc.f redirects degrees of
+!     freedom 4 to 6 in the equations below to the knots
+!     
+          if(rig(node1).eq.0) rig(node1)=-2
+          if(rig(node2).eq.0) rig(node2)=-2
+!     
+!     equations: u_2(i)-u_1(i)+n(i)*d=0, i=1,2,3
+!     phi_2(i)-phi_1(i)=0, i=1,2,3
+!     T_2-T_1=0
+!     
+          do i=0,6
+            if((i.eq.0).and.(ithermal(2).le.1)) cycle
+            ndep=node2
+            nind=node1
+            isign=1
+            idof=8*(ndep-1)+i
+            call nident(ikmpc,idof,nmpc,id)
+            if(id.gt.0) then
+              if(ikmpc(id).eq.idof) then
+                ndep=node1
+                nind=node2
+                isign=-1
+                idof=8*(ndep-1)+i
+                call nident(ikmpc,idof,nmpc,id)
+                if(id.gt.0) then
+                  if(ikmpc(id).eq.idof) then
+                    write(*,*) '*ERROR reading *PRE-TENSION SECTION:'
+                    write(*,*) '       degree of freedom',i,' of both'
+                    write(*,*) '       nodes of element',ielem
+                    write(*,*) '       is already dependent in an MPC'
+                    ier=1
+                    return
+                  endif
+                endif
+              endif
+            endif
+!     
+            nmpc=nmpc+1
+            if(nmpc.gt.nmpc_) then
+              write(*,*) 
+     &             '*ERROR reading *PRE-TENSION SECTION: increase nmpc_'
+              ier=1
+              return
+            endif
+            labmpc(nmpc)='                    '
+            if((i.ge.1).and.(i.le.3)) then
+              if(yn(i).gt.1.d-10)
+     &             labmpc(nmpc)='PRETENSION          '
+            endif
+            ipompc(nmpc)=mpcfree
+            do j=nmpc,id+2,-1
+              ikmpc(j)=ikmpc(j-1)
+              ilmpc(j)=ilmpc(j-1)
+            enddo
+            ikmpc(id+1)=idof
+            ilmpc(id+1)=nmpc
+!     
+            nodempc(1,mpcfree)=ndep
+            nodempc(2,mpcfree)=i
+            coefmpc(mpcfree)=1.d0
+            mpcfree=nodempc(3,mpcfree)
+            nodempc(1,mpcfree)=nind
+            nodempc(2,mpcfree)=i
+            coefmpc(mpcfree)=-1.d0
+            mpcfreeold=mpcfree
+            mpcfree=nodempc(3,mpcfree)
+            if((i.ge.1).and.(i.le.3)) then
+              if(yn(i).gt.1.d-10) then
+                nodempc(1,mpcfree)=irefnode
+                nodempc(2,mpcfree)=1
+                coefmpc(mpcfree)=isign*xn(i)
+                mpcfreeold=mpcfree
+                mpcfree=nodempc(3,mpcfree)
+              endif
+            endif
+            nodempc(3,mpcfreeold)=0
+          enddo
+!     
+          if(normal) call getnewline(inpc,textpart,istat,n,key,iline,
+     &         ipol,inl,ipoinp,inp,ipoinpc)
+          return
+        endif
 !     
 !     sorting yn in descending order
 !     

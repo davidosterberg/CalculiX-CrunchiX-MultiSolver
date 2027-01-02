@@ -554,6 +554,15 @@ upstream itself).
   overlap is now ramped over the whole step, as the manual describes. CCX ramps it in
   the first increment only and applies the rest at once in the second
   (`gencontelem_f2f.f`, `modelchanges.f`).
+- `*PRE-TENSION SECTION, ELEMENT=..., CUT=TIED`: for a pretension cut within a bolt
+  modeled by beam elements. CCX constrains only the motion along the axis, so no
+  shear force, bending moment or torsion crosses the cut, and the bolt is too soft
+  since its sections at the cut are not kept rigid. With `CUT=TIED` the two nodes have
+  equal transverse displacements, rotations and temperatures, and both get a knot.
+  `CUT=FREE` (default) is the behavior of CCX, e.g. for one B31 as the complete bolt.
+  The axis keeps its initial direction in NLGEOM steps, as in CCX
+  (`pretensionsections.f`). CCX ignores the parameter with a warning.
+  Test: `test_NewLib/run_pretension_beam_cut_test.py`.
 
 ### Preserved algorithms
 

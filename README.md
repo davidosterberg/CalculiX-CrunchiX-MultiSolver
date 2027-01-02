@@ -196,6 +196,10 @@ kept in the internal-force vector and residual; previously they were dropped.
 See the regressions [`run_beam_rotdof_joint_test.py`](test_NewLib/run_beam_rotdof_joint_test.py)
 and [`run_distributing_coupling_dof_test.py`](test_NewLib/run_distributing_coupling_dof_test.py).
 
+A pretension cut within a bolt of beam elements can pass on shear, bending and
+torsion: `*PRE-TENSION SECTION, ELEMENT=..., NODE=..., CUT=TIED`. The default
+`CUT=FREE` constrains the axial motion only, as in CCX.
+
 ## Nonlinear diagnostics
 
 Enable recording in the input deck, before the analysis steps:

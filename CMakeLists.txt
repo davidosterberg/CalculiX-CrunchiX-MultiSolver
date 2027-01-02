@@ -1110,6 +1110,9 @@ if(BUILD_TESTING)
         add_test(NAME test_beam_rotdof_joint
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_beam_rotdof_joint_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)
+        add_test(NAME test_pretension_beam_cut
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_pretension_beam_cut_test.py"
+                --ccx $<TARGET_FILE:CalculiX>)
         add_test(NAME test_distributing_coupling_dof
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_NewLib/run_distributing_coupling_dof_test.py"
                 --ccx $<TARGET_FILE:CalculiX>)

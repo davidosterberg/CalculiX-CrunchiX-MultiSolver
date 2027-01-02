@@ -28366,9 +28366,10 @@ Example files: beampd, beampiso, beampkin, beampt.
 Keyword type: model definition
 
 This option is used to define a pre-tension in a bolt or similar
-structure. There are three parameters: SURFACE, ELEMENT and NODE. The
+structure. There are four parameters: SURFACE, ELEMENT, NODE and CUT. The
 parameter NODE is required as well as one of the parameters SURFACE and
-ELEMENT. The latter two parameters are mutually exclusive.
+ELEMENT. The latter two parameters are mutually exclusive. The parameter CUT is
+optional and can only be used together with ELEMENT.
 
 With the parameter SURFACE
 an element face surface can be defined on which the pre-tension acts. This
@@ -28424,6 +28425,28 @@ pretension. To this end the nodes of the beam element (e.g. representing a
 bolt) should be connected by linear equations or a *DISTRIBUTING COUPLING card
 to nodes of the structures to be held together.
 
+The parameter CUT (CalculiX Enhanced only) defines what happens between the two
+nodes of the beam element in all other directions:
+
+\begin{itemize}
+\item CUT=FREE (default): only the motion along the axis is constrained. The nodes
+  can move relative to each other perpendicular to the axis, and rotate
+  independently. This is appropriate if the beam element represents the complete
+  bolt and only its axial force is of interest.
+\item CUT=TIED: the two nodes have the same displacements perpendicular to the axis
+  and the same rotations, so that shear forces, bending moments and torsion are
+  transferred and the cut can only open or close along the axis. This is
+  appropriate if the beam element is a short piece within a bolt which is modeled
+  by beam elements. Both nodes must belong to another beam element (B31, B31R, B32
+  or B32R), which has to be defined before the *PRE-TENSION SECTION card. The
+  cross sections in both nodes are kept rigid (a knot is generated). For
+  thermal calculations the temperatures in both nodes are equal as well.
+\end{itemize}
+
+The axis keeps its initial direction, also in geometrically nonlinear
+calculations. Therefore, CUT=TIED should not be used for bolts undergoing large
+rotations.
+
 \bigskip
 
 First line:
@@ -28449,6 +28472,17 @@ Example:
 defines a pre-tension section consisting of the surface with the name SURF1
 and reference node 234. The normal on the surface is defined as the positive
 global x-direction.
+
+\begin{verbatim}
+Example:
+
+*PRE-TENSION SECTION,ELEMENT=90,NODE=234,CUT=TIED
+0.,0.,1.
+\end{verbatim}
+
+defines a pre-tension section at beam element 90 within a bolt along the global
+z-direction which is modeled by beam elements. The bolt transfers shear forces
+and moments across the section.
 
 \bigskip
 Example files: pret1, pret2, pret3.

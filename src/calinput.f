@@ -1003,7 +1003,7 @@ c
      &       coefmpc,nmpc,nmpc_,mpcfree,nk,ikmpc,ilmpc,
      &       labmpc,istep,istat,n,iline,ipol,inl,ipoinp,inp,ipoinpc,
      &       lakon,kon,ipkon,set,nset,istartset,iendset,ialset,co,
-     &       ics,dcs,t0,ithermal,ne,ier)
+     &       ics,dcs,t0,ithermal,ne,rig,ier)
         pretension=.true.
 !     
       elseif(textpart(1)(1:8).eq.'*RADIATE') then
