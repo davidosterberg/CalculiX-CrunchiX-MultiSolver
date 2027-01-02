@@ -35,12 +35,13 @@ else()
 endif()
 option(CCX_USE_PARDISO "Enable Intel oneMKL PARDISO solver"          OFF)
 option(CCX_USE_SPOOLES "Enable legacy SPOOLES solver"                OFF)
+option(CCX_USE_PASTIX  "Enable PaStiX 6 solver (shared library)"     OFF)
 option(CCX_USE_ARPACK  "Enable ARPACK eigenvalue solver"             ON)
 option(CCX_USE_OPENMP  "Enable OpenMP multithreading"                ON)
 option(CCX_INT64       "Use 64-bit integers (-DINTSIZE64)"           OFF)
 option(CCX_SPOOLES_MT  "Build SPOOLES multithreaded (USE_MT). Faster, but with more than one thread its results can differ from run to run" ON)
 option(CCX_NATIVE      "Tune for the build machine's CPU (-march=native / -mcpu=native). The binary may not run on other CPUs; used by install.sh/install.ps1 source builds" OFF)
-option(CCX_SOLVERS_STRICT "Fail configuration if a requested optional solver (MUMPS/PARDISO/SPOOLES) is not found; OFF disables it with a warning" ON)
+option(CCX_SOLVERS_STRICT "Fail configuration if a requested optional solver (MUMPS/PARDISO/SPOOLES/PaStiX) is not found; OFF disables it with a warning" ON)
 option(CCX_STATIC_LIBS "Link solver, math, and compiler runtime libraries statically for standalone release binaries" OFF)
 set(CCX_BLAS "AUTO" CACHE STRING "BLAS/LAPACK backend: AUTO, BLIS, OPENBLAS, MKL, NETLIB")
 set_property(CACHE CCX_BLAS PROPERTY STRINGS AUTO BLIS OPENBLAS MKL NETLIB)
@@ -833,6 +834,50 @@ if(CCX_USE_SPOOLES)
 endif()
 
 # -----------------------------------------------------------------------------
+# PaStiX 6 Solver (unmodified library, not the PaStiX4CalculiX fork)
+# -----------------------------------------------------------------------------
+if(CCX_USE_PASTIX)
+    if(CCX_STATIC_LIBS)
+        message(FATAL_ERROR "CCX_USE_PASTIX=ON is not supported with CCX_STATIC_LIBS=ON.")
+    endif()
+    find_package(PASTIX CONFIG QUIET)
+    if(NOT PASTIX_FOUND OR NOT TARGET PASTIX::pastix)
+        if(CCX_SOLVERS_STRICT)
+            message(FATAL_ERROR "PaStiX requested (CCX_USE_PASTIX=ON) but PASTIXConfig.cmake was not found. Install PaStiX 6 or add its folder to CMAKE_PREFIX_PATH.")
+        endif()
+        message(WARNING "PaStiX requested but not found. Building without PaStiX.")
+        set(CCX_USE_PASTIX OFF)
+    endif()
+endif()
+if(CCX_USE_PASTIX)
+    if(DEFINED PASTIX_INT_SIZE)
+        if((CCX_INT64 AND NOT PASTIX_INT_SIZE EQUAL 64) OR
+           (NOT CCX_INT64 AND NOT PASTIX_INT_SIZE EQUAL 32))
+            message(FATAL_ERROR "PaStiX has ${PASTIX_INT_SIZE}-bit integers; this does not fit CCX_INT64=${CCX_INT64}.")
+        endif()
+    endif()
+    find_file(CCX_PASTIX_HEADER pastix.h REQUIRED NO_DEFAULT_PATH
+        HINTS "${PASTIX_INC_DIR}" PATH_SUFFIXES pastix)
+    message(STATUS "Found PaStiX ${PASTIX_VERSION}: ${CCX_PASTIX_HEADER}")
+    add_compile_definitions(PASTIX)
+
+    # Before MUMPS: a shared MPI replacement of MUMPS must not hide the real MPI
+    set(_pastix_libs PASTIX::pastix)
+    file(STRINGS "${PASTIX_INC_DIR}/pastix/config.h" _pastix_mpi
+        REGEX "^#define PASTIX_WITH_MPI")
+    if(_pastix_mpi)
+        find_package(MPI REQUIRED COMPONENTS C)
+        list(APPEND _pastix_libs MPI::MPI_C)
+        # the same for a static one: PaStiX must not see its symbols
+        if(CCX_USE_MUMPS AND MUMPS_MPISEQ_LIB MATCHES "\\.a$" AND NOT APPLE)
+            get_filename_component(_mpiseq_name "${MUMPS_MPISEQ_LIB}" NAME)
+            add_link_options("LINKER:--exclude-libs,${_mpiseq_name}")
+        endif()
+    endif()
+    list(PREPEND EXTRA_LINK_LIBS ${_pastix_libs})
+endif()
+
+# -----------------------------------------------------------------------------
 # Source File Discovery from Makefile.inc
 # -----------------------------------------------------------------------------
 include_directories(
@@ -863,6 +908,15 @@ foreach(C_FILE ${C_LIST})
         list(APPEND CCX_SOURCES "src/${C_FILE}")
     endif()
 endforeach()
+
+# src/pastix.c is the interface for the PaStiX4CalculiX fork
+if(CCX_USE_PASTIX)
+    set(_pastix_source "cmake/compat/pastix/v6.4.0/pastix.c")
+    list(REMOVE_ITEM CCX_SOURCES "src/pastix.c")
+    list(APPEND CCX_SOURCES "${_pastix_source}")
+    set_source_files_properties("${_pastix_source}" PROPERTIES
+        COMPILE_DEFINITIONS "CCX_PASTIX_HEADER=\"${CCX_PASTIX_HEADER}\"")
+endif()
 
 # buildinfo.c (upstream, Nov 2026) defines ccx_compiletime, replacing date.pl.
 # It is not listed in Makefile.inc, so add it explicitly. As in upstream, it is
@@ -984,7 +1038,7 @@ install(PROGRAMS "$<TARGET_FILE:CalculiX>" DESTINATION bin RENAME "ccx${CMAKE_EX
 # Solver summary (machine-readable, consumed by install.sh)
 # -----------------------------------------------------------------------------
 set(_ccx_solvers "")
-foreach(_pair ACCELERATE MUMPS PARDISO SPOOLES)
+foreach(_pair ACCELERATE MUMPS PARDISO PASTIX SPOOLES)
     if(CCX_USE_${_pair})
         list(APPEND _ccx_solvers ${_pair})
     endif()
@@ -999,6 +1053,8 @@ elseif(CCX_USE_PARDISO)
     set(_ccx_default_solver "PARDISO")
 elseif(CCX_USE_MUMPS)
     set(_ccx_default_solver "MUMPS")
+elseif(CCX_USE_PASTIX)
+    set(_ccx_default_solver "PASTIX")
 elseif(CCX_USE_SPOOLES)
     set(_ccx_default_solver "SPOOLES")
 endif()

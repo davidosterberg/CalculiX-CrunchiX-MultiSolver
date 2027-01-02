@@ -576,11 +576,12 @@ double *sigma,ITG *icol, ITG *irow,
 		}
 		
 		// copy the upper triangular values to the right position in the CSC
+		// (starting at nzsTotal in the merged matrix, at nzs3 otherwise)
 		#pragma omp parallel for private(j) shared(aupastix)
 		for(i=0;i<*neq;i++){
 			ITG k = jqTotal[i] - 1;
 			for(j=0;j<icol[i];j++){
-    			aupastix[irowPrediction[k] + icolpastix[irow[k]-1] - 1] = au[k+(*symmetryflag == 0 ? 0 : (*nzs == *nzs3 ? nzsTotal : *nzs3))] - (merged != 0 ? 0 : (*sigma == 0.0 ? 0.0 : (*sigma *aub[k+(*symmetryflag == 0 ? 0 : (*nzs == *nzs3 ? nzsTotal : *nzs3))])));
+    			aupastix[irowPrediction[k] + icolpastix[irow[k]-1] - 1] = au[k+(*symmetryflag == 0 ? 0 : (merged ? nzsTotal : *nzs3))] - (merged != 0 ? 0 : (*sigma == 0.0 ? 0.0 : (*sigma *aub[k+(*symmetryflag == 0 ? 0 : (merged ? nzsTotal : *nzs3))])));
 				k++;
 			}
 		}
@@ -853,6 +854,7 @@ ITG pastix_solve_generic(double *x, ITG *neq,ITG *symmetryflag,ITG *nrhs){
     // check for NaN in the solution
     if( x[0] != x[0] ){
         printf("\nSolution contains NaN!\n\n");
+        SFREE(b);
         if( noScale ){
             return -1;
         }
@@ -1129,6 +1131,7 @@ void pastix_main_generic(double *ad, double *au, double *adb, double *aub,
 			forceRedo = 1;
 		}
 			
+		SFREE(b_backup);
 		return;
 	}
     else if( rc == -2){
