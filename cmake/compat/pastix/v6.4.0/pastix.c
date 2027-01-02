@@ -917,12 +917,18 @@ void pastix_factor_main_generic(double *ad, double *au, double *adb, double *aub
     pastix_factor(ad, au, adb, aub, sigma, icol, irow, neq, nzs, symmetryflag, inputformat, jq, nzs3);
 }
 
+// number of factorizations done by PaStiX itself. It does not change in
+// pastix_factor_main if an external solver library takes the matrix: then the
+// data of PaStiX, if any, belong to an earlier matrix
+ITG pastix_nfactor = 0;
+
 // invokes the factorization routine of PaStiX
 void pastix_factor(double *ad, double *au, double *adb, double *aub, 
 double *sigma,ITG *icol, ITG *irow, 
 		ITG *neq, ITG *nzs, ITG *symmetryflag, ITG *inputformat,
 		ITG *jq, ITG *nzs3){
 			
+    pastix_nfactor++;
     if(spm->n == 1)
     	return;
     	
@@ -1112,6 +1118,39 @@ void pastix_cleanup(ITG *neq,ITG *symmetryflag){
     }
 	
     return;
+}
+
+/* number of negative pivots of the factorization in memory (symmetric
+   matrix, no scaling: pastix_factor_main). LU without interchanges: the
+   diagonal of U contains the pivots of L*D*L^T
+   return value: -1 if pivots were replaced or if a sign is missing */
+
+ITG pastix_inertia(ITG *neq){
+
+  ITG i,nneg=0;
+
+  double *diag=NULL;
+
+  /* one equation: there is no factorization */
+
+  if(spm->n==1) return (aupastix[0]<0.)?1:0;
+  if(piparm[IPARM_STATIC_PIVOTING]>0) return -1;
+
+  NNEW(diag,double,*neq);
+  if(pastixGetDiag(pastix_data,diag,1)!=PASTIX_SUCCESS){
+    nneg=-1;
+  }else{
+    for(i=0;i<*neq;i++){
+      if(diag[i]<0.){
+	nneg++;
+      }else if(!(diag[i]>0.)){
+	nneg=-1;
+	break;
+      }
+    }
+  }
+  SFREE(diag);
+  return nneg;
 }
 
 void pastix_cleanup_as(ITG *neq,ITG *symmetryflag){

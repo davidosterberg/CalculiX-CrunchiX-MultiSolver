@@ -934,6 +934,12 @@ message(STATUS "Discovered ${CCX_SOURCES_COUNT} source files from Makefile.inc")
 # Static Core Library (CalculiX_lib)
 # -----------------------------------------------------------------------------
 add_library(CalculiX_lib STATIC ${CCX_SOURCES})
+
+# compensated sums: a product must not be contracted with a sum (FMA with
+# CCX_NATIVE, or by default on ARM)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    set_source_files_properties(src/eigencheck.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+endif()
 target_include_directories(CalculiX_lib PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
 )

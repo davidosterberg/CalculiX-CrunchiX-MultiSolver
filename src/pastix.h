@@ -78,6 +78,10 @@ ITG pastix_solve_generic(double *x, ITG *neq,ITG *symmetryflag,ITG *nrhs);
 
 void pastix_cleanup(ITG *neq,ITG *symmetryflag);
 
+ITG pastix_inertia(ITG *neq);
+
+extern ITG pastix_nfactor;
+
 void pastix_set_globals(char mode);
 
 #endif // PASTIX_H_

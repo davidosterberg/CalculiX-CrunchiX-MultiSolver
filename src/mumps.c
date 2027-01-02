@@ -64,6 +64,16 @@ static ITG mumps_snapshot_inputformat = -1;
 static ITG mumps_snapshot_nzs = -1;
 static uint64_t mumps_snapshot_pattern = 0;
 
+/* 1: a failed factorization does not stop the program (mumps_inertia) */
+
+static ITG mumps_nostop = 0;
+static ITG mumps_failed = 0;
+
+/* negative pivots of the last factorization, MUMPS_NO_COUNT if some pivots
+   were replaced */
+
+static ITG mumps_nneg = MUMPS_NO_COUNT;
+
 static ITG mumps_reuse_factor_enabled(void){
   char *env = getenv("CCX_MUMPS_REUSE_FACTOR");
   return (env && atoi(env) != 0) ? 1 : 0;
@@ -453,6 +463,13 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
       id.job = 2;
       dmumps_c(&id);
     }
+    if(id.infog[0] < 0 && mumps_nostop){
+      printf(" *INFO in MUMPS factorization: INFOG(1) = %d; no factorization for this shift\n",
+             (int)id.infog[0]);
+      mumps_cleanup(neq, symmetryflag, inputformat);
+      mumps_failed = 1;
+      return;
+    }
     if(id.infog[0] < 0){
       printf(" *ERROR in MUMPS factorization phase: INFOG(1) = %d, INFOG(2) = %d\n",
              (int)id.infog[0], (int)id.infog[1]);
@@ -461,6 +478,10 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
       mumps_cleanup(neq, symmetryflag, inputformat);
       FORTRAN(stop,());
     }
+    /* INFOG(12): negative pivots (symmetric matrix), INFOG(25): tiny pivots
+       which were changed, INFOG(28): null pivots */
+    mumps_nneg = ((id.infog[24] == 0) && (id.infog[27] == 0)) ?
+      (ITG)id.infog[11] : MUMPS_NO_COUNT;
     /* RINFOG(3): operations of the elimination, including delayed pivots. If
        they grow, the kept analysis no longer suits the matrix: renew it in the
        next factorization. */
@@ -488,6 +509,41 @@ void mumps_factor(double *ad, double *au, double *adb, double *aub,
       mumps_snapshot_pattern = pattern;
     }
   }
+}
+
+/* 1 if the signs of the pivots can be used: with low-rank factors the matrix
+   which is factorized differs from K-sigma*M by more than rounding errors */
+
+ITG mumps_has_inertia(void){
+  return getenv("CCX_MUMPS_BLR") ? 0 : 1;
+}
+
+/* factorizes K-sigma*M (symmetric) and counts the negative pivots, i.e. the
+   eigenvalues below sigma (Sylvester). K-sigma*M is indefinite: pivoting with
+   a threshold, unless the user has chosen one, else large multipliers may
+   change the signs. The factorization stays in memory for mumps_solve.
+   return value: number of negative pivots, MUMPS_NO_COUNT or MUMPS_NO_FACTOR
+   (mumps_solve must not be called then) */
+
+ITG mumps_inertia(double *ad, double *au, double *adb, double *aub,
+                  double *sigma, ITG *icol, ITG *irow,
+                  ITG *neq, ITG *nzs, ITG *symmetryflag, ITG *inputformat,
+                  ITG *jq, ITG *nzs3){
+  double cntl1 = id.cntl[0];
+  ITG was_initialized = mumps_initialized;
+
+  if(!getenv("CCX_MUMPS_CNTL1")){
+    if(was_initialized) id.cntl[0] = 0.01;
+  }
+  mumps_nneg = MUMPS_NO_COUNT;
+  mumps_failed = 0;
+  mumps_nostop = 1;
+  mumps_factor(ad, au, adb, aub, sigma, icol, irow, neq, nzs,
+               symmetryflag, inputformat, jq, nzs3);
+  mumps_nostop = 0;
+  if(mumps_failed) return MUMPS_NO_FACTOR;
+  if(was_initialized) id.cntl[0] = cntl1;
+  return (*symmetryflag == 0) ? mumps_nneg : MUMPS_NO_COUNT;
 }
 
 void mumps_solve(double *b, ITG *neq, ITG *symmetryflag, ITG *inputformat, ITG *nrhs){

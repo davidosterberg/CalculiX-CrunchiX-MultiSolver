@@ -788,6 +788,37 @@ def rigid_shells(ccx):
              "belongs to beam element")
 
 
+def eigenvalues(dat):
+    """Return the eigenvalues of the first *FREQUENCY step."""
+    table = dat.split("E I G E N V A L U E   O U T P U T")[1]
+    table = re.split("P A R T I C|E F F E C T", table)[0]
+    return [float(x) for x in re.findall(rf"^ +\d+ +({NUMBER}) ", table,
+                                         re.M | re.I)]
+
+
+def missing_modes(ccx):
+    """Patch 27: double, shifted and infinite eigenvalues in *FREQUENCY.
+
+    The values are from LAPACK with the matrices of SOLVER=MATRIXSTORAGE.
+    """
+    deck = (DECKS / "double_modes.inp").read_text()
+    # soft material: both eigenvalues are far below the first shift, 1
+    soft = deck.replace("210000., 0.3", "210000.E-9, 0.3")
+    assert soft != deck
+    for name, text, value in (("double", deck, 1.0780925e8),
+                              ("soft", soft, 1.0780925e-1)):
+        log, dat = results(ccx, name, text)
+        found = eigenvalues(dat)
+        assert len(found) == 2, f"{name}: {found}"
+        for x in found:
+            close(x, value, 1e-5, name)
+        assert "none is missing" in log or "not proven" in dat, name
+    found = eigenvalues(results(ccx, "singular_mass")[1])
+    assert len(found) == 2, f"singular mass: {found}"
+    close(found[0], 1.8477079e11, 1e-5, "singular mass, 1")
+    close(found[1], 6.2767677e12, 1e-5, "singular mass, 2")
+
+
 TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
          matrix_storage,
@@ -796,7 +827,8 @@ TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          equations_between_steps, moments_in_steps, mean_rotation_memory,
          rigid_modal, native_shell_tie,
          shell_symmetry, beam_sections, restart_moments, dynamic_after_static,
-         round_beam, initial_velocity, explicit_forces, rigid_shells)
+         round_beam, initial_velocity, explicit_forces, rigid_shells,
+         missing_modes)
 
 
 def main():

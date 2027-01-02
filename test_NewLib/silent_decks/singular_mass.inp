@@ -1,0 +1,39 @@
+** bar of 2 C3D8R elements, 10 x 10 x 20 mm, clamped at x=0, axial
+** displacement only (Y and Z fixed). Poisson number 0.
+** The mass matrix of C3D8R has one integration point per element: its
+** rank is 2, so there are 2 finite eigenvalues. 3 are requested.
+** From theory: K=EA/L*(1 -1;-1 1) and M=rho*A*L/4*(1 1;1 1) per element give
+** lambda(k)=4E/(rho*L^2)*tan^2((2k-1)*pi/(4n)), k=1..n:
+** (L=10: length of an element, n=2) 1.847708e+11, 6.276768e+12
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 0, 10, 0
+3, 0, 10, 10
+4, 0, 0, 10
+5, 10, 0, 0
+6, 10, 10, 0
+7, 10, 10, 10
+8, 10, 0, 10
+9, 20, 0, 0
+10, 20, 10, 0
+11, 20, 10, 10
+12, 20, 0, 10
+*ELEMENT, TYPE=C3D8R, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+2, 5, 6, 7, 8, 9, 10, 11, 12
+*MATERIAL, NAME=STEEL
+*ELASTIC
+210000., 0.
+*DENSITY
+7.8E-9
+*SOLID SECTION, ELSET=EALL, MATERIAL=STEEL
+*BOUNDARY
+NALL, 2, 3
+1, 1
+2, 1
+3, 1
+4, 1
+*STEP
+*FREQUENCY
+3
+*END STEP

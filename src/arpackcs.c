@@ -86,6 +86,10 @@ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 
   /* calls the Arnoldi Package (ARPACK) for cyclic symmetry calculations */
   
+  ITG infoaupd=0,ifail=0,icyclic=1,ieig[12]={0,0,0,0,0,0,0,0,0,0,0,0};
+
+  double *scheck=NULL,taumin=0.;
+
   char bmat[2]="G", which[3]="LM", howmny[2]="A",*lakont=NULL,
     description[13]="            ",fneig[132]="",filabcp[9]="        ",
     lakonl[2]=" \0",*lakon=NULL,jobnamef[396]="",*turdir=NULL;
@@ -708,6 +712,7 @@ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
       if(*nforc>0){sigma=xforc[0];}
     }
       
+    arpackcs_newshift:
     if(*isolver==0){
 #ifdef SPOOLES
       spooles_factor(ad,au,adb,aub,&sigma,icol,irow,&neq[1],nzs,&symmetryflag,
@@ -957,11 +962,14 @@ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 	}
       }
 	
-      if(info!=0){
+      /* failure in a new calculation: message in eigencheck.c */
+
+      if((info!=0)&&(ieig[0]==0)&&(ieig[1]==0)){
 	printf(" *ERROR in d[n,s]aupd: info=%" ITGFORMAT "\n",info);
 	printf("       # of converged eigenvalues=%" ITGFORMAT "\n\n",iparam[4]);
 	if(info<0) FORTRAN(stop,());
       }         
+      ifail=(info<0);
 	
       NNEW(temp_array2,double,nev);
       NNEW(iy,ITG,nev);
@@ -982,8 +990,33 @@ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
 	for(j=0;j<nev;j++){temp_array2[j]=sqrt(sqrt(d[j]*d[j]+di[j]*di[j]));iy[j]=j;}
       }else{
 	NNEW(d,double,nev);
-	FORTRAN(dseupd,(&rvec,howmny,select,d,z,&ldz,&sigma,bmat,&neq[1],which,&nev,
+	infoaupd=info;
+
+	/* not after a failure in a new calculation: eigencheck continues with
+	   the vectors of the previous one */
+
+	if(!ifail) FORTRAN(dseupd,(&rvec,howmny,select,d,z,&ldz,&sigma,bmat,&neq[1],which,&nev,
 			&tol,resid,&ncv,z,&ldz,iparam,ipntr,workd,workl,&lworkl,&info));
+
+	/* check with K and M; new calculation if another shift is needed;
+	   nev and ncv may be raised for it. If nev is odd one more column of
+	   ARPACK is kept: it is no eigenvector, but the loop on the double
+	   eigenmodes below uses it */
+
+	RENEW(z,double,(long long)(nev+nev%2)*neq[1]);
+	if(eigencheck(d,z,&nev,&ncv,&neq[1],ad,au,adb,aub,icol,jq,irow,
+		      nzs,&nzs[2],&sigma,isolver,&infoaupd,&info,&iparam[4],
+		      &symmetryflag,&inputformat,&icyclic,ieig,&taumin,
+		      &scheck)){
+	  SFREE(select);SFREE(resid);SFREE(workd);SFREE(workl);SFREE(d);
+	  SFREE(z);SFREE(temp_array);SFREE(temp_array2);SFREE(iy);
+	  goto arpackcs_newshift;
+	}
+	if(ifail&&(info!=0)){
+	  printf(" *ERROR in arpackcs: no eigenvalues (info=%" ITGFORMAT
+		 ")\n\n",infoaupd);
+	  FORTRAN(stop,());
+	}
 	for(j=0;j<nev;j++){temp_array2[j]=d[j];iy[j]=j;}
       }
       SFREE(select);SFREE(resid);SFREE(workd);SFREE(workl);

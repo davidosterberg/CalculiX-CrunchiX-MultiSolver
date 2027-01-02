@@ -296,6 +296,7 @@ edgenormals.f \
 edg.f \
 effectivemodalmass.f \
 eigsymd.f \
+eigenwarn.f \
 elastics.f \
 electricalconductivitys.f \
 electromagneticss.f \
@@ -1083,6 +1084,7 @@ divparll.c \
 dudsmain.c \
 dyna.c \
 dynboun.c \
+eigencheck.c \
 electromagnetics.c \
 elementcpuload.c \
 expand.c \
