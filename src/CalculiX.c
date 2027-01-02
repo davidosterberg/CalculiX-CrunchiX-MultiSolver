@@ -157,12 +157,18 @@ int main(int argc,char *argv[])
         }
         continue;
       }
-      if(strcmp1(argv[i],"-v")==0){
+      if(strcmp1(argv[i],"-v")==0 || strcmp1(argv[i],"--version")==0){
         ccx_print_identity(stdout);
         printf("\nThis is Version 2.24\n");
         printf("MultiSolver edition %s\n",CCX_EDITION);
         printf("Direct solvers: %s (default: %s)\n\n",CCX_SOLVERS_BUILT,CCX_SOLVER_DEFAULT);
-        FORTRAN(stop,());
+
+        /* not an error: no call of stop, which exits with code 201 */
+
+#ifdef CALCULIX_MPI
+        MPI_Finalize();
+#endif
+        exit(0);
       }
       if(argv[i][0]!='-' && jin==0){
         if(strlen(argv[i])>127){

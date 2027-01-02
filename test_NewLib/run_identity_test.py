@@ -73,8 +73,8 @@ def metadata(folder):
 
 
 def runtime(exe, folder, product, version, executable_name):
-    # The inherited -v path calls Fortran stop(), which exits with 201.
-    log = command([exe, "-v"], folder, accepted=(0, 201))
+    log = command([exe, "-v"], folder, accepted=(0,))
+    assert command([exe, "--version"], folder, accepted=(0,)) == log
     assert f"{product} {version} ({executable_name})" in log, log
     assert re.search(r"Source revision: ([0-9a-f]{40,64}|unknown) \((clean|dirty|unknown)\)", log)
     assert "This is Version 2.24" in log  # Keep the inherited version marker.

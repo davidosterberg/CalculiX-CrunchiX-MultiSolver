@@ -316,7 +316,7 @@ jobs:
           for f in achtel2.inp achtel2.dat.ref datcheck.pl; do
             curl -fsSL "https://raw.githubusercontent.com/${{ env.CCX_TEST_REPO }}/${{ env.CCX_TEST_SHA }}/test/$f" -o "$f"
           done
-          # 'ccx -v' prints the version but always exits with 201
+          # 'ccx -v' exits with 201 in older versions
           VERSION=$("$HOME/ccx-install/bin/ccx" -v 2>&1 || true)
           echo "$VERSION"
           echo "$VERSION" | grep -q "Version 2.24"
