@@ -1210,6 +1210,7 @@ arpack_restart:
   if(strcmp1(&filab[261],"E   ")==0) NNEW(een,double,6**nk);
   if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
   if(strcmp1(&filab[522],"ENER")==0) NNEW(enern,double,*nk);
+  if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
   if(strcmp1(&filab[2175],"CONT")==0) NNEW(cdn,double,6**nk);
 
   /* initial stresses should not be added to the modal
@@ -1508,6 +1509,7 @@ arpack_restart:
   if(strcmp1(&filab[261],"E   ")==0) SFREE(een);
   if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
   if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
+  if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
   if(strcmp1(&filab[2175],"CONT")==0) SFREE(cdn);
 
   if(*iperturb!=0){
