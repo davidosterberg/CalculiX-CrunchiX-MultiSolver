@@ -25,14 +25,14 @@
       implicit none
 !
       character*1 kind
-      character*8 lakon(*)
+      character*8 lakon(*),shell
       character*81 tieset(3,*),slavset,set(*)
 !
       integer ntie,nset,istartset(*),iendset(*),ialset(*),ifree,
      &  ipkon(*),kon(*),node,ifaceslave(*),i,j,k,l,
      &  ifaceq(8,6),ifacet(6,4),ilength,id,ncone,
      &  ifacew1(4,5),ifacew2(8,5),nelem,jface,indexe,
-     &  nnodelem,nface,nope,nodef(8),
+     &  nnodelem,nface,nope,nodef(8),iloc(8),
      &  ifield(*),istartfield(*),iendfield(*),nconf
 !
 !     nodes per face for hex elements
@@ -92,7 +92,40 @@ c         enddo
             jface=ialset(j)-10*nelem
 !
             indexe=ipkon(nelem)
-            if(lakon(nelem)(4:4).eq.'2') then
+            if(indexe.lt.0) cycle
+!
+!           native shell elements are not expanded: the nodes of the
+!           face are nodes of the shell itself. The faces are numbered
+!           as for the other shells, cf. face2dnodes.f
+!
+            shell=' '
+            if(lakon(nelem)(1:1).eq.'S') then
+               shell=lakon(nelem)
+            elseif(lakon(nelem)(1:5).eq.'US3') then
+               shell='S3'
+            elseif(lakon(nelem)(1:5).eq.'US45') then
+               shell='S4'
+            endif
+!
+            nface=0
+            if(shell.ne.' ') then
+               call face2dnodes(shell,kon(indexe+1),jface,nnodelem,
+     &              nodef,iloc)
+               if(nnodelem.eq.0) then
+                  write(*,*) '*ERROR in nodestiedface: element ',nelem
+                  write(*,*) '       in the slave surface of *TIE ',
+     &                 tieset(1,i)(1:index(tieset(1,i),' ')-1)
+                  write(*,*) '       has no face ',jface
+                  call exit(201)
+               endif
+            elseif(lakon(nelem)(2:3).ne.'3D') then
+               write(*,*) '*ERROR in nodestiedface: element ',nelem
+               write(*,*) '       in the slave surface of *TIE ',
+     &              tieset(1,i)(1:index(tieset(1,i),' ')-1)
+               write(*,*) '       has no faces which can be tied;'
+               write(*,*) '       please use a nodal surface'
+               call exit(201)
+            elseif(lakon(nelem)(4:4).eq.'2') then
                nnodelem=8
                nface=6
             elseif(lakon(nelem)(4:4).eq.'8') then

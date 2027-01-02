@@ -487,13 +487,63 @@ U
         close(u[2] - v[2], -w[1] * r1, 1e-5, "U3")
 
 
+def native_shell_tie(ccx):
+    """*TIE with slave faces on native shells (US3, US45, S3, S4)."""
+    us3 = (DECKS / "tie_native_shell.inp").read_text()
+
+    def replace(deck, pattern, text):
+        deck, count = re.subn(pattern, text, deck, flags=re.S)
+        assert count == 1, pattern
+        return deck
+
+    def surface(deck, lines, kind="ELEMENT"):
+        return replace(deck, r"(NAME=SS)\n.*?(?=\*)",
+                       rf"\1, TYPE={kind}\n{lines}\n")
+
+    def mitc(deck, name):
+        deck = replace(deck, r"\*USER ELEMENT[^\n]*\n", "")
+        deck = replace(deck, r"TYPE=US\d+", f"TYPE={name}")
+        return replace(deck, r"\*USER SECTION[^\n]*",
+                       "*SHELL SECTION,ELSET=ES,MATERIAL=M,FORM=MITC")
+
+    us45 = replace(us3, r"TYPE=US3,NODES=3,INTEGRATION POINTS=3",
+                   "TYPE=US45,NODES=4,INTEGRATION POINTS=12")
+    us45 = replace(us45, r"TYPE=US3, ELSET=ES\n.*?(?=\*)",
+                   "TYPE=US45, ELSET=ES\n11,11,12,13,14\n12,12,15,16,13\n")
+    triangles = "11, S1\n12, S1", "11, SPOS\n12, SPOS", "11, S3\n12, S4"
+    quads = "11, S1", "11, SPOS", "11, S3\n11, S5"
+    for name, deck, surfaces in (("US3", us3, triangles),
+                                 ("US45", us45, quads),
+                                 ("S3", mitc(us3, "S3"), triangles),
+                                 ("S4", mitc(us45, "S4"), quads)):
+        reference = results(ccx, "nodes",
+                            surface(deck, "11\n12\n13\n14", "NODE"))[1]
+        for lines in surfaces:
+            what = f"{name}, faces {lines.split()}"
+            dat = results(ccx, "faces", surface(deck, lines))[1]
+            for number in (5, 11, 13, 15, 16):
+                actual, = node(dat, number)
+                expected, = node(reference, number)
+                assert max(map(abs, expected)) < 1., f"{name}: reference"
+                for a, b in zip(actual, expected, strict=True):
+                    assert abs(a - b) < 1e-8, f"{what}: {actual}, {expected}"
+            force = numbers(dat.split("total force")[1].split("\n\n")[1])
+            for a, b in zip(force, (-2., 0., -1.), strict=True):
+                assert abs(a - b) < 1e-4, f"{what}: reaction {force}"
+    rejected(ccx, "no_face", surface(us3, "11, S6"), "has no face")
+    spring = us3.replace("*SOLID SECTION", "*ELEMENT, TYPE=SPRINGA, ELSET=EF\n"
+                         "21,15,16\n*SPRING, ELSET=EF\n\n1.\n*SOLID SECTION")
+    rejected(ccx, "spring", surface(spring, "21, S1"),
+             "has no faces which can be tied")
+
+
 TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
          matrix_storage,
          blank_name, sdv_frequency, tabular_contact, first_step_contact,
          beam_held, edge_coupling, plane_tie, common_nodes,
          equations_between_steps, moments_in_steps, mean_rotation_memory,
-         rigid_modal)
+         rigid_modal, native_shell_tie)
 
 
 def main():
