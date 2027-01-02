@@ -503,14 +503,16 @@ cases and limitations rather than imply universal equivalence to upstream.
 
 ## Thanks
 
-Special thanks to [EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches)
-for a large, carefully tested collection of CalculiX corrections, each with its
-cause, example decks and values from theory. CalculiX Enhanced uses many of these
-patches, for instance for contact, `*CFD`, dynamics, frequencies and PaStiX.
+CalculiX Enhanced integrates fixes published in many CalculiX forks, and in pull
+requests and issues of the upstream repository. Thank you to everyone who shares
+their work!
 
-Several of these corrections were found or first proposed by others, as the
-collection itself states: sandervdbroek, oursland, gebab88 and 3rav. Thank you too!
-See [changes relative to CalculiX](docs/CHANGES_VS_CCX.md) for the details.
+Special mention goes to the
+[patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches),
+which documents each problem with its cause, example decks and values from theory.
+
+[Changes relative to CalculiX](docs/CHANGES_VS_CCX.md) lists the integrated fixes
+with links to their sources.
 
 ## Attribution and license
 
