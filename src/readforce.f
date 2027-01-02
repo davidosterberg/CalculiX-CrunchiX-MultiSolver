@@ -50,11 +50,8 @@
 !
 !     creating name for force file
 !
-      do i=1,132
-         if(jobnamef(i:i).eq.' ') exit
-         name(i:i)=jobnamef(i:i)
-      enddo
-      i=i-1
+      i=len_trim(jobnamef)
+      name(1:i)=jobnamef(1:i)
       name(i+1:i+6)='_force'
       do j=i+7,144
          name(j:j)=' '
@@ -120,11 +117,8 @@
 !
 !     creating name for generalized force file
 !
-         do i=1,132
-            if(jobnamef(i:i).eq.' ') exit
-            name(i:i)=jobnamef(i:i)
-         enddo
-         i=i-1
+         i=len_trim(jobnamef)
+         name(1:i)=jobnamef(1:i)
          name(i+1:i+9)='_genforce'
          do j=i+10,144
             name(j:j)=' '

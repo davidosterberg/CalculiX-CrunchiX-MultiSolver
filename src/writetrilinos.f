@@ -28,9 +28,9 @@
 !     
       real*8 ad(*),au(*),b(*),co(3,*),null,one
 !
-      fnlhs=jobnamef(1:index(jobnamef,' ')-1)//'.lhs'
-      fnrhs=jobnamef(1:index(jobnamef,' ')-1)//'.rhs'
-      fnrig=jobnamef(1:index(jobnamef,' ')-1)//'.rig'
+      fnlhs=jobnamef(1:len_trim(jobnamef))//'.lhs'
+      fnrhs=jobnamef(1:len_trim(jobnamef))//'.rhs'
+      fnrig=jobnamef(1:len_trim(jobnamef))//'.rig'
 !
       null=0.d0
       one=1.d0

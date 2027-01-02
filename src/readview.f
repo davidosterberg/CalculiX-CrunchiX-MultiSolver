@@ -50,10 +50,7 @@
       write(*,*)
 !     
       if(jobnamef(2)(1:1).eq.' ') then
-         do i=1,132
-            if(jobnamef(1)(i:i).eq.' ') exit
-         enddo
-         i=i-1
+         i=len_trim(jobnamef(1))
          fnvw=jobnamef(1)(1:i)//'.vwf'
       else
          fnvw=jobnamef(2)
@@ -123,7 +120,7 @@
          write(*,*) '*ERROR in readview: CalculiX ',
      &      versionvwf(1:lengthvwf)
          write(*,*) '       in viewfactor file ',
-     %           fnvw(1:index(fnvw,' ')-1),' does not'
+     %           fnvw(1:len_trim(fnvw)),' does not'
          write(*,*) '       correspond to the actual CalculiX ',
      &         version(1:length)
          write(*,*)

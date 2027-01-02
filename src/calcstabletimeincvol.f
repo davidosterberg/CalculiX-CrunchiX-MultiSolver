@@ -471,8 +471,7 @@ c            if(mortar.eq.-1) elemfac=0.9d0
         dtset=dtset/safefac
         mscalmethod=1
 !     
-        ilen=index(jobnamef(1),' ')-1
-        if(ilen.le.0) ilen=len_trim(jobnamef(1))
+        ilen=len_trim(jobnamef(1))
         if(ilen.le.0) then
           fn='WarnElementMassScaled.nam'
           ilen=0

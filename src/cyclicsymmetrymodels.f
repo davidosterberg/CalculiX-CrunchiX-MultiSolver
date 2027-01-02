@@ -1393,11 +1393,11 @@ c     &         (dabs(zp-zpd).lt.1.d-10)) then
         write(*,*) '        node in a cyclic symmetry definition no '
         write(*,*) '        independent counterpart was found.'
         write(*,*) '        Failed nodes are stored in file '
-        write(*,*) '        ',fn(1:index(fn,' ')-1)
+        write(*,*) '        ',fn(1:len_trim(fn))
         write(*,*) '        This file can be loaded into'
         write(*,*) '        an active cgx-session by typing'
         write(*,*) 
-     &       '      read ',fn(1:index(fn,' ')-1),' inp'
+     &       '      read ',fn(1:len_trim(fn)),' inp'
         write(*,*)
         close(40)
       else

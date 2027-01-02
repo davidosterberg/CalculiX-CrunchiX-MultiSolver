@@ -78,7 +78,7 @@ void getglobalresults (char *masterfile,ITG **integerglobp,double **doubleglobp,
     /* reading the global coordinates and the topology from file
        (if any, else return) */
     
-    if(strcmp1(&masterfile[0]," ")==0)return;
+    if((*irefine==0)&&(strcmp1(&masterfile[0]," ")==0))return;
     strcpy1(datin,&masterfile[0],132); 
     for(i=0;i<MAX_LINE_LENGTH;i++){
 	if(strcmp1(&datin[i]," ")==0){
@@ -86,6 +86,10 @@ void getglobalresults (char *masterfile,ITG **integerglobp,double **doubleglobp,
 	    break;
 	}
     }
+
+    /* jobname.urf.frd: ends with '\0' and may contain blanks */
+
+    if(*irefine==1) strcpy2(datin,&masterfile[0],MAX_LINE_LENGTH);
     
     /* determining the appropriate step number: scanning the SPC
        boundary conditions and distribed facial loads 

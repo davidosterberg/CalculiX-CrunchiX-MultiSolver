@@ -57,10 +57,7 @@
 !
 !     output element per element in a dedicated file (jobname.net)      
 !     
-      do ilen=1,132
-         if(jobnamef(1)(ilen:ilen).eq.' ') exit
-      enddo
-      ilen=ilen-1
+      ilen=len_trim(jobnamef(1))
 !     
       fnnet=jobnamef(1)(1:ilen)//'.net'
       open(1,file=fnnet,status='unknown')

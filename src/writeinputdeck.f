@@ -117,10 +117,7 @@
       three=3
       six=6
 !
-      do len=1,132
-        if(jobnamef(len:len).eq.' ') exit
-      enddo
-      len=len-1
+      len=len_trim(jobnamef)
 
       fnequ=jobnamef(1:len)//'.equ'
       open(20,file=fnequ(1:len+4),status='unknown',err=100)
