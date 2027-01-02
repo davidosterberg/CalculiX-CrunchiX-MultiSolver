@@ -1,0 +1,46 @@
+**
+**   Structure: cantilever beam, root turned by 0.5 rad.
+**   Test objective: *FREQUENCY without PERTURBATION after a geometrically
+**   nonlinear step with a prescribed rotation. The eigenvalues are those
+**   of the undeformed cantilever (571075.5 and 1547291)
+**
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 0.75, 0, 0
+3, 1.5, 0, 0
+4, 2.25, 0, 0
+5, 3, 0, 0
+6, 3.75, 0, 0
+7, 4.5, 0, 0
+8, 5.25, 0, 0
+9, 6, 0, 0
+*ELEMENT, TYPE=B32, ELSET=BE
+1, 1, 2, 3
+2, 3, 4, 5
+3, 5, 6, 7
+4, 7, 8, 9
+*MATERIAL, NAME=MB
+*ELASTIC
+2000, 0.
+*DENSITY
+1.e-6
+*BEAM SECTION, ELSET=BE, MATERIAL=MB, SECTION=RECT
+0.6, 1.0
+0., 1, 0
+*STEP, NLGEOM, INC=1000
+*STATIC
+0.1, 1.
+*BOUNDARY
+1, 1, 1, 0
+1, 2, 2, 0
+1, 3, 3, 0
+1, 4, 4, 0
+1, 5, 5, 0.5
+1, 6, 6, 0
+*NODE PRINT, NSET=NALL, GLOBAL=YES, FREQUENCY=100000
+U
+*END STEP
+*STEP
+*FREQUENCY
+4
+*END STEP

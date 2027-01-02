@@ -357,6 +357,16 @@ void FORTRAN(basis,(double *x,double *y,double *z,double *xo,double *yo,
 void biosav(ITG *ipkon,ITG *kon,char *lakon,ITG *ne,double *co,
             double *qfx,double *h0,ITG *mi,ITG *inomat,ITG *nk);
 
+void FORTRAN(beamrotasym,(ITG *ipompc,ITG *nodempc,char *labmpc,ITG *nmpc,
+			  ITG *ikboun,ITG *nboun,ITG *nodeforc,double *xforc,
+			  ITG *nforc,ITG *nasym));
+
+void FORTRAN(beamrotstiff,(double *co,double *vold,ITG *ipompc,ITG *nodempc,
+			   double *coefmpc,ITG *nodempcref,char *labmpc,
+			   ITG *nmpc,ITG *ikboun,ITG *nboun,double *fmpc,
+			   double *fext,double *xmom,double *ad,double *au,ITG *nactdof,
+			   ITG *jq,ITG *irow,ITG *nzs,ITG *nasym,ITG *mi));
+
 void FORTRAN(biotsavart,(ITG *ipkon,ITG *kon,char *lakon,ITG *ne,double *co,
                          double *qfx,double *h0,ITG *mi,ITG *nka,ITG *nkb));
 

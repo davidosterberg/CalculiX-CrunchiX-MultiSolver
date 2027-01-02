@@ -559,13 +559,145 @@ def native_shell_tie(ccx):
              "has no faces which can be tied")
 
 
+def shell_ring(count, quarter):
+    """Pinched ring of flat S4 elements, count of them in each quarter."""
+    total = count if quarter else 4 * count
+    rings = count + 1 if quarter else total
+    text = "*NODE,NSET=NALL\n"
+    for i in range(rings):
+        angle = math.pi / 2. * i / count
+        for j in (0, 1):
+            text += (f"{2 * i + j + 1},{50. * math.cos(angle):.10f},"
+                     f"{50. * math.sin(angle):.10f},{10. * j}\n")
+    text += "*ELEMENT,TYPE=S4,ELSET=E\n"
+    for i in range(total):
+        a, b = 2 * i + 1, 2 * ((i + 1) % rings) + 1
+        text += f"{i + 1},{a},{b},{b + 1},{a + 1}\n"
+    top, side, bottom = 2 * count + 1, 4 * count + 1, 6 * count + 1
+    text += ("*MATERIAL,NAME=M\n*ELASTIC\n210000.,0.3\n"
+             "*SHELL SECTION,ELSET=E,MATERIAL=M\n1.\n"
+             "*BOUNDARY\nNALL,3,3\n")
+    load = ""
+    for j in (0, 1):
+        text += f"{top + j},1,1\n{1 + j},2,2\n"
+        if quarter:
+            text += f"{top + j},5,6\n{1 + j},4,4\n{1 + j},6,6\n"
+            load += f"{top + j},2,-2.5\n"
+        else:
+            text += f"{side + j},2,2\n"
+            load += f"{top + j},2,-5.\n{bottom + j},2,5.\n"
+    return (text + "*STEP\n*STATIC\n*CLOAD\n" + load
+            + "*NODE PRINT,NSET=NALL\nU\n*END STEP\n")
+
+
+def shell_symmetry(ccx):
+    """Patch 15, #64: two rotations held on a symmetry plane of a shell."""
+    full = results(ccx, "ring_full", shell_ring(4, False))[1]
+    quarter = results(ccx, "ring_quarter", shell_ring(4, True))[1]
+    for number, i in ((9, 1), (1, 0)):
+        close(node(quarter, number)[0][i], node(full, number)[0][i], 1e-5,
+              f"node {number}")
+
+
+def bent_beam(theta, load, section="RECT", angle=30., nlgeom=True):
+    """Cantilever, length 100, section turned by angle, tip rotation theta."""
+    width, young = 4., 210000.
+    a = math.radians(angle)
+    text = "*NODE,NSET=NALL\n" + "".join(
+        f"{i + 1},{5. * i},0.,0.\n" for i in range(21))
+    text += "*ELEMENT,TYPE=B32R,ELSET=E\n" + "".join(
+        f"{i + 1},{2 * i + 1},{2 * i + 2},{2 * i + 3}\n" for i in range(10))
+    text += (f"*MATERIAL,NAME=M\n*ELASTIC\n{young},0.\n"
+             f"*BEAM SECTION,ELSET=E,MATERIAL=M,SECTION={section}\n"
+             f"{width},{width}\n0.,{math.cos(a)},{math.sin(a)}\n"
+             "*NSET,NSET=TIP\n21\n*BOUNDARY\n1,1,6\n"
+             + ("*STEP,NLGEOM,INC=200\n*STATIC\n0.1,1.\n" if nlgeom
+                else "*STEP\n*STATIC\n"))
+    if load == "moment":
+        text += f"*CLOAD\n21,6,{young * width ** 4 / 12. * theta / 100.}\n"
+    else:
+        text += f"*BOUNDARY\n21,6,6,{theta}\n"
+    return text + "*NODE PRINT,NSET=TIP\nU\n*END STEP\n"
+
+
+def beam_sections(ccx):
+    """Patch 16, #124: moment and rotation on beams with a turned section."""
+    for load in ("moment", "rotation"):
+        for theta, nlgeom in ((.01, False), (1., True)):
+            # circular arc, in the plane of the moment
+            arc = ((100. * (math.sin(theta) / theta - 1.),
+                    100. * (1. - math.cos(theta)) / theta) if nlgeom
+                   else (0., 50. * theta))
+            u = node(results(ccx, "bent_beam", bent_beam(
+                theta, load, nlgeom=nlgeom))[1], 21)[-1]
+            for value, expected in zip(u, arc + (0.,)):
+                assert abs(value - expected) < .002 * arc[1], (
+                    f"{load}, {theta}: {u}, expected {arc}")
+
+
+def restart_moments(ccx):
+    """Patch 23: restart with moments and with axisymmetric elements."""
+    for name in ("beamrot", "axirs"):
+        write, read = ((DECKS.parents[1] / "test" / f"{name}{x}.inp")
+                       .read_text() for x in ("write", "read"))
+        with tempfile.TemporaryDirectory(prefix="ccx_decks_") as folder:
+            execute(ccx, folder, "first", write)
+            Path(folder, "first.rout").rename(Path(folder, "second.rin"))
+            execute(ccx, folder, "second", read)
+            one, two = (Path(folder, f"{x}.dat").read_text().split(
+                "displacements")[-1].split("total")[0]
+                for x in ("first", "second"))
+        one, two = (re.findall(r"^ +\d+ .*$", x, re.M) for x in (one, two))
+        assert len(one) == len(two) > 5, f"{name}: {len(one)}, {len(two)}"
+        for a, b in zip(one, two):
+            for x, y in zip(numbers(a), numbers(b)):
+                assert abs(x - y) < 1e-7, f"{name}: {a}, {b}"
+
+
+def dynamic_after_static(ccx):
+    """Patch 30, #287, #289: *DYNAMIC with held rotations and moments."""
+    def displacements(name, number):
+        dat = results(ccx, name)[1]
+        return [numbers(row) for block in dat.split("displacements")[1:]
+                for row in re.findall(rf"^ +{number}( .*)$",
+                                      block.split("total")[0], re.M)]
+
+    for number in range(1, 6):
+        close(displacements("beam_moved_then_dynamic", number)[-1][0], 1.,
+              1e-6, f"moved, node {number}")
+    rows = displacements("beam_loaded_then_dynamic", 5)
+    close(rows[0][1], .1916, 2e-3, "static")
+    for row in rows[1:]:
+        close(row[1], rows[0][1], 1e-5, "loaded")
+    close(displacements("beam_turned_in_dynamic", 11)[-1][1],
+          100. * math.sin(.2), 1e-4, "turned")
+    for row in displacements("shell_static_dynamic_amplitude", 3):
+        close(row[2], .26146, 1e-5, "shell")
+    rows = [u for number in range(1, 12) for u in
+            displacements("beam_offset_joint_dynamic", number)]
+    assert rows and all(len(u) >= 3 and max(map(abs, u)) < .05
+                        for u in rows), "joint with offset"
+
+
+def round_beam(ccx):
+    """Patch 53: prescribed and held rotations of round beams."""
+    test = DECKS.parents[1] / "test"
+    dat = results(ccx, "round_held", (test / "beamcirchold.inp").read_text())
+    # from theory, with the bending stiffness of a circle
+    close(node(dat[1], 6)[-1][1], .2055, .03, "torsion held")
+    dat = results(ccx, "round_turned", (test / "beamcircrot.inp").read_text())
+    close(node(dat[1], 11)[-1][1], 1., 1e-3, "turned")
+
+
 TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
          matrix_storage,
          blank_name, sdv_frequency, tabular_contact, first_step_contact,
          beam_held, edge_coupling, plane_tie, common_nodes,
          equations_between_steps, moments_in_steps, mean_rotation_memory,
-         rigid_modal, native_shell_tie)
+         rigid_modal, native_shell_tie,
+         shell_symmetry, beam_sections, restart_moments, dynamic_after_static,
+         round_beam)
 
 
 def main():

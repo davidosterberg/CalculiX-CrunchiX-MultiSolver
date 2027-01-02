@@ -34,6 +34,7 @@
 !
 !     OUTPUT:
 !
+!     u(1,n)             beam section loaded by a moment: actual angle
 !     f                  Actual value of the mpc. If the mpc is
 !                        exactly satisfied, this value is zero
 !     a(n)               coefficients of the linearized mpc
@@ -50,11 +51,11 @@
 !
       integer jdof(*),n,nkn,i,j,k,imax,iit,idiscon,node,nodeold,
      &  nodemax,idirold,idirmax,jnode(*),idof,id,iold(3),inew(3),
-     &  ikmpc(*),nmpc,ikboun(*),nboun,idir,nendnode
+     &  ikmpc(*),nmpc,ikboun(*),nboun,idir,nendnode,iload
 !
       real*8 x(3,*),u(3,*),f,a(*),aa(3),cgx(3),cgu(3),pi(3),b(3),
      &  xi(3),dd,al,a1,amax,c1,c2,c3,c4,c9,c10,force,xcoef,
-     &  transcoef(3),stdev
+     &  transcoef(3),stdev,pc(3,4),yc(3,4),c(3,4)
 !
       nkn=(n-1)/3
       if(3*nkn.ne.n-1) then
@@ -127,7 +128,39 @@ c      write(*,*) 'umpc_mean_rot stdev',stdev
 !     calculating the partial derivatives and storing them in a
 !
       f=0.d0
+!
+!     beam section: rotation of the section as a whole. (The mean of
+!     the angles of the corner nodes used below is only correct if
+!     the axis is a symmetry axis of the section)
+!
+      if(label(8:10).eq.'BSB') then
+!
+!        the rotation is prescribed (SPC) or loaded by a moment
+!
+         iload=1
+         idof=8*(jnode(n)-1)+1
+         call nident(ikboun,idof,nboun,id)
+         if(id.gt.0) then
+            if(ikboun(id).eq.idof) iload=0
+         endif
+!
+         do i=1,4
+            do j=1,3
+               pc(j,i)=x(j,3*i-2)-cgx(j)
+               yc(j,i)=u(j,3*i-2)-cgu(j)+pc(j,i)
+            enddo
+         enddo
+         call beamsectionrot(pc,yc,aa,iload,c,f)
+         f=nkn*f
+         do i=1,4
+            do j=1,3
+               a(3*i-3+j)=nkn*c(j,i)
+            enddo
+         enddo
+      endif
+!
       do i=1,nkn
+         if(label(8:10).eq.'BSB') exit
 !
 !        relative positions
 !
@@ -200,6 +233,16 @@ c      do j=1,n
 c         write(*,*) 'umpc_mean_rot a ',a(j)
 c      enddo
       a(n)=-nkn
+!
+!     beam section loaded by a moment: the coefficients are chosen such
+!     that the corner forces have the right resultant (iload=1 in
+!     beamsectionrot.f); they are not the derivative of the angle. The
+!     angle is a result here: it is set to its actual value instead of
+!     correcting the displacements.
+!
+      if(label(8:10).eq.'BSB') then
+         if(iload.eq.1) u(1,n)=f/nkn
+      endif
       f=f-nkn*u(1,n)
 !
 !     assigning the degrees of freedom

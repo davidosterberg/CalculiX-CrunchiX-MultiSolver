@@ -25,3 +25,4 @@ beamprb DIFF three extra lines in the .frd: DISP has the rotations D4 to D6 (zer
 us3buckling_beam UNVERIFIED native US3 deck without a reference file
 us3buckling_plate UNVERIFIED native US3 deck without a reference file
 thread DIFF tie on CAX8 elements: all slave nodes are tied now (patch 10 in docs/CHANGES_VS_CCX.md), the reference was calculated with 124 free ones; fewer contact points, maximum pressure 462.42 instead of 462.44
+zerocoeff DIFF patch 16 (docs/CHANGES_VS_CCX.md): the differences are 1e-9 in displacements of about 3e-7; all other values in the file are equal

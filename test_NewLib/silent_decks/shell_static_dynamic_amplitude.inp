@@ -1,0 +1,50 @@
+**
+** GitHub issue 287: a clamped strip (S4) with a tip load of 20 (static),
+** then *DYNAMIC with the same load and the same clamp. The rotations of
+** the clamp create knots in step 2; the *AMPLITUDE is not used.
+** Expected: equilibrium, w of the nodes 3 and 6 stays at its static
+** value (beam theory F*L**3/(3*E*I) = 0.298; two elements only).
+** Without the *AMPLITUDE (two lines) the unpatched program finishes; with it
+** it stops at random with a segmentation fault. On Linux it stops nearly
+** always if fresh memory is not zero: MALLOC_PERTURB_=200 ccx ...
+**
+*NODE,NSET=NALL
+1,0.,0.,0.
+2,50.,0.,0.
+3,100.,0.,0.
+4,0.,20.,0.
+5,50.,20.,0.
+6,100.,20.,0.
+*ELEMENT,TYPE=S4,ELSET=B
+1,1,2,5,4
+2,2,3,6,5
+*NSET,NSET=FIX
+1,4
+*MATERIAL,NAME=M
+*ELASTIC
+210000.,0.3
+*DENSITY
+7.85E-9
+*SHELL SECTION,ELSET=B,MATERIAL=M
+4.
+*AMPLITUDE,NAME=A1
+0.,0.,1.,1.
+*STEP,NLGEOM
+*STATIC
+1.,1.
+*BOUNDARY
+FIX,1,5
+*CLOAD
+3,3,10.
+6,3,10.
+*NODE PRINT,NSET=NALL,FREQUENCY=1000
+U
+*EL PRINT,ELSET=B,TOTALS=ONLY,FREQUENCY=1000
+ELSE
+*END STEP
+*STEP,NLGEOM,INC=100
+*DYNAMIC,DIRECT
+1.E-5,1.E-4
+*NODE PRINT,NSET=NALL,FREQUENCY=1
+U
+*END STEP

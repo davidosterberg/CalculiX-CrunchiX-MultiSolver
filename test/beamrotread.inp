@@ -1,0 +1,18 @@
+**
+**   Structure: cantilever beam.
+**   Test objective: restart after a geometrically nonlinear step which
+**   created a mean rotation MPC (moment on a beam node), reading part.
+**   Before running this example, please run example beamrotwrite
+**   and copy beamrotwrite.rout to beamrotread.rin.
+**   The displacements are those of the third step of beamrotwrite
+**
+*RESTART, READ, STEP=2
+*STEP, NLGEOM
+*STATIC
+*CLOAD, OP=NEW
+11, 5, 200.
+11, 1, 30.
+11, 2, 10.
+*NODE PRINT, NSET=NALL, FREQUENCY=100
+U
+*END STEP

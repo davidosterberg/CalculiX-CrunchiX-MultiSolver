@@ -325,7 +325,7 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
-Twenty-three more corrections are taken from the
+Twenty-eight more corrections are taken from the
 [patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
 the numbers are those of its patches, whose pages name who found each problem.
 They are checked by `test_NewLib/run_silent_decks_test.py`:
@@ -387,6 +387,17 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   since it was too large before (`gen3dboun.f`, `gen3dforc.f`, `usermpc.f` and
   others). Restart files of earlier versions are refused if they contain such a
   rotation or moment, and for most models with trusses: repeat the first run.
+- 15 ([#64](https://github.com/Dhondtguido/CalculiX/issues/64)): two rotations held on an expanded shell, as on a
+  symmetry plane, could also block the third one, so that the shell was too
+  stiff. If the free axis is less than 37 degrees from the shell plane, only one
+  rotation in this plane is held now (`gen3dboun.f`, `shellrotmpc.f`,
+  `shellrotaxis.f`). To hold both, prescribe all three.
+- 16 ([#124](https://github.com/Dhondtguido/CalculiX/issues/124)): moments and rotations on beams bent the beam in a wrong
+  direction if the section was not parallel to the global axes, and NLGEOM steps
+  with large moments stopped. The rotation of the whole section is used, and the
+  stiffness of the moment is added (`beamsectionrot.f`, `beamrotstiff.f` and
+  others). In NLGEOM a prescribed rotation is now a rotation vector, as for
+  `*RIGID BODY`. The references of `test/beamtor` and `test/rot3` are replaced.
 - 17 ([#299](https://github.com/Dhondtguido/CalculiX/issues/299)): a moment on a beam or expanded shell which is new in an NLGEOM
   step wrote outside its memory; the step stopped (`nonlingeo.c`).
 - 21 ([#70](https://github.com/Dhondtguido/CalculiX/issues/70)):
@@ -394,6 +405,9 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   anisotropic. It now uses the full conductivity and the orientation
   (`printoutface.f`, `resultsprint.f`). Composite shells with such layers are
   not supported and stop with a message.
+- 23: a restart after a moment which was new in an NLGEOM step, or with new
+  forces on axisymmetric elements, crashed, stopped or gave wrong results. Files
+  with missing terms are refused (`CalculiX.c`, `restarts.f`, `calinput.f`).
 - 25 ([#299](https://github.com/Dhondtguido/CalculiX/issues/299)): in `*MODAL DYNAMIC` and `*STEADY STATE DYNAMICS` with
   PERTURBATION after an NLGEOM step the dependent nodes of rigid bodies had
   wrong displacements (`dynresults.f`).
@@ -409,6 +423,11 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   materials was wrong, and the results could be NaN. The correct increment can
   be smaller than before (`anisomaxwavspd.f`, `calcstabletimeincvol.f`,
   `linel.f`).
+- 30 ([#287](https://github.com/Dhondtguido/CalculiX/issues/287), [#289](https://github.com/Dhondtguido/CalculiX/issues/289)): `*DYNAMIC` steps with held
+  rotations or moments on beams and shells, or with joints of beams with an
+  offset or different sections, stopped, crashed or gave NaN (`knotini.f`,
+  `gen3dboun.f`, `gen3dforc.f`, `nonlinmpc.f`). Results of such joints change, also
+  in transient thermal steps.
 - 33 ([PR #189](https://github.com/Dhondtguido/CalculiX/pull/189)):
   `*ELSET,GENERATE` with an end value above the last element number lost
   elements or stopped with a memory error (`noelsets.f`).
@@ -440,6 +459,9 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   `allocation.f`).
 - 50: `SOLVER=MATRIXSTORAGE,GLOBAL=NO` could store the mass matrix in global
   axes, but the stiffness matrix in local axes (`matrixstorage.c`).
+- 53: on round beams (B32, B32R) only 75 % of a prescribed rotation arrived, and a
+  held rotation made the beam much too stiff (`gen3dboun.f`). With a Poisson
+  ratio it is still somewhat too stiff. `test/beammix` and `test/section4` change.
 
 The interface for an unmodified PaStiX 6 (`cmake/compat/pastix/v6.4.0/pastix.c`)
 is used with `-DCCX_USE_PASTIX=ON` and has more corrections, tested with PaStiX 6.5:

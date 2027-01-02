@@ -1,0 +1,18 @@
+**
+**   Structure: axisymmetric ring.
+**   Test objective: restart of an axisymmetric calculation, reading
+**   part. The force is the force on the complete circumference.
+**   Before running this example, please run example axirswrite
+**   and copy axirswrite.rout to axirsread.rin.
+**   The results are those of the second step of axirswrite
+**
+*RESTART, READ, STEP=1
+*STEP
+*STATIC
+*CLOAD
+4, 2, 9000.
+*NODE PRINT, NSET=NALL
+U
+*NODE PRINT, NSET=HOLD, TOTALS=ONLY
+RF
+*END STEP
