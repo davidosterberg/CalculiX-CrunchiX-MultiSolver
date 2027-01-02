@@ -19,181 +19,172 @@
       subroutine coriolissolve(cc,nev,a,b,x,eiga,eigb,eigcorio,iter,d,
      &  temp,nevcomplex)
 !
-!     solves for the complex eigenfrequencies due to Coriolis 
-!     forces
+!     solves for the complex eigenfrequencies w due to Coriolis 
+!     forces:
+!
+!        (D - w**2 I + i w C) x = 0 ,  D=diag(d) ,  C=cc=-C^T
+!
+!     with l=i*w (motion exp(l*t)), z1=sqrt|D| x and z2=l x this is
+!     a standard real eigenvalue problem of order 2*nev:
+!
+!        |     0           sqrt|D| | |z1|     |z1|
+!        |                         | |  | = l |  |
+!        | -sgn(D)sqrt|D|    -C    | |z2|     |z2|
+!
+!     solved by one call of LAPACK routine dgeev. If all d>=0 the
+!     matrix is skew-symmetric, i.e. all frequencies w are real.
+!
+!     iter and temp are not used any more
 !
       implicit none
 !
-      logical wantx
+      integer nev,iter(*),n2,i,j,k,m,nreal,kzero,jmin,nevcomplex,
+     &  nevcomplexmax,lwork,info
 !
-      integer nev,iter(*),n,i,j,k,l,m,iii,ksmall,nincrement,
-     &  nevcomplex,ninc,id,ipos,nevcomplexmax
+!     a and b: complexfreq.c allocates 4*nev*nev real*8 words for each
+!     of them, which is the size of a real (2*nev,2*nev) field
 !
-      real*8 cc(nev,*),d(*),size,dmax
+      real*8 cc(nev,*),d(*),a(2*nev,*),b(2*nev,*),eiga(*),eigb(*),
+     &  temp(*),scale,size,dummy(1)
+      real*8, dimension(:), allocatable :: work
 !
-      complex*16 a(nev,*),b(nev,*),x(nev,*),eiga(*),eigb(*),eigcorio(*),
-     &  temp(nev,*),deig,eig,eignew
+      complex*16 x(nev,*),eigcorio(*),xmax
 !
-      n=nev
-      nincrement=10
+      n2=2*nev
       nevcomplexmax=nevcomplex
-c      write(*,*) 'coriolissolve ',nevcomplexmax
-      nevcomplex=0
-      ninc=2
-      ipos=0
+      nevcomplex=min(nevcomplexmax,nev)
 !
-!     determining the largest eigenvalue square
+!     all frequencies are divided by scale
 !
-      dmax=0.d0
+      scale=0.d0
       do i=1,nev
-         if(dabs(d(i)).gt.dmax) dmax=dabs(d(i))
+         scale=max(scale,dsqrt(dabs(d(i))))
+         do j=1,nev
+            scale=max(scale,dabs(cc(i,j)))
+         enddo
+      enddo
+      if(scale.eq.0.d0) scale=1.d0
+!
+!     setting up the matrix (C has a zero diagonal)
+!
+      do j=1,n2
+         do i=1,n2
+            a(i,j)=0.d0
+         enddo
+      enddo
+      do i=1,nev
+         a(i,nev+i)=dsqrt(dabs(d(i)))/scale
+         a(nev+i,i)=-dsign(a(i,nev+i),d(i))
+         do j=1,nev
+            if(j.ne.i) a(nev+i,nev+j)=-cc(i,j)/scale
+         enddo
       enddo
 !
-!     loop over all modes
+!     solving: l/scale=eiga+i*eigb, eigenvectors in b
 !
-      loop2: do i=1,nev
+      lwork=4*n2
+      allocate(work(lwork))
+      call dgeev('N','V',n2,a,n2,eiga,eigb,dummy,1,b,n2,work,lwork,
+     &     info)
+      deallocate(work)
+      if(info.ne.0) then
+         write(*,*) '*ERROR in coriolissolve: fatal error'
+         write(*,*) '       in dgeev; info=',info
+         call exit(201)
+      endif
 !
-!        negative eigenvalues square are not taken into account as
-!        initial conditions
+!     w and -conjg(w) describe the same real motion: one of them is
+!     kept, i.e. the one with Re(w)=eigb>0 or, for the values with
+!     Re(w)=0, the half which grows most. Exactly nev values are
+!     left; eigb(j)=-1 means that value j is not (or no longer)
+!     available
 !
-         if(d(i).lt.0.d0) cycle
+      nreal=0
+      do j=1,n2
+         if(eigb(j).eq.0.d0) nreal=nreal+1
+      enddo
+      do i=1,nreal/2
+         jmin=0
+         do j=1,n2
+            if(eigb(j).ne.0.d0) cycle
+            if(jmin.eq.0) jmin=j
+            if(eiga(j).lt.eiga(jmin)) jmin=j
+         enddo
+         eigb(jmin)=-1.d0
+      enddo
 !
-!        eigenvalues which are very small are not taken into account
-!        as initial conditions
+!     storing the nevcomplex values with the smallest |w|
 !
-         if(dabs(d(i)).lt.dmax*1.d-6) cycle
+      kzero=0
+      do m=1,nevcomplex
+         size=1.d30
+         do j=1,n2
+            if(eigb(j).ge.0.d0)
+     &           size=min(size,cdabs(dcmplx(eiga(j),eigb(j))))
+         enddo
 !
-!        initial values are taken at regular intervals between
-!        the eigenvalues without Coriolis
+!        for equal |w| the growing motion comes first
 !
-         loop1: do m=1,nincrement
+         jmin=0
+         do j=1,n2
+            if(eigb(j).lt.0.d0) cycle
+            if(cdabs(dcmplx(eiga(j),eigb(j))).gt.size*(1.d0+1.d-8))
+     &           cycle
+            if(jmin.eq.0) jmin=j
+            if(eiga(j).gt.eiga(jmin)) jmin=j
+         enddo
 !
-!           initial frequency
-!     
-            if(ipos.eq.0) then
+!        w=-i*l; eigenvector x=z2 (for a complex value the imaginary
+!        part is in the next column)
 !
-!              for the lowest initial values: bias away from zero
-!
-               eig=dsqrt(d(i))*(1.d0,0.d0)*
-     &              (1.d0-((nincrement-m)/(1.d0*nincrement))**2)
-c               eig=dsqrt(d(i))*(1.d0,0.d0)*m/nincrement
-c         write(*,*) 'coriolissolve ',i,m,eig
+         eigcorio(m)=dcmplx(eigb(jmin),-eiga(jmin))*scale
+         do k=1,nev
+            if(eigb(jmin).gt.0.d0) then
+               x(k,m)=dcmplx(b(nev+k,jmin),b(nev+k,jmin+1))
             else
-               eig=(dsqrt(d(i-1))+
-     &          (dsqrt(d(i))-dsqrt(d(i-1)))*m/nincrement)*(1.d0,0.d0)
+               x(k,m)=b(nev+k,jmin)
             endif
-!     
-            iii=0
-            do
+         enddo
+         eigb(jmin)=-1.d0
+!
+!        w=0 (z2=0) belongs to a mode without stiffness: each of
+!        these modes is used once
+!
+         if(size.lt.1.d-12) then
+            do i=kzero+1,nev
+               if(d(i).ne.0.d0) cycle
+               kzero=i
+               eigcorio(m)=(0.d0,0.d0)
                do k=1,nev
-                  do l=1,nev
-                     a(k,l)=eig*cc(k,l)*(0.d0,1.d0)
-                     b(k,l)=-cc(k,l)*(0.d0,1.d0)
-                  enddo
-                  a(k,k)=a(k,k)-eig*eig+d(k)
-                  b(k,k)=b(k,k)+2.d0*eig
+                  x(k,m)=(0.d0,0.d0)
                enddo
-!     
-!     solving for the complex eigenvalues
-!     
-               wantx=.false.
-               call dlzhes(n,a,n,b,n,temp,n,wantx)
-               call dlzit(n,a,n,b,n,temp,n,wantx,iter,eiga,eigb)
-!     
-               if(iter(1).eq.-1) then
-                  write(*,*) '*ERROR in coriolissolve: fatal error'
-                  write(*,*) '       in dlzit'
-                  call exit(201)
-               elseif(cdabs(eigb(1)).lt.1.d-10) then
-                  write(*,*) '*WARNING in coriolissolve: eigenvalue'
-                  write(*,*) '         out of bounds'
-c                  cycle loop1
-                  deig=0.d0
-               else
-!
-!                 looking of the smallest change in eigenvalue
-!
-                  size=1.d30
-                  do k=1,nev
-                     deig=eiga(k)/eigb(k)
-                     if(cdabs(deig).lt.size) then
-                        ksmall=k
-                        size=cdabs(deig)
-                     endif
-                  enddo
-                  deig=eiga(ksmall)/eigb(ksmall)
-               endif
-               iii=iii+1
-!     
-               if((cdabs(deig).lt.1.d-3*cdabs(eig)).or.
-     &              (cdabs(deig).lt.1.d-3).or.(iii.eq.100)) then
-!
-!                 eigenvalue found
-!
-                  id=0
-                  eignew=eig+deig
-!                  
-!                 check whether eigenvalue is identical to one which
-!                 was already found
-!
-c                  if((i.ne.1).or.(m.ne.1)) then
-                  if(nevcomplex.gt.0) then
-                     call ident2(eigcorio,eignew,nevcomplex,ninc,id)
-                     if(id.ne.0) then
-                        if((cdabs(eignew-eigcorio(id)).lt.
-     &                       2.d-3*cdabs(eignew)).or.
-     &                     (cdabs(eignew).lt.1.d-3)) cycle loop1
-                     endif
-                     if(id.ne.nevcomplex) then
-                        if((cdabs(eignew-eigcorio(id+1)).lt.
-     &                       2.d-3*cdabs(eignew)).or.
-     &                     (cdabs(eignew).lt.1.d-3)) cycle loop1
-                     endif
-                  endif
-!     
-!     solve for the eigenvalues AND eigenvectors
-!     
-                  do k=1,nev
-                     do l=1,nev
-                        a(k,l)=eig*cc(k,l)*(0.d0,1.d0)
-                        b(k,l)=-cc(k,l)*(0.d0,1.d0)
-                     enddo
-                     a(k,k)=a(k,k)-eig*eig+d(k)
-                     b(k,k)=b(k,k)+2.d0*eig
-                  enddo
-                  wantx=.true.
-                  call dlzhes(n,a,n,b,n,temp,n,wantx)
-                  call dlzit(n,a,n,b,n,temp,n,wantx,iter,eiga,eigb)
-!     
-!     copying the eigenvector into the right place
-!     
-                  nevcomplex=nevcomplex+1
-c                  write(*,*) 'coriolissolve ',i,m,nevcomplex,eignew
-!
-                  do k=nevcomplex,id+2,-1
-                     eigcorio(k)=eigcorio(k-1)
-                     do j=1,nev
-                        x(j,k)=x(j,k-1)
-                     enddo
-                  enddo
-!
-                  do j=1,nev
-                     x(j,id+1)=temp(j,ksmall)
-                  enddo
-                  eigcorio(id+1)=eignew
-!
-!                 check whether enough eigenvalues were found
-!
-                  if(nevcomplex.eq.nevcomplexmax) exit loop2
-                  exit
-               else
-                  eig=eig+deig
-               endif
-!     
+               x(i,m)=(1.d0,0.d0)
+               exit
             enddo
-         enddo loop1
-         ipos=1
-      enddo loop2
+         endif
+!
+!        normalization: largest component = 1
+!
+         xmax=(0.d0,0.d0)
+         do k=1,nev
+            if(cdabs(x(k,m)).gt.cdabs(xmax)) xmax=x(k,m)
+         enddo
+         do k=1,nev
+            x(k,m)=x(k,m)/xmax
+         enddo
+      enddo
+!
+!     growing motions (unstable) should not be left out silently
+!
+      do j=1,n2
+         if((eigb(j).ge.0.d0).and.(eiga(j).gt.1.d-5)) then
+            write(*,*) '*WARNING in coriolissolve: unstable'
+            write(*,*) '         eigenfrequency not stored:',
+     &           eigb(j)*scale,-eiga(j)*scale
+            write(*,*) '         request more eigenfrequencies'
+            write(*,*)
+         endif
+      enddo
 !
       if(nevcomplex.lt.nevcomplexmax) then
          write(*,*) '*WARNING in coriolissolve: not all requested'
