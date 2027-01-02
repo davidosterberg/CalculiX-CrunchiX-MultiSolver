@@ -389,7 +389,10 @@ upstream itself).
   - `OFFSET` is added to the clearance as meshed instead of replacing it;
   - `TABULAR`: values per slave node or node set, e.g. for a conical flange face;
   - `RESET`: back to the clearance as meshed.
-  Tests: `test/clearance1.inp`, `clearance2.inp`, `clearance3.inp`.
+  - while it changes, the first iteration of each increment keeps the contact elements
+    of the previous increment; otherwise stiff contact (overlap below 1 um) is lost
+    before the parts can follow.
+  Tests: `test/clearance1.inp` to `clearance4.inp`.
 - Face-to-face contact pairs activated with `*MODEL CHANGE` in a static step: an
   overlap is now ramped over the whole step, as the manual describes. CCX ramps it in
   the first increment only and applies the rest at once in the second

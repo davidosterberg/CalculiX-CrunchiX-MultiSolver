@@ -35,7 +35,7 @@
 !     
       integer ntie,ifree,nasym,nstate_,ne0,
      &     itietri(2,ntie),ipkon(*),kon(*),koncont(4,*),ne,nel,
-     &     neigh(1),iflag,kneigh,i,j,k,l,jj,nn,isol,icutb,
+     &     neigh(1),iflag,kneigh,i,j,k,l,jj,nn,isol,icutb,keepcontact,
      &     itri,ll,kflag,n,nx(*),ny(*),istep,iinc,mi(*),
      &     nz(*),nstart,ielmat(mi(3),*),imat,ifaceq(8,6),ifacet(6,4),
      &     ifacew1(4,5),ifacew2(8,5),nelemm,jfacem,indexe,iit,
@@ -159,6 +159,16 @@
         if(tieset(1,i)(81:81).ne.'C') cycle
         imat=int(tietol(2,i))
         call clearancetransition(i,istep,modeclear)
+!
+!     keepcontact=1: start of an increment in which the clearance
+!     of this pair changes. The change opens (part of) the contact
+!     before the parts could follow. As in a cut-back, the contact
+!     elements from the end of the previous increment are included
+!     in the first iteration.
+!
+        keepcontact=0
+        if((modeclear.ge.0).and.(iit.le.0).and.
+     &       ((istep.gt.1).or.(iinc.gt.1))) keepcontact=1
 !     
 !     sorting the centers of gravity of the triangulation
 !     of the master surface in order to find the master
@@ -670,7 +680,8 @@ c     if(harvest.gt.0.9d0) isol=0
                       endif
 !     
                       if(isol.ne.0) then
-                        if((icutb.eq.0).or.(ncmat_.lt.7).or.
+                        if(((icutb.eq.0).and.(keepcontact.eq.0)).or.
+     &                       (ncmat_.lt.7).or.
      &                       (elcon(6,1,imat).le.0.d0)) then
 !     
 !     this is no cut-back: only use a negative
@@ -685,7 +696,8 @@ c     if(harvest.gt.0.9d0) isol=0
                           endif
                         else
 !     
-!     this is the first iteration in a cut-back:
+!     this is the first iteration in a cut-back
+!     or in an increment with a changing clearance:
 !     all contact elements from the end of the
 !     previous increment are included as well
 !     
