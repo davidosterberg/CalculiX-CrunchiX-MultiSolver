@@ -34,7 +34,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
   ITG i,j,l,*irow=NULL,*ai=NULL,*aj=NULL,kflag=2,ndim,jref,kstart,klen,
     npoint_,npoint,neq3,index,i3l,i3c,i3lo,i3co,idof,n,il,
     ic,id,itrans,ndim2,*ipoindex=NULL,mt=mi[1]+1,*nactdofinv=NULL,
-    *nodorig=NULL,inode,idir;
+    *nodorig=NULL,inode,idir,ilocal;
   long long *ipoint=NULL,k;
   double *au=NULL,*aa=NULL,*trans=NULL,*aa3=NULL,a[9];
   FILE *f2,*f3,*f4;
@@ -77,11 +77,15 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
 
   ndim=*neq+*nzs;
 
-  itrans=0;
+  /* ilocal=1: at least one node has local axes. The number of the axes of a
+     single node is itrans; it must not be used to select the storage: after
+     the loop over the nodes it belongs to the last node */
+
+  ilocal=0;
   if(*ntrans!=0){
     for(i=0;i<*nk;i++){
       if(inotr[2*i]!=0){
-        itrans=1;
+        ilocal=1;
         break;
       }
     }
@@ -89,7 +93,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
 
   /* stiffness matrix */
 
-  if((itrans==0)||(mei[0]==1)){
+  if((ilocal==0)||(mei[0]==1)){
     
     /* no transformation */
 
@@ -334,7 +338,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
       FORTRAN(stop,());
     }
       
-    if((itrans==0)||(mei[0]==1)){
+    if((ilocal==0)||(mei[0]==1)){
 	  
       /* no transformation */
 	  
@@ -558,7 +562,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
   strcpy2(fdof,jobnamec,132);
   strcat(fdof,".dof");
 
-  if((itrans==0)||(mei[0]==1)){
+  if((ilocal==0)||(mei[0]==1)){
     printf(" Storing the node and global direction per entry (row or column)\n in the stiffness and mass matrices in the form node.direction in file %s \n\n",fdof);
   }else{
     printf(" Storing the node and local direction per entry (row or column)\n in the stiffness and mass matrices in the form node.direction in file %s \n\n",fdof);
