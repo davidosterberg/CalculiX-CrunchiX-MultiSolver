@@ -22,7 +22,7 @@ DECKS = Path(__file__).resolve().parent / "silent_decks"
 NUMBER = r"[-+]?\d+\.\d+(?:E[-+]?\d+)?"
 
 
-def execute(ccx, folder, name, deck=None):
+def execute(ccx, folder, name, deck=None, threads=1):
     """Run a deck of silent_decks, or the given text; return the log."""
     if deck is None:
         deck = (DECKS / f"{name}.inp").read_text()
@@ -30,7 +30,8 @@ def execute(ccx, folder, name, deck=None):
     result = subprocess.run([str(ccx), name], cwd=folder, text=True,
                             capture_output=True, timeout=60,
                             # fill allocated memory: no zeros by chance
-                            env=dict(os.environ, OMP_NUM_THREADS="1",
+                            env=dict(os.environ, OMP_NUM_THREADS=str(threads),
+                                     CCX_NPROC_EQUATION_SOLVER="1",
                                      MALLOC_PERTURB_="85"))
     assert result.returncode == 0, (
         f"{name}: exit code {result.returncode}\n"
@@ -38,10 +39,10 @@ def execute(ccx, folder, name, deck=None):
     return result.stdout
 
 
-def results(ccx, name, deck=None):
+def results(ccx, name, deck=None, threads=1):
     """Return the log and the .dat file."""
     with tempfile.TemporaryDirectory(prefix="ccx_decks_") as folder:
-        log = execute(ccx, folder, name, deck)
+        log = execute(ccx, folder, name, deck, threads)
         return log, Path(folder, f"{name}.dat").read_text()
 
 
@@ -79,6 +80,50 @@ def truss_supports(ccx):
     step2 = node(results(ccx, "truss_supports")[1], 3)[-1]
     close(step2[0], 1e-3, 1e-5, "U1")
     close(step2[1], 1e-3 - 3.367175e-4, 1e-5, "U2")
+
+
+def section_flux(ccx):
+    """Patch 21, #70: *SECTION PRINT,FLUX with orthotropic conductivity."""
+    def check(dat, expected, what):
+        for face, value in zip("XYZ", expected):
+            block = dat.split(f"total surface flux (q) for set {face}P ")[1]
+            close(numbers(block.split("\n\n")[1])[0], value, 1e-5,
+                  f"{what}, face {face}")
+
+    deck = (DECKS / "flux_orthotropic.inp").read_text()
+    check(results(ccx, "flux_orthotropic")[1], (-1.535898, -12.26795, 60.),
+          "orthotropic")
+    # all six constants, in global axes and proportional to the temperature
+    k11, k22, k33, k12, k13, k23 = constants = (12.5, 17.5, 50., -4., 3., 5.)
+    table = "".join(", ".join(str(k * t / 100.) for k in constants)
+                    + f", {t}\n" for t in (50., 150.))
+    for old, new in (("TYPE=ORTHO\n10., 20., 50.\n", "TYPE=ANISO\n" + table),
+                     (", ORIENTATION=OR\n", "\n"),
+                     ("8, 11, 11, 99\n", "8, 11, 11, 99\n7, 11, 11, 99.62\n")):
+        assert deck.count(old) == 1, old
+        deck = deck.replace(old, new)
+    x, y, z = 10., 20., -30.  # temperature gradient
+    # area 0.04; mean temperatures of the faces 101, 102 and 97
+    check(results(ccx, "flux_anisotropic", deck)[1],
+          (-.04 * 1.01 * (k11 * x + k12 * y + k13 * z),
+           -.04 * 1.02 * (k12 * x + k22 * y + k23 * z),
+           -.04 * .97 * (k13 * x + k23 * y + k33 * z)), "anisotropic")
+
+
+def cfd_threads(ccx):
+    """Patch 28: *CFD with several threads."""
+    iterations = []
+    for threads in (1, 2, 4):
+        dat = results(ccx, "two_walls", threads=threads)[1]
+        for number, value in ((1, -3.), (401, 1.), (402, 3.), (403, 1.),
+                              (404, 3.)):
+            close(node(dat, number)[-1][0], value, 1e-5,
+                  f"two_walls, {threads} threads, node {number}")
+        with tempfile.TemporaryDirectory(prefix="ccx_decks_") as folder:
+            execute(ccx, folder, "couette_flow", threads=threads)
+            last = Path(folder, "couette_flow.fcv").read_text().splitlines()[-1]
+            iterations.append(int(last.split()[0]))
+    assert len(set(iterations)) == 1, f"couette_flow, iterations: {iterations}"
 
 
 def wave_speed(ccx):
@@ -197,8 +242,9 @@ def matrix_storage(ccx):
                           1e-9, f"{name}.mas")
 
 
-TESTS = (coriolis, truss_supports, wave_speed, elset_end, heated_buckling,
-         contact_increment, restart_dynamic, matrix_storage)
+TESTS = (coriolis, truss_supports, section_flux, cfd_threads, wave_speed,
+         elset_end, heated_buckling, contact_increment, restart_dynamic,
+         matrix_storage)
 
 
 def main():
