@@ -343,7 +343,7 @@
      &       nk_,co,labmpc,boun_flag,typeboun,istat,n,iline,
      &       ipol,inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,
      &       iperturb,iaxial,ipoinpc,vold,mi,iamplitudedefault,
-     &       namtot,ier,itied)
+     &       namtot,ier,itied,ne2boun,iponoel2dmax)
         boun_flag=.true.
 !     
       elseif(textpart(1)(1:7).eq.'*BUCKLE') then

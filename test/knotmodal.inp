@@ -1,0 +1,49 @@
+** *MODAL DYNAMIC with a knot (fold line of a shell) and mean rotation MPCs (clamped rotations) in one model:
+** the mean rotation MPCs are linear in modal dynamics, the MPCs of the knot are updated
+** folded S4 plate, the force on the nodes of the fold is constant from t=0 on
+** direct integration (*DYNAMIC, step 0.002): U3 of the fold = 0.06852 at t=0.5
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 1, 0, 0
+3, 2, 0, 0
+11, 0, 1, 0
+12, 1, 1, 0
+13, 2, 1, 0
+101, 2, 0, 1
+102, 2, 0, 2
+111, 2, 1, 1
+112, 2, 1, 2
+*ELEMENT, TYPE=S4, ELSET=E
+1, 1, 2, 12, 11
+2, 2, 3, 13, 12
+3, 3, 101, 111, 13
+4, 101, 102, 112, 111
+*NSET, NSET=CL
+1, 11
+*NSET, NSET=EN
+3, 13
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.3
+*DENSITY
+1.E-3
+*SHELL SECTION, ELSET=E, MATERIAL=M
+0.2
+*BOUNDARY
+CL, 1, 6
+*STEP
+*FREQUENCY, STORAGE=YES
+8
+*CLOAD
+EN, 3, 0.
+*END STEP
+*STEP
+*MODAL DYNAMIC
+0.05, 0.5
+*CLOAD
+EN, 3, 0.006
+*NODE PRINT, NSET=EN
+U
+*NODE PRINT, NSET=CL, TOTALS=ONLY
+RF
+*END STEP

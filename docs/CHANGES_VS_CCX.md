@@ -325,7 +325,7 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
-Nineteen more corrections are taken from the
+Twenty-three more corrections are taken from the
 [patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
 the numbers are those of its patches, whose pages name who found each problem.
 They are checked by `test_NewLib/run_silent_decks_test.py`:
@@ -366,11 +366,30 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
 - 11 ([#164](https://github.com/Dhondtguido/CalculiX/issues/164)): a support
   displacement of a truss which changed in a later step went to another node
   (`gen3dtruss.f`).
+- 12 ([#226](https://github.com/Dhondtguido/CalculiX/issues/226), [#325](https://github.com/Dhondtguido/CalculiX/issues/325)):
+  equations which depend on rigid bodies, knots or held rotations kept the
+  coefficients of the previous step. A linear or `*FREQUENCY` step after an
+  NLGEOM step, also after a restart, or an NLGEOM step after a linear step gave
+  wrong results without a message, or stopped. They are now set up in each step
+  (`CalculiX.c`, `undeformedmpc.c`). Steps without PERTURBATION use the
+  undeformed geometry for them.
+- 14 ([#13](https://github.com/Dhondtguido/CalculiX/issues/13), [#231](https://github.com/Dhondtguido/CalculiX/issues/231), [#247](https://github.com/Dhondtguido/CalculiX/issues/247)): rotations and moments on beam and
+  expanded shell nodes which change between steps (`*BOUNDARY,OP=NEW`, a new
+  moment) were lost or gave huge displacements. On a shell which is inclined to
+  the axes only the part of a moment in the shell plane acts; results change,
+  since it was too large before (`gen3dboun.f`, `gen3dforc.f`, `usermpc.f` and
+  others). Restart files of earlier versions are refused if they contain such a
+  rotation or moment, and for most models with trusses: repeat the first run.
+- 17 ([#299](https://github.com/Dhondtguido/CalculiX/issues/299)): a moment on a beam or expanded shell which is new in an NLGEOM
+  step wrote outside its memory; the step stopped (`nonlingeo.c`).
 - 21 ([#70](https://github.com/Dhondtguido/CalculiX/issues/70)):
   `*SECTION PRINT` with FLUX stopped if the conductivity was orthotropic or
   anisotropic. It now uses the full conductivity and the orientation
   (`printoutface.f`, `resultsprint.f`). Composite shells with such layers are
   not supported and stop with a message.
+- 25 ([#299](https://github.com/Dhondtguido/CalculiX/issues/299)): in `*MODAL DYNAMIC` and `*STEADY STATE DYNAMICS` with
+  PERTURBATION after an NLGEOM step the dependent nodes of rigid bodies had
+  wrong displacements (`dynresults.f`).
 - 26 ([#288](https://github.com/Dhondtguido/CalculiX/issues/288)): a `*TIE` whose
   surfaces share nodes, or which is given twice with slave and master exchanged,
   stopped with a cascade error. Common nodes are left out with a warning, and

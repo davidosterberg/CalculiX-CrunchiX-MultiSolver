@@ -397,11 +397,103 @@ def common_nodes(ccx):
     rejected(ccx, "tie_same", deck, "are the same surface")
 
 
+def equations_between_steps(ccx):
+    """Patch 12, #226, #325: equations on rigid bodies in several steps."""
+    dat = results(ccx, "rigid_equation")[1]
+    for number in (2, 21, 27):
+        u = node(dat, number)[-1]
+        close(u[0], 10. * (math.cos(1.) - 1.), 1e-6, f"U1, node {number}")
+        close(u[2], 10. * math.sin(1.), 1e-6, f"U3, node {number}")
+
+    # *FREQUENCY after a large rotation, also with a restart in between: the
+    # same as without the first step
+    def frequency(dat):
+        return float(re.search(r"^ +1 +(\S+)", dat, re.M)[1])
+
+    deck = (DECKS.parents[1] / "test" / "rigidturned.inp").read_text()
+    model, turn, modes = re.split(r"(?=^\*STEP)", deck, flags=re.M)
+    alone = model + modes.replace(
+        "*END STEP", "*BOUNDARY\n900,1,3\n901,1,3\n*END STEP")
+    expected = frequency(results(ccx, "modes_alone", alone)[1])
+    close(frequency(results(ccx, "modes_turned", deck)[1]), expected, 1e-6,
+          "after NLGEOM")
+    with tempfile.TemporaryDirectory(prefix="ccx_decks_") as folder:
+        execute(ccx, folder, "first",
+                model + turn.replace("*STATIC", "*RESTART,WRITE\n*STATIC"))
+        Path(folder, "first.rout").rename(Path(folder, "second.rin"))
+        execute(ccx, folder, "second", "*RESTART,READ\n" + modes)
+        close(frequency(Path(folder, "second.dat").read_text()), expected,
+              1e-6, "after restart")
+    for name, value in (("static_explicit", 2.93793e-3),
+                        ("static_dynamic", 4e-3)):
+        dat = results(ccx, name)[1]
+        for number in (9, 109):
+            close(node(dat, number)[-1][0], value, 1e-5, f"{name}, {number}")
+
+
+def moments_in_steps(ccx):
+    """Patch 14, #247: moments on an inclined shell in several steps."""
+    deck = (DECKS.parents[1] / "test" / "shellobmom.inp").read_text()
+    single = re.split(r"(?=^\*STEP)", deck, flags=re.M)
+    rows = node(results(ccx, "shell_steps", deck)[1], 32)
+    first = rows[0]
+    for row, factor in zip(rows, (1., 2., 1. + math.tan(math.pi / 6.), 1.),
+                           strict=True):
+        for i in (1, 2):
+            close(row[i], factor * first[i], 1e-5, "step")
+    # the displacement is normal to the shell and has the value of a beam
+    close(first[1], -first[2] * math.tan(math.pi / 6.), 1e-5, "direction")
+    # beam: M*cos(30)*L**2/(2*E*I) normal to the shell, a little less because
+    # of Poisson's ratio at the support
+    normal = math.cos(math.pi / 6.) * 100. / (2. * 210000. * .5 ** 3 / 12.)
+    close(-first[2] / math.cos(math.pi / 6.), normal, .03, "beam")
+    # the moments of step 3 alone
+    alone = node(results(ccx, "shell_alone", single[0] + single[3])[1], 32)
+    close(alone[0][2], rows[2][2], 1e-5, "step 3 alone")
+
+
+def mean_rotation_memory(ccx):
+    """Patch 17, #299: a moment which is new in an NLGEOM step."""
+    deck = (DECKS.parents[1] / "test" / "mpcfields.inp").read_text()
+    u3 = node(results(ccx, "mpcfields", deck)[1], 21)[-1][2]
+    assert -.0435 < u3 < -.0405, u3
+
+
+def rigid_modal(ccx):
+    """Patch 25: rigid bodies in a modal step with PERTURBATION."""
+    deck = (DECKS / "rigid_modal.inp").read_text()
+    dat = results(ccx, "rigid_modal", deck)[1]
+    close(node(dat, 22)[-1][2], node(dat, 101)[-1][2], 1e-6, "second step")
+    model, steps = deck.split("*STEP\n", 1)
+    dat = results(ccx, "rigid_pert", model + """*STEP,NLGEOM
+*STATIC
+0.25,1.
+*CONTROLS,PARAMETERS=FIELD
+1.E-9,1.E-9
+*CLOAD
+102,2,1.
+*NODE PRINT,NSET=OUT
+U
+*END STEP
+*STEP,PERTURBATION
+""" + steps.replace("*STEP\n*MODAL", "*STEP,PERTURBATION\n*MODAL"))[1]
+    # rigid motion, linear about the static state: du = w x r
+    static = dat.index("E I G E N V A L U E")
+    x, ref = (node(dat[:static], n)[-1] for n in (22, 101))
+    r1, r3 = x[0] - ref[0], -.05 + x[2] - ref[2]
+    for step in (-1, -6):
+        u, v, w = (node(dat, n)[step] for n in (22, 101, 102))
+        close(u[0] - v[0], w[1] * r3, 1e-5, "U1")
+        close(u[2] - v[2], -w[1] * r1, 1e-5, "U3")
+
+
 TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
          matrix_storage,
          blank_name, sdv_frequency, tabular_contact, first_step_contact,
-         beam_held, edge_coupling, plane_tie, common_nodes)
+         beam_held, edge_coupling, plane_tie, common_nodes,
+         equations_between_steps, moments_in_steps, mean_rotation_memory,
+         rigid_modal)
 
 
 def main():

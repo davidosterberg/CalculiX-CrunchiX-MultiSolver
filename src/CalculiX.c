@@ -86,8 +86,9 @@ int main(int argc,char *argv[])
     nkeig=0,*nactdofeig=NULL,*ikmpcold=NULL,idepchange,
     jout[2],nlabel,nkon,idrct,jmax[2],iexpl,nevtot,ifacecount,
     iplas,npmat_,mi[3],ntrans,mpcend,namtot_,iheading,ishift,
-    icascade,icascadeprev,maxlenmpc,mpcinfo[4],ne1d,ne2d,infree[4],
-    *nodempcsav=NULL,memmpcsav,mpcfreesav,maxlenmpcsav,nmpcsav,mpcendsav,
+    icascade,maxlenmpc,mpcinfo[4],ne1d,ne2d,infree[4],
+    nonlinearmpc,memmpcsav_,mpcfreesav,maxlenmpcsav,*nodempcsav=NULL,nmpcsav,
+    *ikmpcsav=NULL,*ilmpcsav=NULL,mpcdeformed=0,
     callfrommain,nflow,jin=0,irstrt[2],nener,jrstrt,nenerold,
     nline,*ipoinp=NULL,*inp=NULL,ntie,ntie_,mcs,nprop_,
     nprop,itpamp,iviewfile,nkold,nevdamp_,npt_,cyclicsymmetry,
@@ -644,6 +645,11 @@ int main(int argc,char *argv[])
     /* allocation of fields in the restart file */
 
     if(irstrt[0]<0){
+
+      /* the previous steps are not known: the MPC's in the restart file
+	 may have been linearized about a deformed configuration */
+
+      mpcdeformed=1;
       NNEW(nodebounold,ITG,nboun_);
       NNEW(ndirbounold,ITG,nboun_);
       NNEW(xbounold,double,nboun_);
@@ -816,10 +822,6 @@ int main(int argc,char *argv[])
       iheading=1;
     }
 
-    /* MPC's which a nonlinear step left undecascaded (icascade==2)
-       have to be decascaded again for a linear step */
-
-    icascadeprev=icascade;
     if((abs(nmethod)!=1)||(iperturb[0]<2))icascade=0;
 
     //    FORTRAN(writeboun,(nodeboun,ndirboun,xboun,typeboun,&nboun));
@@ -1304,29 +1306,68 @@ int main(int argc,char *argv[])
     }
     if(ikmpcold!=NULL){SFREE(ikmpcold);ikmpcold=NULL;}
 
-    /* decascading MPC's only necessary if MPC's changed */
+    /* checking for MPC's which are nonlinear in a nonlinear step
+       (rigid bodies, knots, mean rotation MPC's, user MPC's..):
+       same labels as in cascade.c */
+
+    nonlinearmpc=0;
+    for(i=0;i<nmpc;i++){
+      if((strcmp1(&labmpc[20*i],"                    ")!=0)&&
+	 (strcmp1(&labmpc[20*i],"CYCLIC")!=0)&&
+	 (strcmp1(&labmpc[20*i],"SUBCYCLIC")!=0)&&
+	 (strcmp1(&labmpc[20*i],"PRETENSION")!=0)&&
+	 (strcmp1(&labmpc[20*i],"THERMALPRET")!=0)){
+	nonlinearmpc=1;
+	break;
+      }
+    }
+
+    /* a linear step substitutes the nonlinear MPC's, with their
+       coefficients in the present configuration, into the other MPC's.
+       A later nonlinear step needs the original MPC's (issue #325).
+       Therefore, they are stored here and restored after the step
+       (electromagnetics.c creates MPC's of its own) */
+
+    if((nonlinearmpc==1)&&(iperturb[0]<2)&&((nmethod<8)||(nmethod>10))){
+      memmpcsav_=memmpc_;mpcfreesav=mpcfree;maxlenmpcsav=maxlenmpc;
+      nmpcsav=nmpc;
+      NNEW(nodempcsav,ITG,3*memmpc_);
+      memcpy(nodempcsav,nodempc,sizeof(ITG)*3*memmpc_);
+      NNEW(coefmpcsav,double,memmpc_);
+      memcpy(coefmpcsav,coefmpc,sizeof(double)*memmpc_);
+      NNEW(labmpcsav,char,20*nmpc);
+      memcpy(labmpcsav,labmpc,sizeof(char)*20*nmpc);
+      NNEW(ikmpcsav,ITG,nmpc);
+      memcpy(ikmpcsav,ikmpc,sizeof(ITG)*nmpc);
+      NNEW(ilmpcsav,ITG,nmpc);
+      memcpy(ilmpcsav,ilmpc,sizeof(ITG)*nmpc);
+
+      /* a step without PERTURBATION uses the undeformed structure: this
+	 also applies to MPC's linearized in a previous nonlinear step */
+
+      if((iperturb[0]==0)&&(mpcdeformed==1)){
+	undeformedmpc(co,&nk,mi,ipompc,nodempc,coefmpc,labmpc,&nmpc,fmpc,
+		      ikmpc,ilmpc,ikboun,ilboun,&nboun,kon,ipkon,lakon,&ne,
+		      trab,&ntrans,ithermal,iperturb);
+      }
+    }
+
+    /* a nonlinear step linearizes the MPC's about the deformed
+       configuration */
+
+    if(iperturb[0]>=2) mpcdeformed=1;
+
+    /* decascading MPC's only necessary if MPC's changed or if
+       there are nonlinear MPC's: these are not decascaded at the start
+       of a step, neither after a linear step (see above) nor after a
+       nonlinear step (issue #226) */
 
     if(((istep==1)||(ntrans>0)||(mpcend<0)||(nk!=nkold)||(nmpc!=nmpcold)||
-	(icascadeprev==2)||(idepchange==1))&&(icascade==0)){
+	(nonlinearmpc==1)||(idepchange==1))&&(icascade==0)){
 
       /* decascading the MPC's */
 
       printf(" Decascading the MPC's\n\n");
-
-      /* MPC's which a nonlinear step left undecascaded are restored
-	 at the end of this step, since a later nonlinear step needs
-	 them in that form (nonlinmpc.f) */
-
-      if(icascadeprev==2){
-	memmpcsav=memmpc_;mpcfreesav=mpcfree;maxlenmpcsav=maxlenmpc;
-	nmpcsav=nmpc;mpcendsav=mpcend;
-	NNEW(nodempcsav,ITG,3*memmpc_);
-	memcpy(nodempcsav,nodempc,sizeof(ITG)*3*memmpc_);
-	NNEW(coefmpcsav,double,memmpc_);
-	memcpy(coefmpcsav,coefmpc,sizeof(double)*memmpc_);
-	NNEW(labmpcsav,char,20*nmpc+1);
-	memcpy(labmpcsav,labmpc,20*nmpc);
-      }
 
       callfrommain=1;
       cascade(ipompc,&coefmpc,&nodempc,&nmpc,
@@ -1334,6 +1375,15 @@ int main(int argc,char *argv[])
 	      ilmpc,ikboun,ilboun,&mpcend,
 	      labmpc,&nk,&memmpc_,&icascade,&maxlenmpc,
 	      &callfrommain,iperturb,ithermal);
+
+      /* icascade=1: the dependent term of a nonlinear MPC may change, but
+	 the MPC's do not depend on each other. A dynamic step first
+	 determines the initial acceleration (nonlingeo.c). There, nonlinmpc
+	 resets icascade to zero and remastruct is not called: the matrix
+	 structure has to be determined here. If a dependent term changes,
+	 nonlinmpc sets icascade to one again */
+
+      if((icascade==1)&&(nmethod==4)&&(ithermal[0]!=2)) icascade=0;
     }
 
     /* determining the matrix structure: changes if SPC's have changed */
@@ -1900,6 +1950,33 @@ int main(int argc,char *argv[])
       SFREE(voldmodal);SFREE(stimodal);voldmodal=NULL;stimodal=NULL;
     }
 
+    /* restoring the MPC's stored before decascading */
+
+    if(nodempcsav!=NULL){
+      if(nmpc==nmpcsav){
+	memmpc_=memmpcsav_;mpcfree=mpcfreesav;maxlenmpc=maxlenmpcsav;
+	RENEW(nodempc,ITG,3*memmpc_);
+	memcpy(nodempc,nodempcsav,sizeof(ITG)*3*memmpc_);
+	RENEW(coefmpc,double,memmpc_);
+	memcpy(coefmpc,coefmpcsav,sizeof(double)*memmpc_);
+	memcpy(labmpc,labmpcsav,sizeof(char)*20*nmpc);
+	memcpy(ikmpc,ikmpcsav,sizeof(ITG)*nmpc);
+	memcpy(ilmpc,ilmpcsav,sizeof(ITG)*nmpc);
+      }
+      SFREE(nodempcsav);SFREE(coefmpcsav);SFREE(labmpcsav);
+      SFREE(ikmpcsav);SFREE(ilmpcsav);
+      nodempcsav=NULL;
+
+      /* highest entry in use (needed for the restart file) */
+
+      mpcend=0;
+      for(i=0;i<nmpc;i++){
+	for(k=ipompc[i];k!=0;k=nodempc[3*k-1]){
+	  if(k>mpcend) mpcend=k;
+	}
+      }
+    }
+
     /* check whether refinement was active */
 
     if(irefineloop>0){irefineloop++;}
@@ -1987,23 +2064,6 @@ int main(int argc,char *argv[])
 
 	continue;
 	//      }
-    }
-
-    /* restoring the undecascaded MPC's (see above) */
-
-    if(nodempcsav!=NULL){
-      if(nmpc==nmpcsav){
-	memmpc_=memmpcsav;mpcfree=mpcfreesav;maxlenmpc=maxlenmpcsav;
-	mpcend=mpcendsav;
-	RENEW(nodempc,ITG,3*memmpc_);
-	memcpy(nodempc,nodempcsav,sizeof(ITG)*3*memmpc_);
-	RENEW(coefmpc,double,memmpc_);
-	memcpy(coefmpc,coefmpcsav,sizeof(double)*memmpc_);
-	memcpy(labmpc,labmpcsav,20*nmpc);
-	icascade=2;
-      }
-      SFREE(nodempcsav);SFREE(coefmpcsav);SFREE(labmpcsav);
-      nodempcsav=NULL;coefmpcsav=NULL;labmpcsav=NULL;
     }
 
     /* reset tempuserflag */

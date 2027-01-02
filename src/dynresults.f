@@ -80,18 +80,11 @@ c            vold(ndirboun(i),nodeboun(i))=fixed_disp
          enddo
 !     
 !     inserting the mpc information
-!     the parameter incrementalmpc indicates whether the
-!     incremental displacements enter the mpc or the total 
-!     displacements (incrementalmpc=0)
+!     all MPC's are linear, as in the eigenmodes (cf. dyna.c):
+!     the total displacements enter the mpc (a nonhomogeneous term is
+!     a SPC)
 !     
          do i=1,nmpc
-            if((labmpc(i)(1:20).eq.'                    ').or.
-     &           (labmpc(i)(1:6).eq.'CYCLIC').or.
-     &           (labmpc(i)(1:9).eq.'SUBCYCLIC')) then
-               incrementalmpc=0
-            else
-               incrementalmpc=1
-            endif
             ist=ipompc(i)
             node=nodempc(1,ist)
             ndir=nodempc(2,ist)
@@ -104,22 +97,13 @@ c            vold(ndirboun(i),nodeboun(i))=fixed_disp
             fixed_disp=0.d0
             if(index.ne.0) then
                do
-                  if(incrementalmpc.eq.0) then
-                     fixed_disp=fixed_disp-coefmpc(index)*
-     &                    v(nodempc(2,index),nodempc(1,index))
-                  else
-                     fixed_disp=fixed_disp-coefmpc(index)*
-     &                    (v(nodempc(2,index),nodempc(1,index))-
-     &                    vold(nodempc(2,index),nodempc(1,index)))
-                  endif
+                  fixed_disp=fixed_disp-coefmpc(index)*
+     &                 v(nodempc(2,index),nodempc(1,index))
                   index=nodempc(3,index)
                   if(index.eq.0) exit
                enddo
             endif
             fixed_disp=fixed_disp/coefmpc(ist)
-            if(incrementalmpc.eq.1) then
-               fixed_disp=fixed_disp+vold(ndir,node)
-            endif
             v(ndir,node)=fixed_disp
 c            vold(ndir,node)=fixed_disp
          enddo
@@ -271,19 +255,12 @@ c            vold(ndirboun(i),nodeboun(i))=fixed_disp
          enddo
 !     
 !     inserting the mpc information
-!     the parameter incrementalmpc indicates whether the
-!     incremental displacements enter the mpc or the total 
-!     displacements (incrementalmpc=0)
+!     all MPC's are linear, as in the eigenmodes (cf. dyna.c):
+!     the total displacements enter the mpc (a nonhomogeneous term is
+!     a SPC)
 !     
          do j=1,nmdmpc
             i=imdmpc(j)
-            if((labmpc(i)(1:20).eq.'                    ').or.
-     &           (labmpc(i)(1:6).eq.'CYCLIC').or.
-     &           (labmpc(i)(1:9).eq.'SUBCYCLIC')) then
-               incrementalmpc=0
-            else
-               incrementalmpc=1
-            endif
             ist=ipompc(i)
             node=nodempc(1,ist)
             ndir=nodempc(2,ist)
@@ -296,22 +273,13 @@ c            vold(ndirboun(i),nodeboun(i))=fixed_disp
             fixed_disp=0.d0
             if(index.ne.0) then
                do
-                  if(incrementalmpc.eq.0) then
-                     fixed_disp=fixed_disp-coefmpc(index)*
-     &                    v(nodempc(2,index),nodempc(1,index))
-                  else
-                     fixed_disp=fixed_disp-coefmpc(index)*
-     &                    (v(nodempc(2,index),nodempc(1,index))-
-     &                    vold(nodempc(2,index),nodempc(1,index)))
-                  endif
+                  fixed_disp=fixed_disp-coefmpc(index)*
+     &                 v(nodempc(2,index),nodempc(1,index))
                   index=nodempc(3,index)
                   if(index.eq.0) exit
                enddo
             endif
             fixed_disp=fixed_disp/coefmpc(ist)
-            if(incrementalmpc.eq.1) then
-               fixed_disp=fixed_disp+vold(ndir,node)
-            endif
             v(ndir,node)=fixed_disp
 c            vold(ndir,node)=fixed_disp
          enddo

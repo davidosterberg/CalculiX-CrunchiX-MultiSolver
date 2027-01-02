@@ -289,6 +289,14 @@ c               if(c1.lt.1.d-20) then
             enddo
             coefmpc(index)=-nkn
 !
+!           beams and shells: storing the angle node in the label; it
+!           is needed if the rotation is prescribed or loaded again in
+!           a later step (cf. meanrotnodes.f)
+!
+            if(label(8:9).eq.'BS') then
+               write(labmpc(nmpc)(10:20),'(i11)') nodevector
+            endif
+!
 !     assigning the degrees of freedom
 !
             j=0

@@ -22,7 +22,8 @@
      &     mpcfree,inotr,trab,ntrans,ikboun,ilboun,ikmpc,ilmpc,nk_,
      &     co,labmpc,boun_flag,typeboun,istat,n,iline,ipol,
      &     inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,iperturb,
-     &     iaxial,ipoinpc,vold,mi,iamplitudedefault,namtot,ier,itied)
+     &     iaxial,ipoinpc,vold,mi,iamplitudedefault,namtot,ier,itied,
+     &     ne2boun,iponoel2dmax)
 !     
 !     reading the input deck: *BOUNDARY
 !     
@@ -48,7 +49,8 @@
      &     iline,ipol,inl,ipoinp(2,*),inp(3,*),nam_,namtot,namtot_,
      &     namta(3,*),idelay,nmethod,iperturb(*),lc,iaxial,ipoinpc(0:*),
      &     ktrue,mi(*),iglobstep,iamplitudedefault,ier,nmpclist,impcspc,
-     &     idspc,nother,nothermin,itied
+     &     idspc,nother,nothermin,itied,ne2boun(2,*),
+     &     iponoel2dmax
 !     
       real*8 xboun(*),bounval,coefmpc(*),trab(7,*),co(3,*),amta(2,*),
      &     vold(0:mi(2),*),a,b,c,dd,d1,d2,temp1,temp2,gradient    
@@ -253,6 +255,14 @@
           nboun=nbounnew
           kflag=2
           call isortii(ikboun,ilboun,nboun,kflag)
+!     
+!     the SPC's prescribing the mean rotations of shells were removed
+!     as well: their indices are not valid any more
+!     
+          do j=1,iponoel2dmax
+            ne2boun(1,j)=0
+            ne2boun(2,j)=0
+          enddo
         elseif(textpart(i)(1:6).eq.'OP=NEW') then
           write(*,*)
      &         '*INFO reading *BOUNDARY: OP=NEW only makes sense'
