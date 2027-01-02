@@ -170,7 +170,11 @@
             endif
          endif
 !
-         if(stx(4,1,nelem).gt.0.d0) temax=max(te,temax)
+!        a spring under pressure has a natural period; a tied spring
+!        (elcon(3,1,imat)=4) has the same period in tension
+!
+         if((stx(4,1,nelem).gt.0.d0).or.
+     &        (int(elcon(3,1,imat)).eq.4)) temax=max(te,temax)
 !     
       enddo                     ! loop over the contact elements
 !     

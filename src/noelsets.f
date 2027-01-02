@@ -247,7 +247,7 @@
               write(*,*) '         set ',
      &             set(iset)(1:index(set(iset),' ')-2),' > ne;'
               write(*,*) '         replaced by ne'
-              ialset(nalset+2)=nk
+              ialset(nalset+2)=ne
             elseif(ialset(nalset+3).le.0) then
               write(*,*) '*ERROR reading *NSET/ELSET: increment in'
               write(*,*) '       set ',

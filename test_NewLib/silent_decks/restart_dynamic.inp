@@ -1,0 +1,13 @@
+** Second run: sudden force of 10 N in total on the end of the bar of restart_static.
+** U1 of node 11 in the first increment: 4.049273E-4 mm with the patch, 2.806056E-4 without
+** it (see README.md).
+** The numbers have no decimal point because of a GCC bug on Windows (see README.md).
+*RESTART, READ
+*STEP, INC=1000
+*DYNAMIC, DIRECT
+192724822e-15, 385449645e-14
+*CLOAD
+NTIP, 1, 25e-1
+*NODE PRINT, NSET=NTIP, FREQUENCY=1
+U
+*END STEP

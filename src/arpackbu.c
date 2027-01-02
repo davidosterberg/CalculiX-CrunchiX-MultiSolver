@@ -424,9 +424,14 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
 	    islavquadel,aut,irowt,jqt,&mortartrafoflag,
 	    &intscheme,physcon,dam,damn,iponoel);}
   else{
+
+    /* the thermal strain of the previous step belongs to the initial
+       state: t1old as initial and as current temperature gives the
+       material data at that temperature, but no thermal strain */
+
     results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,
 	    stx,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
-	    ielorien,norien,orab,ntmat_,t0,t1old,ithermal,
+	    ielorien,norien,orab,ntmat_,t1old,t1old,ithermal,
 	    prestr,iprestr,filab,eme,emn,een,iperturb,
 	    f,fn,nactdof,&iout,qa,vold,b,nodeboun,
 	    ndirboun,xboun,nboun,ipompc,
@@ -1004,7 +1009,7 @@ arpackbu_restart:
       results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,
 	      stx,elcon,
 	      nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,
-	      norien,orab,ntmat_,t0,t1old,ithermal,
+	      norien,orab,ntmat_,t1old,t1old,ithermal,
 	      prestr,iprestr,filab,eme,emn,een,iperturb,
 	      f,fn,nactdof,&iout,qa,vold,&z[lint],
 	      nodeboun,ndirboun,xboun,nboun,ipompc,

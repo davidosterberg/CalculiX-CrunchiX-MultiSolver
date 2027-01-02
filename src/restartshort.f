@@ -22,13 +22,14 @@
      &     set,meminset,rmeminset,jobnamec,irestartstep,icntrl,ithermal,
      &     nener,nstate_,ntie,nslavs,nkon,mcs,nprop,mortar,
      &     ifacecount,nintpoint,infree,nef,mpcend,nheading_,network,
-     &     nfc,ndc,iprestr,ndmat_)
+     &     nfc,ndc,iprestr,ndmat_,ipdyn)
 !     
 !     istartset := meminset
 !     iendset := rmeminset
 !     
       implicit none
 !     
+      character*8,dimension(:),allocatable::lakon
       character*80 version
       character*81 set(*)
       character*132 fnrstrt,jobnamec(*)
@@ -40,7 +41,7 @@
      &     i,j,k,ipos,icntrl,nener,irestartstep,im0,im1,im2,mem,iact,
      &     istat,nkon,nlabel,iplas,ithermal(*),nstate_,iprestr,
      &     mcs,ntie,nbody,nslavs,ifacecount,iversion,nef,mpcend,
-     &     maxlenmpc,nheading_,network,nfc,ndc,ndmat_
+     &     maxlenmpc,nheading_,network,nfc,ndc,ndmat_,ipdyn
 !     
       if(icntrl.eq.0) then
 !     
@@ -373,7 +374,13 @@
               exit
             endif
           enddo
-          if(k.gt.nset) cycle
+          if(k.gt.nset) then
+!     
+!     entry outside any set: skip its record
+!     
+            read(15)
+            cycle
+          endif
         endif
         mem=mem+1
         im2=im1
@@ -402,6 +409,31 @@
       do k=1,nset
         meminset(k)=-meminset(k)
       enddo
+!     
+!     number of integration points needed by *DYNAMIC: for the initial
+!     accelerations C3D8R, C3D20R and C3D4 are fully integrated, cf.
+!     intscheme=1 in e_c3d.f; the file may have been written after a
+!     static step, i.e. with fewer points
+!     
+!     skipping heading, co, kon and ipkon
+!     
+      do i=1,4
+        read(15)
+      enddo
+      allocate(lakon(ne))
+      read(15)(lakon(i),i=1,ne)
+!     
+      ipdyn=mi(1)
+      do i=1,ne
+        if(lakon(i)(1:5).eq.'C3D8R') then
+          ipdyn=max(ipdyn,8)
+        elseif(lakon(i).eq.'C3D20R  ') then
+          ipdyn=max(ipdyn,27)
+        elseif(lakon(i)(1:4).eq.'C3D4') then
+          ipdyn=max(ipdyn,4)
+        endif
+      enddo
+      deallocate(lakon)
 !     
       close(15)
 !     

@@ -150,9 +150,13 @@ c        write(*,*) 'calcstabletimeincvol ',nelem
 !     
         if(lakonl(1:2).ne.'ES') then
 !     
-!     orientation is not important for the wave speed
+!     the largest wave speed does not depend on the orientation, but
+!     the storage of the constants does: resultsmech has already
+!     rotated them, and after a rotation there are 21 instead of 9.
+!     With iorien.ne.0 materialdata_me checks which of both applies
+!     (for istiff=1 it does not use the orientation itself)
 !     
-          iorien=0
+          iorien=1
 !     
           if(nelcon(1,imat).lt.0) then
             ihyper=1

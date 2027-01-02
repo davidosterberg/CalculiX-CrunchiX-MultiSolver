@@ -67,7 +67,8 @@
      &     nshcon(*),ncocon(*),ics(*),infree(*),i,ipos,ikdc(*),
      &     nener,irestartstep,istat,iprestr,irstrt(*),
      &     maxlenmpc,mcs,mpcend,ntie,ibody(*),nbody,nslavs,nef,
-     &     ne2boun(*),memmpc_,network,nevdamp_,ndmat_,ndmcon(*)
+     &     ne2boun(*),memmpc_,network,nevdamp_,ndmat_,ndmcon(*),
+     &     mialloc,mifile
 !     
       real*8 co(*),xboun(*),coefmpc(*),xforc(*),xload(*),elcon(*),
      &     rhcon(*),alcon(*),alzero(*),plicon(*),plkcon(*),orab(*),
@@ -78,6 +79,11 @@
      &     qaold(2),physcon(*),ctrl(*),cs(*),fmpc(*),xbody(*),coeffc(*),
      &     xbodyold(*),prop(*),vel(*),velo(*),veloo(*),edc(*),xmodal(*),
      &     dmcon(*),dam(*)
+!     
+!     number of integration points for which memory was allocated
+!     (cf. allocation.f); it may exceed the number in the file
+!     
+      mialloc=mi(1)
 !     
       ipos=index(jobnamec(1),char(0))
       fnrstrt(1:ipos-1)=jobnamec(1)(1:ipos-1)
@@ -218,6 +224,9 @@
 !     
       enddo
 !     
+      mifile=mi(1)
+      mi(1)=max(mialloc,mifile)
+!     
 !     sets
 !     
       read(15)(set(i),i=1,nset)
@@ -294,7 +303,8 @@
 !     
 !     prestress
 !     
-      if(iprestr.gt.0) read(15) (prestr(i),i=1,6*mi(1)*ne)
+      if(iprestr.gt.0)
+     &     call restartreadgp(prestr,6,mifile,mi(1),ne)
 !     
 !     labels
 !     
@@ -312,7 +322,7 @@
       if(ndmat_.gt.0) then
         read(15)(dmcon(i),i=1,(ndmat_+1)*ntmat_*nmat)
         read(15)(ndmcon(i),i=1,2*nmat)
-        read(15)(dam(i),i=1,mi(1)*ne)
+        call restartreadgp(dam,1,mifile,mi(1),ne)
       endif
 !     
 !     density
@@ -451,20 +461,22 @@
 !     
 !     integration point variables
 !     
-      read(15)(sti(i),i=1,6*mi(1)*ne)
-      read(15)(eme(i),i=1,6*mi(1)*ne)
+      call restartreadgp(sti,6,mifile,mi(1),ne)
+      call restartreadgp(eme,6,mifile,mi(1),ne)
       if(nener.eq.1) then
         if(mortar.ne.1) then
-          read(15)(ener(i),i=1,2*mi(1)*(ne+nslavs))
+          call restartreadgp(ener,2,mifile,mi(1),ne+nslavs)
         else
-          read(15)(ener(i),i=1,2*mi(1)*ne)
+          call restartreadgp(ener,2,mifile,mi(1),ne)
         endif
       endif
       if(nstate_.gt.0)then
         if(mortar.ne.1) then
-          read(15)(xstate(i),i=1,nstate_*mi(1)*(ne+nslavs))
+          call restartreadgp(xstate,nstate_,mifile,mi(1),
+     &         ne+nslavs)
         else
-          read(15)(xstate(i),i=1,nstate_*mi(1)*(ne+nintpoint))
+          call restartreadgp(xstate,nstate_,mifile,mi(1),
+     &         ne+nintpoint)
         endif
       endif
 !     
@@ -494,4 +506,21 @@
  15   write(*,*) '*ERROR reading *RESTART,READ: could not open file ',
      &     fnrstrt
       call exit(201)
+      end
+!     
+!     reads one integration point field: the file has mifile points
+!     per element, the field mialloc>=mifile; the other points keep
+!     the zero from the allocation, as in a run without restart
+!     
+      subroutine restartreadgp(field,n,mifile,mialloc,ne)
+!     
+      implicit none
+!     
+      integer n,mifile,mialloc,ne,i,j,k
+!     
+      real*8 field(n,mialloc,*)
+!     
+      read(15)(((field(i,j,k),i=1,n),j=1,mifile),k=1,ne)
+!     
+      return
       end

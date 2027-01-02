@@ -1,0 +1,87 @@
+**
+** wave_speed.inp: three separate free cubes of 10 mm (C3D8), explicit dynamics,
+** units mm, N, s, tonne. ccx prints the wave speed of each material and the
+** first time increment. By hand:
+**
+** material 1, orthotropic, D1212 different from D2323, no orientation:
+**   the fastest wave runs along (1,1,0) with
+**   rho*c**2 = (D1111+D1122)/2 + D1212 = (100000+20000)/2 + 90000 = 150000
+**   c = sqrt(150000/2.E-9) = 8660254
+** material 2, orthotropic, stiff direction 45 degrees between x and y:
+**   the fastest wave runs along the stiff direction,
+**   c = sqrt(D1111/rho) = sqrt(138000/1.6E-9) = 9287088
+**   (a rotation of the material does not change it)
+** material 3, isotropic steel with orthotropic expansion, no temperature:
+**   c = sqrt(E*(1-nu)/((1+nu)*(1-2*nu)*rho)) = 6000980
+** time increment: 0.8/1.3*critom*0.9*h/(2*c), h=10, critom=1.91722,
+**   the fastest material (2) decides: 5.716781E-07
+**
+** ccx 2.22 and 2.24 print 7071068 for material 1 (D1212 and D2323 are
+** exchanged), 5711668 for material 2 (rotated constants are read as if they
+** were not rotated). For material 3 constants 10 to 21 are never written: the
+** result depends on what the memory holds, 6008935 with one build of 2.24 (left
+** over from material 2), 6000980 with 2.22 on Windows.
+**
+*NODE,NSET=NALL
+1,0.,0.,0.
+2,10.,0.,0.
+3,10.,10.,0.
+4,0.,10.,0.
+5,0.,0.,10.
+6,10.,0.,10.
+7,10.,10.,10.
+8,0.,10.,10.
+11,20.,0.,0.
+12,30.,0.,0.
+13,30.,10.,0.
+14,20.,10.,0.
+15,20.,0.,10.
+16,30.,0.,10.
+17,30.,10.,10.
+18,20.,10.,10.
+21,40.,0.,0.
+22,50.,0.,0.
+23,50.,10.,0.
+24,40.,10.,0.
+25,40.,0.,10.
+26,50.,0.,10.
+27,50.,10.,10.
+28,40.,10.,10.
+*ELEMENT,TYPE=C3D8,ELSET=E1
+1,1,2,3,4,5,6,7,8
+*ELEMENT,TYPE=C3D8,ELSET=E2
+2,11,12,13,14,15,16,17,18
+*ELEMENT,TYPE=C3D8,ELSET=E3
+3,21,22,23,24,25,26,27,28
+*ORIENTATION,NAME=OR45
+1.,1.,0.,-1.,1.,0.
+*MATERIAL,NAME=SHEAR12
+*ELASTIC,TYPE=ORTHO
+100000.,20000.,100000.,20000.,20000.,60000.,90000.,20000.,
+20000.
+*DENSITY
+2.E-9
+*MATERIAL,NAME=FIBRE45
+*ELASTIC,TYPE=ORTHO
+138000.,5600.,12800.,5600.,5900.,12800.,5000.,5000.,
+3500.
+*DENSITY
+1.6E-9
+*MATERIAL,NAME=STEEL
+*ELASTIC
+210000.,0.3
+*EXPANSION,TYPE=ORTHO
+1.E-5,2.E-5,3.E-5
+*DENSITY
+7.85E-9
+*SOLID SECTION,ELSET=E1,MATERIAL=SHEAR12
+*SOLID SECTION,ELSET=E2,MATERIAL=FIBRE45,ORIENTATION=OR45
+*SOLID SECTION,ELSET=E3,MATERIAL=STEEL
+*INITIAL CONDITIONS,TYPE=TEMPERATURE
+NALL,0.
+*STEP,NLGEOM,INC=1000
+*DYNAMIC,EXPLICIT
+1.E-6,1.E-5
+*NODE PRINT,NSET=NALL,FREQUENCY=1000
+U
+*END STEP

@@ -1,0 +1,79 @@
+**
+** Largest wave speed of a material which is stiff along global y
+** (units mm, N, s, tonne)
+**
+** Free block of 2x2x2 C3D8 elements, edge h=10, step force on the
+** face y=0, *DYNAMIC,EXPLICIT, one thread. All Poisson ratios are
+** zero, so by hand (rho=2.E-9):
+**
+**   along x: rho*c**2=E1= 50000   c= 5.0E6
+**   along y: rho*c**2=E2=200000   c=10.0E6   (largest)
+**
+** Near x the speed decreases in every direction (at 18 degrees towards
+** y: rho*c**2=45800), so x is a local maximum, and a search which
+** starts at x and only climbs stops there.
+**
+** Stable increment: 0.8/1.3*1.917220*0.9*h/(2*c)
+**
+**                        wave speed    increment
+**   correct                 1.0E7      5.309225E-7
+**   CalculiX 2.22-2.24      5.0E6      1.061845E-6  -> displacements NaN,
+**                                                  exit code 0
+**
+** Check: interchange the axes 1 and 2 (E1=200000, E2=50000, force on
+** the face x=0 in x): the same body, and every version runs correctly.
+**
+*NODE,NSET=NALL
+1,0,0,0
+2,10,0,0
+3,20,0,0
+4,0,10,0
+5,10,10,0
+6,20,10,0
+7,0,20,0
+8,10,20,0
+9,20,20,0
+10,0,0,10
+11,10,0,10
+12,20,0,10
+13,0,10,10
+14,10,10,10
+15,20,10,10
+16,0,20,10
+17,10,20,10
+18,20,20,10
+19,0,0,20
+20,10,0,20
+21,20,0,20
+22,0,10,20
+23,10,10,20
+24,20,10,20
+25,0,20,20
+26,10,20,20
+27,20,20,20
+*ELEMENT,TYPE=C3D8,ELSET=EALL
+1,1,2,5,4,10,11,14,13
+2,2,3,6,5,11,12,15,14
+3,4,5,8,7,13,14,17,16
+4,5,6,9,8,14,15,18,17
+5,10,11,14,13,19,20,23,22
+6,11,12,15,14,20,21,24,23
+7,13,14,17,16,22,23,26,25
+8,14,15,18,17,23,24,27,26
+*NSET,NSET=FACE
+1,2,3,10,11,12,19,20,21
+*MATERIAL,NAME=FIBRE
+*ELASTIC,TYPE=ENGINEERING CONSTANTS
+50000.,200000.,10000.,0.,0.,0.,5000.,5000.
+5000.
+*DENSITY
+2.E-9
+*SOLID SECTION,ELSET=EALL,MATERIAL=FIBRE
+*STEP,INC=1000000,NLGEOM
+*DYNAMIC,EXPLICIT
+1.E-7,1.E-3
+*CLOAD
+FACE,2,1.
+*NODE PRINT,NSET=NALL,FREQUENCY=1000000
+U
+*END STEP

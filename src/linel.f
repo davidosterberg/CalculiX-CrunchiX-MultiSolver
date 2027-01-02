@@ -87,6 +87,9 @@ c        if((ithermal(1).eq.0).or.(nalcon(1,imat).le.1)) then
           stiff(7)=um
           stiff(8)=um
           stiff(9)=um
+          do i=10,21
+            stiff(i)=0.d0
+          enddo
           mattyp=2
         elseif(nalcon(1,imat).gt.1) then
 !     
