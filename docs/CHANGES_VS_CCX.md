@@ -325,11 +325,17 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
-Ten more corrections are taken from the
+Twelve more corrections are taken from the
 [patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
 the numbers are those of its patches, whose pages name who found each problem.
 They are checked by `test_NewLib/run_silent_decks_test.py`:
 
+- 05: with PaStiX, `*UNCOUPLED TEMPERATURE-DISPLACEMENT` with an unsymmetric
+  matrix (contact friction, network elements) stopped or gave wrong results
+  (`pastix.c`; also in `cmake/compat/pastix/v6.4.0`, as the next ones). The test
+  shows this only in a build with PaStiX.
+- 06 ([PR #352](https://github.com/Dhondtguido/CalculiX/pull/352)): with PaStiX,
+  memory was lost at each change to double precision. Not checked by the test.
 - 08: `*COMPLEX FREQUENCY,CORIOLIS` missed frequencies or gave values which are
   no solution. All of them now come from one LAPACK call (`coriolissolve.f`).
 - 11 ([#164](https://github.com/Dhondtguido/CalculiX/issues/164)): a support
@@ -363,6 +369,15 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   `allocation.f`).
 - 50: `SOLVER=MATRIXSTORAGE,GLOBAL=NO` could store the mass matrix in global
   axes, but the stiffness matrix in local axes (`matrixstorage.c`).
+
+The interface for an unmodified PaStiX 6 (`cmake/compat/pastix/v6.4.0/pastix.c`)
+has two more corrections, tested with PaStiX 6.5:
+
+- It calculates the residual of each solution. PaStiX does not report a failed
+  refinement, and the wrong solution was used, for instance in `test/load1.inp`.
+  Now the equations are solved again in double precision; if the result is still
+  inaccurate there is a warning.
+- It starts MPI if PaStiX was built with it; otherwise the calculation stopped.
 
 Three upstream crashes are corrected, checked by `test_NewLib/run_crashes_test.py`:
 

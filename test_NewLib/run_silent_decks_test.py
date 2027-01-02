@@ -61,6 +61,19 @@ def close(actual, expected, tolerance, what):
         f"{what}: {actual}, expected {expected}"
 
 
+def merged_matrix(ccx):
+    """Patch 05: unsymmetric *UNCOUPLED TEMPERATURE-DISPLACEMENT (PaStiX)."""
+    for name, force in (("two_cubes_friction", -22860.),
+                        ("two_cubes_silent", -29436.3)):
+        dat = results(ccx, name)[1]
+        close(numbers(dat.split("total force")[-1].split("\n\n")[1])[-1],
+              force, 1e-4, name)
+    dat = results(ccx, "four_cubes_gas")[1]
+    for number, value in ((903, 278.4615), (905, 258.5799), (907, 240.2276),
+                          (909, 223.2870)):
+        close(node(dat, number)[-1][0], value, 1e-5, f"gas, node {number}")
+
+
 def coriolis(ccx):
     """Patch 08: all frequencies of *COMPLEX FREQUENCY,CORIOLIS."""
     for name, expected in (("coriolis_twins", (970., 1030., 1170., 1230.)),
@@ -242,8 +255,8 @@ def matrix_storage(ccx):
                           1e-9, f"{name}.mas")
 
 
-TESTS = (coriolis, truss_supports, section_flux, cfd_threads, wave_speed,
-         elset_end, heated_buckling, contact_increment, restart_dynamic,
+TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
+         wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
          matrix_storage)
 
 
