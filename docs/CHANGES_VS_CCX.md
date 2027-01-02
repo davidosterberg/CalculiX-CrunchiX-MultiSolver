@@ -325,7 +325,7 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
-Eight more corrections are taken from the
+Ten more corrections are taken from the
 [patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
 the numbers are those of its patches, whose pages name who found each problem.
 They are checked by `test_NewLib/run_silent_decks_test.py`:
@@ -335,6 +335,14 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
 - 11 ([#164](https://github.com/Dhondtguido/CalculiX/issues/164)): a support
   displacement of a truss which changed in a later step went to another node
   (`gen3dtruss.f`).
+- 21 ([#70](https://github.com/Dhondtguido/CalculiX/issues/70)):
+  `*SECTION PRINT` with FLUX stopped if the conductivity was orthotropic or
+  anisotropic. It now uses the full conductivity and the orientation
+  (`printoutface.f`, `resultsprint.f`). Composite shells with such layers are
+  not supported and stop with a message.
+- 28: `*CFD` with several threads gave other residuals and iteration numbers in
+  every run; compressible flow with equations or cyclic symmetry could also
+  give wrong velocities and pressures (`applybounfem.f`, `calcdev.f`).
 - 29: the time increment of `*DYNAMIC,EXPLICIT` with orthotropic or anisotropic
   materials was wrong, and the results could be NaN. The correct increment can
   be smaller than before (`anisomaxwavspd.f`, `calcstabletimeincvol.f`,

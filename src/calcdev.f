@@ -28,6 +28,10 @@
       real*8 v(nk,0:mi(2)),vold(0:mi(2),*),vcon(nk,0:mi(2)),vmax(0:6),
      &     vconmax(0:6),sum1,sum2
 !
+!     sum1, sum2, vconmax and vmax are common to all threads: outside
+!     the loops they are changed by one thread only, while the others
+!     wait (omp single)
+!
       vmax=0.d0
       vconmax=0.d0
       sum1=0.d0
@@ -41,10 +45,14 @@
             sum1=sum1+vcon(i,j)**2
          end do
 !$omp end do
+!$omp single
          vconmax(j)=vconmax(j)+sum1
+!$omp end single
       end do
 !
+!$omp single
       sum1=0.d0
+!$omp end single
       if(iexplicit.eq.1) then
 !$omp do reduction(+:sum1)
          do i=1,nk
@@ -62,30 +70,38 @@
          end do
 !$omp end do
       end if
+!$omp single
       vconmax(4)=vconmax(4)+sum1
-!
       sum1=0.d0
+!$omp end single
+!
       do k=0,4
 !$omp do reduction(+:sum1)
          do i=1,nk
             sum1=sum1+v(i,k)**2
          end do
 !$omp end do
+!$omp single
          vmax(k)=vmax(k)+sum1
+!$omp end single
       end do
 !
       if(iturbulent.ne.0) then
          do l=5,6
+!$omp single
             sum1=0.d0
             sum2=0.d0
+!$omp end single
 !$omp do reduction(+:sum1,sum2)
             do i=1,nk
                sum1=sum1+vcon(i,l)**2
                sum2=sum2+v(i,l)**2
             enddo
 !$omp end do
+!$omp single
             vconmax(l)=vconmax(l)+sum1
             vmax(l)=vmax(l)+sum2
+!$omp end single
          enddo
       endif
 !
