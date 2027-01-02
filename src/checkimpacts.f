@@ -134,8 +134,16 @@
 !     Persistent Contact
 !     
             if(r_rel.gt.(-0.9d0*maxdecay))then
-               sizemaxinc=max(fact*temax/tper,1.01d0*dtheta)
-               sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
+               if(temax.gt.0.d0) then
+                  sizemaxinc=max(fact*temax/tper,1.01d0*dtheta)
+                  sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
+               else
+!
+!                 no contact spring carries a force (open gap): there
+!                 is no natural period, only limit the growth
+!
+                  sizemaxinc=1.01d0*dtheta
+               endif
             else
                sizemaxinc=max(temax/tper/10.d0,0.5d0*dtheta)
                istab=1
@@ -170,8 +178,16 @@
 !     Persistent Contact
 !     
             if(r_rel.gt.(-0.9d0*maxdecay))then
-               sizemaxinc=min(fact*temax/tper,1.1d0*dtheta)
-               sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
+               if(temax.gt.0.d0) then
+                  sizemaxinc=min(fact*temax/tper,1.1d0*dtheta)
+                  sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
+               else
+!
+!                 no contact spring carries a force (open gap): there
+!                 is no natural period, only limit the growth
+!
+                  sizemaxinc=1.1d0*dtheta
+               endif
             else
                sizemaxinc=max(temax/tper/10.d0,0.5d0*dtheta)
                istab=1
