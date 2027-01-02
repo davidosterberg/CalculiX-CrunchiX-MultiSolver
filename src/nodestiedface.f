@@ -25,14 +25,14 @@
       implicit none
 !
       character*1 kind
-      character*8 lakon(*),shell
+      character*8 lakon(*)
       character*81 tieset(3,*),slavset,set(*)
 !
       integer ntie,nset,istartset(*),iendset(*),ialset(*),ifree,
      &  ipkon(*),kon(*),node,ifaceslave(*),i,j,k,l,
      &  ifaceq(8,6),ifacet(6,4),ilength,id,ncone,
      &  ifacew1(4,5),ifacew2(8,5),nelem,jface,indexe,
-     &  nnodelem,nface,nope,nodef(8),iloc(8),
+     &  nnodelem,nface,nope,nodef(8),
      &  ifield(*),istartfield(*),iendfield(*),nconf
 !
 !     nodes per face for hex elements
@@ -94,23 +94,12 @@ c         enddo
             indexe=ipkon(nelem)
             if(indexe.lt.0) cycle
 !
-!           native shell elements are not expanded: the nodes of the
-!           face are nodes of the shell itself. The faces are numbered
-!           as for the other shells, cf. face2dnodes.f
-!
-            shell=' '
-            if(lakon(nelem)(1:1).eq.'S') then
-               shell=lakon(nelem)
-            elseif(lakon(nelem)(1:5).eq.'US3') then
-               shell='S3'
-            elseif(lakon(nelem)(1:5).eq.'US45') then
-               shell='S4'
-            endif
+!           native shell elements are not expanded
 !
             nface=0
-            if(shell.ne.' ') then
-               call face2dnodes(shell,kon(indexe+1),jface,nnodelem,
-     &              nodef,iloc)
+            call nativeshellface(lakon(nelem),kon(indexe+1),jface,
+     &           nnodelem,nodef)
+            if(nnodelem.ge.0) then
                if(nnodelem.eq.0) then
                   write(*,*) '*ERROR in nodestiedface: element ',nelem
                   write(*,*) '       in the slave surface of *TIE ',

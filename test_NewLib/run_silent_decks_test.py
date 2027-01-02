@@ -488,7 +488,7 @@ U
 
 
 def native_shell_tie(ccx):
-    """*TIE with slave faces on native shells (US3, US45, S3, S4)."""
+    """*TIE with faces on native shells (US3, US45, S3, S4)."""
     us3 = (DECKS / "tie_native_shell.inp").read_text()
 
     def replace(deck, pattern, text):
@@ -516,11 +516,17 @@ def native_shell_tie(ccx):
                                  ("US45", us45, quads),
                                  ("S3", mitc(us3, "S3"), triangles),
                                  ("S4", mitc(us45, "S4"), quads)):
+        # the shell as master: the same result, since the nodes coincide
+        reverse = replace(deck, r"\nSS, MM\n", "\nMM, SS\n")
+        both = "\\n".join((surfaces[0], surfaces[1]))
+        models = [(f"{name}, slave {lines.split()}", surface(deck, lines))
+                  for lines in surfaces]
+        models += [(f"{name}, master {lines.split()}", surface(reverse, lines))
+                   for lines in (*surfaces[:2], both)]
         reference = results(ccx, "nodes",
                             surface(deck, "11\n12\n13\n14", "NODE"))[1]
-        for lines in surfaces:
-            what = f"{name}, faces {lines.split()}"
-            dat = results(ccx, "faces", surface(deck, lines))[1]
+        for what, model in models:
+            dat = results(ccx, "faces", model)[1]
             for number in (5, 11, 13, 15, 16):
                 actual, = node(dat, number)
                 expected, = node(reference, number)
@@ -530,6 +536,22 @@ def native_shell_tie(ccx):
             force = numbers(dat.split("total force")[1].split("\n\n")[1])
             for a, b in zip(force, (-2., 0., -1.), strict=True):
                 assert abs(a - b) < 1e-4, f"{what}: reaction {force}"
+        # a slave node within a master face: the displacements of the corners
+        # are interpolated with the shape functions of the shell
+        x, y = 0.6, 0.3
+        inside = replace(reverse, r"\n7,1,1,1\n", f"\n7,{x},{y},1\n")
+        inside = replace(inside, r"\n6,1,0,1\n", "\n6,0.6,0,1\n")
+        dat = results(ccx, "inside", inside)[1]
+        weights = ((1 - x, x - y, y, 0.) if name in ("US3", "S3") else
+                   ((1 - x) * (1 - y), x * (1 - y), x * y, (1 - x) * y))
+        corners = [node(dat, number)[0] for number in (11, 12, 13, 14)]
+        for i, actual in enumerate(node(dat, 7)[0][:3]):
+            expected = sum(w * c[i] for w, c in zip(weights, corners))
+            assert abs(actual) > 1e-6 and abs(actual - expected) < 1e-7, (
+                f"{name}, node within a face: {actual}, {expected}")
+    edge = replace(us3, r"\nSS, MM\n", "\nMM, SS\n")
+    rejected(ccx, "edge_master", surface(edge, "11, S3"),
+             "cannot be used as master")
     rejected(ccx, "no_face", surface(us3, "11, S6"), "has no face")
     spring = us3.replace("*SOLID SECTION", "*ELEMENT, TYPE=SPRINGA, ELSET=EF\n"
                          "21,15,16\n*SPRING, ELSET=EF\n\n1.\n*SOLID SECTION")

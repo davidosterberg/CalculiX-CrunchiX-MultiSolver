@@ -363,12 +363,13 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   supports in tied nodes can change in later steps. A modal step stops if a force
   acts on a degree of freedom which the modes of `*FREQUENCY` do not contain
   (`checkeigdof.c`).
-- A `*TIE` with a slave face on native shells (`US3`, `US45`, and `S3` and `S4`
-  with `FORM=MITC`) was ignored without a message and the shell stayed free. The
-  nodes of these faces and edges are now tied as in a nodal surface, in the
-  displacements only. Slave faces on other elements without faces, such as
-  springs, stop with a message (`nodestiedface.f`). Master faces on native shells
-  are still ignored without a message.
+- A `*TIE` with a slave or master face on native shells (`US3`, `US45`, and `S3`
+  and `S4` with `FORM=MITC`) was ignored without a message and the parts stayed
+  free. The nodes of these faces, and of edges in a slave surface, are now tied in
+  the displacements, not in the rotations. Edges as master, and elements without
+  faces such as springs, stop with a message (`nativeshellface.f`,
+  `nodestiedface.f`, `allocont.f`, `triangucont.f`, `gentiedmpc.f`). Contact with
+  native shells is not changed.
 - 11 ([#164](https://github.com/Dhondtguido/CalculiX/issues/164)): a support
   displacement of a truss which changed in a later step went to another node
   (`gen3dtruss.f`).

@@ -3,7 +3,8 @@
 ** faces, the other two overhang. The faces were skipped without a message:
 ** the plate was free and moved by 1E12.
 ** run_silent_decks_test.py runs the same model with other native shells, with
-** the edges of the shells and, as a reference, with a nodal slave surface.
+** the edges of the shells, with the shell as master and, as a reference, with a
+** nodal slave surface.
 ** The forces of 2 in X and 1 in Z on the overhang give the base
 ** reactions -2 in X and -1 in Z.
 *NODE, NSET=NALL

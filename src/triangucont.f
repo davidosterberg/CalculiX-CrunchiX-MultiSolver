@@ -129,10 +129,26 @@ c     integer one,ilen,m
 !     
                jface=ialset(j)-10*nelem
 !
+!     ties: native shell elements are not expanded. Both sides have the
+!     same nodes: if both belong to the surface, only one is triangulated
+!
+               nface=0
+               nnodelem=-1
+               if(tieset(1,i)(81:81).eq.'T') then
+                  call nativeshellface(lakon(nelem),kon(indexe+1),
+     &                 jface,nnodelem,nodef)
+                  if((nnodelem.gt.0).and.(jface.eq.2).and.
+     &                 (j.gt.istartset(iright))) then
+                     if(ialset(j-1).eq.ialset(j)-1) cycle
+                  endif
+               endif
+!
 !     for dynamic massless contact: store contact face number
 !     in element label
 !
-               if(lakon(nelem)(4:5).eq.'20') then
+               if(nnodelem.gt.0) then
+                  continue
+               elseif(lakon(nelem)(4:5).eq.'20') then
                   nnodelem=8
                   nface=6
                elseif(lakon(nelem)(4:4).eq.'8') then

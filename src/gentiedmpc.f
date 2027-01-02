@@ -379,7 +379,12 @@ c     write(*,*) '**regular solution'
             jface=koncont(4,itri)-10*nelem
 !     
             indexe=ipkon(nelem)
-            if(lakon(nelem)(4:4).eq.'2') then
+            nface=0
+            call nativeshellface(lakon(nelem),kon(indexe+1),jface,
+     &           nnodelem,nodef)
+            if(nnodelem.gt.0) then
+              continue
+            elseif(lakon(nelem)(4:4).eq.'2') then
               nnodelem=8
               nface=6
             elseif(lakon(nelem)(4:4).eq.'8') then
@@ -746,7 +751,12 @@ c     &                                tietol(1,i)
             jface=koncont(4,itri)-10*nelem
 !     
             indexe=ipkon(nelem)
-            if(lakon(nelem)(4:4).eq.'2') then
+            nface=0
+            call nativeshellface(lakon(nelem),kon(indexe+1),jface,
+     &           nnodelem,nodef)
+            if(nnodelem.gt.0) then
+              continue
+            elseif(lakon(nelem)(4:4).eq.'2') then
               nnodelem=8
               nface=6
             elseif(lakon(nelem)(4:4).eq.'8') then
