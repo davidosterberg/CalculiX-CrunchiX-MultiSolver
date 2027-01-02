@@ -487,13 +487,85 @@ U
         close(u[2] - v[2], -w[1] * r1, 1e-5, "U3")
 
 
+def native_shell_tie(ccx):
+    """*TIE with faces on native shells (US3, US45, S3, S4)."""
+    us3 = (DECKS / "tie_native_shell.inp").read_text()
+
+    def replace(deck, pattern, text):
+        deck, count = re.subn(pattern, text, deck, flags=re.S)
+        assert count == 1, pattern
+        return deck
+
+    def surface(deck, lines, kind="ELEMENT"):
+        return replace(deck, r"(NAME=SS)\n.*?(?=\*)",
+                       rf"\1, TYPE={kind}\n{lines}\n")
+
+    def mitc(deck, name):
+        deck = replace(deck, r"\*USER ELEMENT[^\n]*\n", "")
+        deck = replace(deck, r"TYPE=US\d+", f"TYPE={name}")
+        return replace(deck, r"\*USER SECTION[^\n]*",
+                       "*SHELL SECTION,ELSET=ES,MATERIAL=M,FORM=MITC")
+
+    us45 = replace(us3, r"TYPE=US3,NODES=3,INTEGRATION POINTS=3",
+                   "TYPE=US45,NODES=4,INTEGRATION POINTS=12")
+    us45 = replace(us45, r"TYPE=US3, ELSET=ES\n.*?(?=\*)",
+                   "TYPE=US45, ELSET=ES\n11,11,12,13,14\n12,12,15,16,13\n")
+    triangles = "11, S1\n12, S1", "11, SPOS\n12, SPOS", "11, S3\n12, S4"
+    quads = "11, S1", "11, SPOS", "11, S3\n11, S5"
+    for name, deck, surfaces in (("US3", us3, triangles),
+                                 ("US45", us45, quads),
+                                 ("S3", mitc(us3, "S3"), triangles),
+                                 ("S4", mitc(us45, "S4"), quads)):
+        # the shell as master: the same result, since the nodes coincide
+        reverse = replace(deck, r"\nSS, MM\n", "\nMM, SS\n")
+        both = "\\n".join((surfaces[0], surfaces[1]))
+        models = [(f"{name}, slave {lines.split()}", surface(deck, lines))
+                  for lines in surfaces]
+        models += [(f"{name}, master {lines.split()}", surface(reverse, lines))
+                   for lines in (*surfaces[:2], both)]
+        reference = results(ccx, "nodes",
+                            surface(deck, "11\n12\n13\n14", "NODE"))[1]
+        for what, model in models:
+            dat = results(ccx, "faces", model)[1]
+            for number in (5, 11, 13, 15, 16):
+                actual, = node(dat, number)
+                expected, = node(reference, number)
+                assert max(map(abs, expected)) < 1., f"{name}: reference"
+                for a, b in zip(actual, expected, strict=True):
+                    assert abs(a - b) < 1e-8, f"{what}: {actual}, {expected}"
+            force = numbers(dat.split("total force")[1].split("\n\n")[1])
+            for a, b in zip(force, (-2., 0., -1.), strict=True):
+                assert abs(a - b) < 1e-4, f"{what}: reaction {force}"
+        # a slave node within a master face: the displacements of the corners
+        # are interpolated with the shape functions of the shell
+        x, y = 0.6, 0.3
+        inside = replace(reverse, r"\n7,1,1,1\n", f"\n7,{x},{y},1\n")
+        inside = replace(inside, r"\n6,1,0,1\n", "\n6,0.6,0,1\n")
+        dat = results(ccx, "inside", inside)[1]
+        weights = ((1 - x, x - y, y, 0.) if name in ("US3", "S3") else
+                   ((1 - x) * (1 - y), x * (1 - y), x * y, (1 - x) * y))
+        corners = [node(dat, number)[0] for number in (11, 12, 13, 14)]
+        for i, actual in enumerate(node(dat, 7)[0][:3]):
+            expected = sum(w * c[i] for w, c in zip(weights, corners))
+            assert abs(actual) > 1e-6 and abs(actual - expected) < 1e-7, (
+                f"{name}, node within a face: {actual}, {expected}")
+    edge = replace(us3, r"\nSS, MM\n", "\nMM, SS\n")
+    rejected(ccx, "edge_master", surface(edge, "11, S3"),
+             "cannot be used as master")
+    rejected(ccx, "no_face", surface(us3, "11, S6"), "has no face")
+    spring = us3.replace("*SOLID SECTION", "*ELEMENT, TYPE=SPRINGA, ELSET=EF\n"
+                         "21,15,16\n*SPRING, ELSET=EF\n\n1.\n*SOLID SECTION")
+    rejected(ccx, "spring", surface(spring, "21, S1"),
+             "has no faces which can be tied")
+
+
 TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
          matrix_storage,
          blank_name, sdv_frequency, tabular_contact, first_step_contact,
          beam_held, edge_coupling, plane_tie, common_nodes,
          equations_between_steps, moments_in_steps, mean_rotation_memory,
-         rigid_modal)
+         rigid_modal, native_shell_tie)
 
 
 def main():

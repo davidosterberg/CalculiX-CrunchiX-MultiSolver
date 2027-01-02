@@ -108,7 +108,25 @@
               if(ipkon(nelem).lt.0) cycle
                jface=ialset(j)-10*nelem
 !     
-               if(lakon(nelem)(4:5).eq.'20') then
+!              ties: native shell elements are not expanded
+!
+               if((tieset(1,i)(81:81).eq.'T').and.
+     &            (lakon(nelem)(2:3).ne.'3D')) then
+                  if((jface.le.2).and.((lakon(nelem)(1:5).eq.'US3').or.
+     &                 (lakon(nelem)(1:5).eq.'US45').or.
+     &                 (lakon(nelem)(1:1).eq.'S'))) then
+                     ncont=ncont+2
+                  else
+                     write(*,*) '*ERROR in allocont: face ',jface,
+     &                    ' of element ',nelem
+                     write(*,*) '       in the master surface of *TIE ',
+     &                    tieset(1,i)(1:index(tieset(1,i),' ')-1)
+                     write(*,*) '       cannot be used as master: it'
+                     write(*,*) '       is no face of a solid and no'
+                     write(*,*) '       top or bottom face of a shell'
+                     call exit(201)
+                  endif
+               elseif(lakon(nelem)(4:5).eq.'20') then
                   ncont=ncont+6
                elseif(lakon(nelem)(4:4).eq.'2') then
                   ncont=ncont+8

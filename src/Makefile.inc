@@ -331,6 +331,7 @@ extrapolate_us45.f \
 extsurface.f \
 face2darea.f \
 face2dnodes.f \
+nativeshellface.f \
 faceinfo.f \
 fcrit.f \
 feasibledirections.f \

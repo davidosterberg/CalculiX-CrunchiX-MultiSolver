@@ -92,7 +92,29 @@ c         enddo
             jface=ialset(j)-10*nelem
 !
             indexe=ipkon(nelem)
-            if(lakon(nelem)(4:4).eq.'2') then
+            if(indexe.lt.0) cycle
+!
+!           native shell elements are not expanded
+!
+            nface=0
+            call nativeshellface(lakon(nelem),kon(indexe+1),jface,
+     &           nnodelem,nodef)
+            if(nnodelem.ge.0) then
+               if(nnodelem.eq.0) then
+                  write(*,*) '*ERROR in nodestiedface: element ',nelem
+                  write(*,*) '       in the slave surface of *TIE ',
+     &                 tieset(1,i)(1:index(tieset(1,i),' ')-1)
+                  write(*,*) '       has no face ',jface
+                  call exit(201)
+               endif
+            elseif(lakon(nelem)(2:3).ne.'3D') then
+               write(*,*) '*ERROR in nodestiedface: element ',nelem
+               write(*,*) '       in the slave surface of *TIE ',
+     &              tieset(1,i)(1:index(tieset(1,i),' ')-1)
+               write(*,*) '       has no faces which can be tied;'
+               write(*,*) '       please use a nodal surface'
+               call exit(201)
+            elseif(lakon(nelem)(4:4).eq.'2') then
                nnodelem=8
                nface=6
             elseif(lakon(nelem)(4:4).eq.'8') then
