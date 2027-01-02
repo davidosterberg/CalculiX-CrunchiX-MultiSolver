@@ -834,6 +834,27 @@ c     endif
 !     
          if(newstep.eq.1) xboun(ilboun(id))=xbounact(ilboun(id))
          vold(nodempc(2,index),nodempc(1,index))=0.d0
+      elseif(labmpc(ii)(1:9).eq.'SUBNONLIN') then
+!
+!        linear MPC in which cascade.c substitutes a nonlinear MPC:
+!        the dependent displacement is updated by increments; its
+!        old value has to satisfy the (not decascaded) linear MPC
+!
+         index=ipompc(ii)
+         inode=nodempc(1,index)
+         idir=nodempc(2,index)
+         if(idir.le.mi(2)) then
+            const=0.d0
+            index=nodempc(3,index)
+            do
+               if(index.eq.0) exit
+               const=const-coefmpc(index)*
+     &              vold(nodempc(2,index),nodempc(1,index))
+               index=nodempc(3,index)
+            enddo
+            vold(idir,inode)=const/coefmpc(ipompc(ii))
+         endif
+!
       elseif((labmpc(ii)(1:20).ne.'                    ').and.
      &        (labmpc(ii)(1:10).ne.'PRETENSION').and.
      &        (labmpc(ii)(1:11).ne.'THERMALPRET').and.

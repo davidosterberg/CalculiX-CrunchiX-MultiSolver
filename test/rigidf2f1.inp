@@ -1,0 +1,67 @@
+**
+**   Structure: plane stress plate with a rigid edge.
+**   Test objective: reaction force at the reference node of a rigid
+**                   body in a model with face-to-face contact.
+**
+** One 40 x 40 x 1 plane stress plate (E=1000, nu=0), left edge held.
+** The right edge is a rigid body, REF NODE 90, ROT NODE 91.
+** Imposed u1=0.04 on node 90: strain 0.001, stress 1, so RF1 at node 90 = 40
+** and RF1 at the held nodes = -40.
+** The two small squares on top are a separate contact pair that never closes.
+*NODE, NSET=NALL
+1, 0., -20., 0.
+2, 40., -20., 0.
+3, 40., 20., 0.
+4, 0., 20., 0.
+90, 40., 0., 0.
+91, 40., 0., 0.
+101, 0., 60., 0.
+102, 10., 60., 0.
+103, 10., 70., 0.
+104, 0., 70., 0.
+201, 0., 71., 0.
+202, 10., 71., 0.
+203, 10., 81., 0.
+204, 0., 81., 0.
+*ELEMENT, TYPE=CPS4, ELSET=E
+1, 1, 2, 3, 4
+3, 101, 102, 103, 104
+4, 201, 202, 203, 204
+*NSET, NSET=FIX
+1, 4
+*NSET, NSET=RB
+2, 3
+*NSET, NSET=REF
+90
+*NSET, NSET=FAR, GENERATE
+101, 104
+201, 204
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*SOLID SECTION, ELSET=E, MATERIAL=M
+1.
+*RIGID BODY, NSET=RB, REF NODE=90, ROT NODE=91
+*SURFACE, NAME=CM
+3, S3
+*SURFACE, NAME=CS
+4, S1
+*SURFACE INTERACTION, NAME=I
+*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR
+1.E5, 0.
+*CONTACT PAIR, INTERACTION=I, TYPE=SURFACE TO SURFACE
+CS, CM
+*BOUNDARY
+FIX, 1, 2
+FAR, 1, 2
+90, 2, 2
+91, 3, 3
+*STEP
+*STATIC
+*BOUNDARY
+90, 1, 1, 0.04
+*NODE PRINT, NSET=REF
+U, RF
+*NODE PRINT, NSET=FIX, TOTALS=ONLY
+RF
+*END STEP

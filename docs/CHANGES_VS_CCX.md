@@ -325,11 +325,20 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
-Fifteen more corrections are taken from the
+Nineteen more corrections are taken from the
 [patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
 the numbers are those of its patches, whose pages name who found each problem.
 They are checked by `test_NewLib/run_silent_decks_test.py`:
 
+- 03 ([#387](https://github.com/Dhondtguido/CalculiX/issues/387),
+  [#311](https://github.com/Dhondtguido/CalculiX/issues/311),
+  [#339](https://github.com/Dhondtguido/CalculiX/issues/339),
+  [#83](https://github.com/Dhondtguido/CalculiX/issues/83)): a linear equation or
+  tie on a node of a rigid body used total displacements where only increments
+  are valid. NLGEOM steps stopped, for instance a beam node with a moment and one
+  held displacement, or the equation was not satisfied after a large rotation
+  (`cascade.c`, `nonlingeo.c`, `nonlinmpc.f`). The reference of `test/scheibe` was
+  wrong and is replaced.
 - 05: with PaStiX, `*UNCOUPLED TEMPERATURE-DISPLACEMENT` with an unsymmetric
   matrix (contact friction, network elements) stopped or gave wrong results
   (`pastix.c`; also in `cmake/compat/pastix/v6.4.0`, as the next ones). The test
@@ -341,6 +350,19 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   existing `.frd` file of that name was deleted (`openfile.f` and others).
 - 08: `*COMPLEX FREQUENCY,CORIOLIS` missed frequencies or gave values which are
   no solution. All of them now come from one LAPACK call (`coriolissolve.f`).
+- 09 ([#207](https://github.com/Dhondtguido/CalculiX/issues/207)): `*COUPLING`
+  with a surface on the edge of shell, membrane, plane or axisymmetric elements
+  used the wrong nodes, and the load of `*DISTRIBUTING` could be lost
+  (`couplings.f`, `face2dnodes.f`, `face2darea.f`). Faces which cannot be used
+  (beams, native shells such as `US3`), and a moment about the straight edge of a
+  membrane, now stop with a message.
+- 10 ([#174](https://github.com/Dhondtguido/CalculiX/issues/174),
+  [#34](https://github.com/Dhondtguido/CalculiX/issues/34)): slave nodes of a
+  `*TIE` with a slave face on plane, axisymmetric, shell or beam elements stayed
+  free, with a warning only (`gentiedmpc.f`, `mpcinsert.f` and others). Loads and
+  supports in tied nodes can change in later steps. A modal step stops if a force
+  acts on a degree of freedom which the modes of `*FREQUENCY` do not contain
+  (`checkeigdof.c`). Slave faces of native shells are still not tied.
 - 11 ([#164](https://github.com/Dhondtguido/CalculiX/issues/164)): a support
   displacement of a truss which changed in a later step went to another node
   (`gen3dtruss.f`).
@@ -349,6 +371,11 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   anisotropic. It now uses the full conductivity and the orientation
   (`printoutface.f`, `resultsprint.f`). Composite shells with such layers are
   not supported and stop with a message.
+- 26 ([#288](https://github.com/Dhondtguido/CalculiX/issues/288)): a `*TIE` whose
+  surfaces share nodes, or which is given twice with slave and master exchanged,
+  stopped with a cascade error. Common nodes are left out with a warning, and
+  equations which follow from others are dropped. The same surface as slave and
+  master is an error (`gentiedmpclate.f`, `tiedmpccircular.f`).
 - 28: `*CFD` with several threads gave other residuals and iteration numbers in
   every run; compressible flow with equations or cyclic symmetry could also
   give wrong velocities and pressures (`applybounfem.f`, `calcdev.f`).

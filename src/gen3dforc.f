@@ -23,7 +23,7 @@
      &     iponoel2dmax,kon,ipkon,lakon,ne,iponor,xnor,knor,nam,nk,nk_,
      &     co,thicke,nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
      &     iamboun,typeboun,xboun,nmethod,iperturb,istep,vold,mi,
-     &     idefforc)
+     &     idefforc,itied)
 !     
 !     connects nodes of 1-D and 2-D elements, for which 
 !     concentrated forces were
@@ -49,7 +49,7 @@
      &     nod,impc,istep,nodeboun(*),ndirboun(*),ikboun(*),ilboun(*),
      &     nboun,nboun_,iamboun(*),nmethod,iperturb(*),nrhs,ipiv(3),
      &     mi(*),idefforc(*),nedge,idirstart,idirend,idirl,ndepnodes,
-     &     mpcfreeold,info,m,ialeatoric,ncgnodes
+     &     mpcfreeold,info,m,ialeatoric,ncgnodes,itied,ilink
 !     
       real*8 xforc(*),trab(7,*),coefmpc(*),xnor(*),val,co(3,*),dot,
      &     thicke(mi(3),*),pi,xboun(*),xnoref(3),dmax,d(3,3),e(3,3,3),
@@ -852,6 +852,16 @@ c     vold(1,iexpnode)=alpha
 !     
                 nodempc(3,mpcfree)=0
                 mpcfree=mpcfreenew
+              elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+                ilink=0
+                if((j.le.nedge).and.(quadratic)) ilink=-1
+                call gen3dtielink(ilink,knor(indexk+1),3,node,idirl,1,
+     &              ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &              mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &              nam,iamboun)
               endif
             enddo
           elseif(lakon(ielem)(7:7).eq.'B') then
@@ -913,6 +923,14 @@ c     vold(1,iexpnode)=alpha
                 endif
                 nodempc(3,mpcfree)=0
                 mpcfree=mpcfreenew
+              elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+                call gen3dtielink(0,knor(indexk+1),4,node,idirl,1,
+     &              ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &              mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &              nam,iamboun)
               endif
             enddo
           else
@@ -975,6 +993,14 @@ c     vold(1,iexpnode)=alpha
                 endif
                 nodempc(3,mpcfree)=0
                 mpcfree=mpcfreenew
+              elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+                call gen3dtielink(2,knor(indexk+1),3,node,idirl,1,
+     &              ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &              mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &              nam,iamboun)
               endif
             enddo
           endif

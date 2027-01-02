@@ -34,12 +34,14 @@
      &     iamforc(*),iamplitude,nam,ntrans,inotr(2,*),irefm3,ier,
      &     ikforc(*),ilforc(*),idof,id,isector,idefforc(*),ipompc(*),
      &     nodempc(3,*),nmpc,ikmpc(*),ilmpc(*),istart,
-     &     iend,iorien,node,idir
+     &     iend,iorien,node,idir,idm
 !     
       real*8 xforc(*),val,trab(7,*),co(3,*),orab(7,*),edc(12,*),
      &     coeffc(0:6,*),forcval,skl(3,3),xfor(6),e1(3),e2(3),e3(3)
 !
 !     applicable distributing coefficients in field coeffc
+!     (coeffc(0,*)=10*node+dof+0.5; dof 1-3: force, 4-6: moment,
+!     7-9: moment about a straight membrane edge, cf. couplings.f)
 !
       istart=int(edc(1,id))
       iend=int(edc(2,id))
@@ -94,6 +96,10 @@
             endif
           endif
           idir=int(idof)-10*node
+!
+!           moment which stays in the reference node (couplings.f)
+!
+          if(idir.gt.6) idir=idir-3
           if(iref.le.3) then
 !
 !           force: local e1-e2-e3 surface coordinate system applies
@@ -101,7 +107,16 @@
             forcval=val*(e1(iref)*coeffc(1,j)+
      &                   e2(iref)*coeffc(2,j)+
      &                   e3(iref)*coeffc(3,j))
-!          
+!
+!           shell edges: a zero moment does not have to be stored,
+!           unless it replaces a moment from a previous step
+!
+            if((idir.gt.3).and.(forcval.eq.0.d0)) then
+              call nident(ikforc,8*(node-1)+idir,nforc,idm)
+              if(idm.eq.0) cycle
+              if(ikforc(idm).ne.8*(node-1)+idir) cycle
+            endif
+!
             call forcadd(node,idir,forcval,nodeforc,ndirforc,xforc,
      &           nforc,nforc_,iamforc,iamplitude,nam,ntrans,trab,inotr,
      &           co,ikforc,ilforc,isector,add,user,idefforc,ipompc,
@@ -114,7 +129,16 @@
             forcval=val*(e1(irefm3)*coeffc(4,j)+
      &                   e2(irefm3)*coeffc(5,j)+
      &                   e3(irefm3)*coeffc(6,j))
-!          
+!
+!           shell edges: a zero moment does not have to be stored,
+!           unless it replaces a moment from a previous step
+!
+            if((idir.gt.3).and.(forcval.eq.0.d0)) then
+              call nident(ikforc,8*(node-1)+idir,nforc,idm)
+              if(idm.eq.0) cycle
+              if(ikforc(idm).ne.8*(node-1)+idir) cycle
+            endif
+!
             call forcadd(node,idir,forcval,nodeforc,ndirforc,xforc,
      &           nforc,nforc_,iamforc,iamplitude,nam,ntrans,trab,inotr,
      &           co,ikforc,ilforc,isector,add,user,idefforc,ipompc,
@@ -161,10 +185,23 @@ c          xfor(3)=val*skl(3,iref)
               endif
             endif
             idir=int(idof)-10*node
+!
+!           moment which stays in the reference node (couplings.f)
+!
+            if(idir.gt.6) idir=idir-3
             forcval=xfor(1)*coeffc(1,j)
      &             +xfor(2)*coeffc(2,j)
      &             +xfor(3)*coeffc(3,j)
-!     
+!
+!           shell edges: a zero moment does not have to be stored,
+!           unless it replaces a moment from a previous step
+!
+            if((idir.gt.3).and.(forcval.eq.0.d0)) then
+              call nident(ikforc,8*(node-1)+idir,nforc,idm)
+              if(idm.eq.0) cycle
+              if(ikforc(idm).ne.8*(node-1)+idir) cycle
+            endif
+!
             call forcadd(node,idir,forcval,nodeforc,ndirforc,xforc,
      &           nforc,nforc_,iamforc,iamplitude,nam,ntrans,trab,inotr,
      &           co,ikforc,ilforc,isector,add,user,idefforc,ipompc,
@@ -202,10 +239,23 @@ c          xfor(3)=val*skl(3,iref)
               endif
             endif
             idir=int(idof)-10*node
+!
+!           moment which stays in the reference node (couplings.f)
+!
+            if(idir.gt.6) idir=idir-3
             forcval=xfor(4)*coeffc(4,j)
      &             +xfor(5)*coeffc(5,j)
      &             +xfor(6)*coeffc(6,j)
-!     
+!
+!           shell edges: a zero moment does not have to be stored,
+!           unless it replaces a moment from a previous step
+!
+            if((idir.gt.3).and.(forcval.eq.0.d0)) then
+              call nident(ikforc,8*(node-1)+idir,nforc,idm)
+              if(idm.eq.0) cycle
+              if(ikforc(idm).ne.8*(node-1)+idir) cycle
+            endif
+!
             call forcadd(node,idir,forcval,nodeforc,ndirforc,xforc,
      &           nforc,nforc_,iamforc,iamplitude,nam,ntrans,trab,inotr,
      &           co,ikforc,ilforc,isector,add,user,idefforc,ipompc,

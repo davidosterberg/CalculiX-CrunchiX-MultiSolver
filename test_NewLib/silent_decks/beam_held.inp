@@ -1,0 +1,44 @@
+** B31 cantilever along x, L=10, section 1 x 1, E=210000, nu=0.3
+** Moment at the tip, x displacement of the tip held from the start (issue 339)
+** From theory (large rotation beam equations): U2 at node 11 = 0.2079
+*NODE,NSET=N
+1,0.0,0.,0.
+2,1.0,0.,0.
+3,2.0,0.,0.
+4,3.0,0.,0.
+5,4.0,0.,0.
+6,5.0,0.,0.
+7,6.0,0.,0.
+8,7.0,0.,0.
+9,8.0,0.,0.
+10,9.0,0.,0.
+11,10.0,0.,0.
+*ELEMENT,TYPE=B31,ELSET=E
+1,1,2
+2,2,3
+3,3,4
+4,4,5
+5,5,6
+6,6,7
+7,7,8
+8,8,9
+9,9,10
+10,10,11
+*MATERIAL,NAME=M
+*ELASTIC
+210000.,0.3
+*BEAM SECTION,ELSET=E,MATERIAL=M,SECTION=RECT
+1.,1.
+0.,1.,0.
+*BOUNDARY
+1,1,6
+*STEP,NLGEOM
+*STATIC
+0.5,1.
+*BOUNDARY
+11,1,1
+*CLOAD
+11,6,83.475
+*NODE PRINT,NSET=N
+U
+*END STEP

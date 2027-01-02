@@ -368,6 +368,21 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,
         FORTRAN(keystart,(&ifreeinp,ipoinp,inp,"NODE",
                           nline,&ikey));
       }
+      else if((strcmp1(&buff[0],"*SHELLSECTION")==0)||
+	      (strcmp1(&buff[0],"*MEMBRANESECTION")==0)||
+	      (strcmp1(&buff[0],"*NODALTHICKNESS")==0)||
+	      (strcmp1(&buff[0],"*BEAMSECTION")==0)||
+	      (strcmp1(&buff[0],"*BEAMGENERALSECTION")==0)||
+	      (strcmp1(&buff[0],"*NORMAL")==0)){
+
+	/* the thickness and the normals of shell edges are needed by
+           *COUPLING; group CONTACTPAIR is the last one to be read before
+           *COUPLING. *BEAM SECTION must keep its position with respect to
+           *NORMAL, since both fill field iponor */
+	
+        FORTRAN(keystart,(&ifreeinp,ipoinp,inp,"CONTACTPAIR",
+                          nline,&ikey));
+      }
       else if(strcmp1(&buff[0],"*NSET")==0){
         (*nset)++;
         FORTRAN(keystart,(&ifreeinp,ipoinp,inp,"NSET",

@@ -129,7 +129,8 @@
      &     nodempcref(3,*),ikmpcref(*),memmpcref_,mpcfreeref,
      &     maxlenmpcref,memmpc_,isens,iamplitudedefault,namtot,
      &     nstam,ier,nef,ne2boun(2,*),itempuser(*),irobustdesign(3),
-     &     irandomtype(*),iparentel,nfc,nfc_,ikdc(*),ndc,ndc_
+     &     irandomtype(*),iparentel,nfc,nfc_,ikdc(*),ndc,ndc_,
+     &     itied,tiedstep
 !     
       real*8 co(3,*),xboun(*),coefmpc(*),xforc(*),fmpc(*),
      &     xload(2,*),alzero(*),offset(2,*),prop(*),pslavsurf(3,*),
@@ -334,6 +335,7 @@
 !     
       elseif(textpart(1)(1:9).eq.'*BOUNDARY') then
         M_or_SPC=1
+        itied=tiedstep(istep,ntie,tieset)
         call boundarys(inpc,textpart,set,istartset,iendset,
      &       ialset,nset,nodeboun,ndirboun,xboun,nboun,nboun_,nk,
      &       iamboun,amname,nam,ipompc,nodempc,coefmpc,nmpc,nmpc_,
@@ -341,7 +343,7 @@
      &       nk_,co,labmpc,boun_flag,typeboun,istat,n,iline,
      &       ipol,inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,
      &       iperturb,iaxial,ipoinpc,vold,mi,iamplitudedefault,
-     &       namtot,ier)
+     &       namtot,ier,itied)
         boun_flag=.true.
 !     
       elseif(textpart(1)(1:7).eq.'*BUCKLE') then
@@ -489,7 +491,7 @@
      &       inl,ipoinp,inp,ipoinpc,norien,orname,orab,irstrt,ipkon,
      &       kon,lakon,istep,ics,dcs,nk_,nboun_,nodeboun,ndirboun,
      &       typeboun,ilboun,ier,nfc,nfc_,coeffc,ikdc,ndc,ndc_,
-     &       edc)
+     &       edc,mi,thicke,thickn,rig,ne,iponor,xnor)
 !     
       elseif(textpart(1)(1:17).eq.'*CRACKPROPAGATION') then
         call crackpropagations(inpc,textpart,nmethod,iperturb,isolver,
@@ -1339,6 +1341,11 @@ c
       enddo
       ipoinp(1,nentries)=1
 !     
+!     moments about straight membrane edges (*DISTRIBUTING)
+!     
+      call membranemoments(co,ndc,ikdc,edc,coeffc,nforc,xforc,ikforc,
+     &     ilforc)
+!     
 !     expanding the 1-D and 2-D elements to volume elements
 !     treating the incompressibility constraint
 !     
@@ -1364,6 +1371,7 @@ c
 !     
       call rigidbodycheck(ne,nk,nmpc,ipompc,nodempc,labmpc,
      &     ipkon,kon,lakon,ielform)
+      itied=tiedstep(istep,ntie,tieset)
       call gen3delem(kon,ipkon,lakon,ne,ipompc,nodempc,coefmpc,
      &     nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,
      &     nboun_,nodeboun,ndirboun,xboun,iamboun,nam,
@@ -1374,7 +1382,15 @@ c
      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
-     &     ielorien,ielform,jobnamec,ne2boun,veold)
+     &     ielorien,ielform,jobnamec,ne2boun,veold,itied)
+!     
+!     SPC's in degrees of freedom which are determined by a tie
+!     
+      if(itied.eq.2) then
+        call tiespc(ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,mpcfree,
+     &       ikmpc,ilmpc,nodeboun,ndirboun,typeboun,ikboun,ilboun,nboun,
+     &       xboun,nam,iamboun,ne2boun,iponoel2dmax,ntrans,inotr,nk)
+      endif
       call rigidbodyshells(ne,nk,nmpc,nmpc_,mpcfree,ipompc,nodempc,
      &     coefmpc,labmpc,ikmpc,ilmpc,ipkon,kon,lakon,ielform)
 !     

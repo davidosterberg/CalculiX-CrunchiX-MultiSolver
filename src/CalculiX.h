@@ -799,6 +799,9 @@ void FORTRAN(checkforhomnet,(ITG *ieg,ITG *nflow,char *lakon,ITG *ipkon,
 			     ITG *kon,ITG *itg,ITG *ntg,ITG *iponoeln,
 			     ITG *inoeln));
 
+void checkeigdof(ITG *nactdof,ITG *nk,ITG *mi,ITG *nmethod,ITG *iperturb,
+		 ITG *mei,ITG **nactdofeigp,ITG *nkeig);
+
 void checkinclength(double *time,double *ttime,double *theta,double *dtheta,
 		    ITG *idrct,double *tper,double *tmax,double *tmin,
 		    double *ctrl,double *amta,ITG *namta,ITG *itpamp,
@@ -2045,6 +2048,9 @@ void FORTRAN(genratio,(double *co,double *doubleglob,ITG *integerglob,
 
 void *genratiomt(ITG *i);
 
+void FORTRAN(expandednodes,(ITG *ne,ITG *ipkon,ITG *kon,char *lakon,
+			    ITG *iponor,ITG *knor,ITG *iexpnode));
+
 void FORTRAN(gentiedmpc,(char *tieset,ITG *ntie,ITG *itietri,ITG *ipkon,
 			 ITG *kon,char *lakon,char *set,ITG *istartset,
 			 ITG *iendset,ITG *ialset,double *cg,double *straight,
@@ -2056,7 +2062,17 @@ void FORTRAN(gentiedmpc,(char *tieset,ITG *ntie,ITG *itietri,ITG *ipkon,
 			 ITG *nmpc_,ITG *mpcfree,ITG *ikmpc,ITG *ilmpc,
 			 char *labmpc,ITG *ithermal,double *tietol,ITG *icfd,
 			 ITG *ncont,ITG *imastop,ITG *ikboun,ITG *nboun,
-			 char *kind,char *jobnamef));
+			 char *kind,char *jobnamef,ITG *iexpnode,ITG *nk,
+			 ITG *nodelate,double *ratiolate,ITG *nlate,
+			 ITG *ncircular,ITG *iwrite));
+
+void FORTRAN(gentiedmpclate,(ITG *ilate,ITG *nlate,ITG *ncircular,
+			     ITG *nodelate,double *ratiolate,ITG *iexpnode,
+			     ITG *nk,ITG *ipompc,ITG *nodempc,double *coefmpc,
+			     char *labmpc,ITG *nmpc,ITG *mpcfree,ITG *ikmpc,
+			     ITG *ilmpc,ITG *ikboun,ITG *ilboun,ITG *nboun,
+			     double *xboun,ITG *iwrite,char *jobnamef,
+			     ITG *nadded,ITG *ndropped));
 
 void FORTRAN(geomview,(double *vold,double *co,double *pmid,double *e1,
              double *e2,double *e3,ITG *kontri,double *area,double *cs,
@@ -5302,7 +5318,8 @@ void tiedcontact(ITG *ntie,char *tieset,ITG *nset,char *set,
                double **fmpcp,ITG **nodempcp,double **coefmpcp,
                ITG *ithermal,double *co,double *vold,ITG *nef,
                ITG *nmpc_,ITG *mi,ITG *nk,ITG *istep,ITG *ikboun,
-		 ITG *nboun,char *kind1,char *kind2,char *jobnamef);
+		 ITG *nboun,char *kind1,char *kind2,char *jobnamef,
+		 ITG *ne,ITG *iponor,ITG *knor,ITG *ilboun,double *xboun);
 
 void FORTRAN(topocfdfem,(ITG *nelemface,char *sideface,ITG *nface,ITG *ipoface,
 			 ITG *nodface,ITG *ne,ITG *ipkon,ITG *kon,char *lakon,

@@ -18,7 +18,8 @@
 !     
       subroutine gen3dmpc(ipompc,nodempc,coefmpc,nmpc,nmpc_,mpcfree,
      &     ikmpc,ilmpc,labmpc,iponoel2d,inoel2d,iponoel2dmax,kon,ipkon,
-     &     lakon,ne,iponor,xnor,knor,rig)
+     &     lakon,ne,iponor,xnor,knor,rig,ikboun,ilboun,nboun,xboun,
+     &     nam,iamboun,itied)
 !     
 !     connects nodes of 1-D and 2-D elements, for which MPC's were
 !     defined, to the nodes of their expanded counterparts
@@ -35,9 +36,10 @@
      &     ipkon(*),
      &     ne,iponor(2,*),knor(*),rig(*),i,index1,node,index2,ielem,
      &     indexe,j,indexk,newnode,idir,idof,id,mpcfreenew,k,idofold,
-     &     idofnew,idold,idnew
+     &     idofnew,idold,idnew,ikboun(*),ilboun(*),nboun,nam,
+     &     iamboun(*),itied
 !     
-      real*8 coefmpc(*),xnor(*)
+      real*8 coefmpc(*),xnor(*),xboun(*)
 !     
       do i=1,nmpc
 !
@@ -199,6 +201,14 @@
                   endif
                   nodempc(3,mpcfree)=0
                   mpcfree=mpcfreenew
+                elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+                  call gen3dtielink(0,knor(indexk+1),3,node,idir,1,
+     &                ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &                mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &                nam,iamboun)
                 endif
 !     
 !               u(n_2)=u(n) (proposed by victor kemp; causes problems in
@@ -350,6 +360,14 @@ c                endif
                   endif
                   nodempc(3,mpcfree)=0
                   mpcfree=mpcfreenew
+                elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+                  call gen3dtielink(0,knor(indexk+1),4,node,idir,1,
+     &                ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &                mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &                nam,iamboun)
                 endif
 !     
 !     fixing the temperature degrees of freedom
@@ -445,6 +463,14 @@ c                endif
                   endif
                   nodempc(3,mpcfree)=0
                   mpcfree=mpcfreenew
+                elseif((itied.eq.2).and.(idir.ne.3)) then
+!     
+!     tied node: other dependent term
+!     
+                  call gen3dtielink(2,knor(indexk+1),3,node,idir,1,
+     &                ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &                mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &                nam,iamboun)
                 endif
               endif
             endif

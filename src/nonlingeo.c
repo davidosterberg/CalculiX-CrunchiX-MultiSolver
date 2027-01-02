@@ -4787,6 +4787,13 @@ mitc3p_bubble_cutback:
     for(k=0;k<memmpcref_;k++){
       coefmpc[k]=coefmpcref[k];}
     SFREE(nodempcref);SFREE(coefmpcref);
+
+    /* the MPC's are not decascaded any more: remove the label
+       assigned in cascade.c */
+
+    for(k=0;k<*nmpc;k++){
+      if(strcmp1(&labmpc[20*k],"SUBNONLIN")==0)
+	strcpy1(&labmpc[20*k],"                    ",20);}
   }
 
   if(ncont!=0){
