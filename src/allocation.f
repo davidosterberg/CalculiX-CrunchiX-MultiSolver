@@ -2100,13 +2100,12 @@ c            nmpc_=nmpc_+3
      &         irestartstep,icntrl,ithermal,nener,nstate_,ntie_,
      &         nslavs,nkon_,mcs,nprop_,mortar,ifacecount,nintpoint,
      &         infree,nef,mpcend,nheading_,network,nfc_,ndc_,iprestr,
-     &         ndmat_)
+     &         ndmat_,ipdyn)
           irstrt(1)=-1
           nbounold=nboun_
           nforcold=nforc_
           nloadold=nload_
           nbodyold=nbody_
-          ipdyn=mi(1)
         else
         endif
         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,

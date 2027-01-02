@@ -4242,7 +4242,7 @@ void FORTRAN(restartshort,(ITG *nset,ITG *nload,ITG *nbody,ITG *nforc,
 			   ITG *mortar,ITG *ifacecount,ITG *nintpoint,
 			   ITG *infree,ITG *nef,ITG *mpcend,ITG *nheading_,
 			   ITG *network,ITG *nfc,ITG *ndc,ITG *iprestr,
-			   ITG *ndmat_));
+			   ITG *ndmat_,ITG *ipdyn));
 
 void FORTRAN(restartwrite,(ITG *istep,ITG *nset,ITG*nload,ITG *nforc,
   ITG * nboun,ITG *nk,ITG *ne,ITG *nmpc,ITG *nalset,ITG *nmat,ITG *ntmat_,

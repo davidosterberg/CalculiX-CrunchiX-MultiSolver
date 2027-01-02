@@ -42,7 +42,8 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,
     nbody,ncharmax=1000000,*ipoinpc=NULL,ichangefriction=0,nkon,
     ifile,mcs,initialtemperature=0,nprop,mortar,ifacecount,
     nintpoint,infree[4],iheading=0,ichangesurfacebehavior=0,
-    nef,mpcend,nheading_,network,nfc,ndc,iprestr,ndmat; 
+    nef,mpcend,nheading_,network,nfc,ndc,iprestr,ndmat,
+    ipdyn;
 
   /* initialization */
 
@@ -406,7 +407,7 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,
 	      &irestartstep,&icntrl,ithermal,&nener,&nstate,&ntie,
 	      &nslavs,&nkon,&mcs,&nprop,&mortar,&ifacecount,&nintpoint,
 	      infree,&nef,&mpcend,&nheading_,&network,&nfc,&ndc,&iprestr,
-	      &ndmat));
+	      &ndmat,&ipdyn));
             FORTRAN(keystart,(&ifreeinp,ipoinp,inp,"RESTART,READ",
                               nline,&ikey));
 	  }
