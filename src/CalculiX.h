@@ -5376,6 +5376,12 @@ void FORTRAN(uexternaldb,(ITG *lop,ITG *lrestart,double *time,double *dtime,
                           ITG *kstep,ITG *kinc));
 #endif
 
+void undeformedmpc(double *co,ITG *nk,ITG *mi,ITG *ipompc,ITG *nodempc,
+		   double *coefmpc,char *labmpc,ITG *nmpc,double *fmpc,
+		   ITG *ikmpc,ITG *ilmpc,ITG *ikboun,ITG *ilboun,ITG *nboun,
+		   ITG *kon,ITG *ipkon,char *lakon,ITG *ne,double *trab,
+		   ITG *ntrans,ITG *ithermal,ITG *iperturb);
+
 void FORTRAN(ufaceload,(double *co,ITG *ipkon,ITG *kon,char *lakon,
                         ITG *nboun,ITG *nodeboun,
                         ITG *nelemload,char *sideload,ITG *nload,

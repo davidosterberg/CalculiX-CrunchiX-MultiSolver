@@ -145,6 +145,25 @@
      &       islavsurf,pslavsurf,clearini,irstrt,vel,nef,velo,veloo,
      &       ne2boun,heading,network,nfc,ndc,coeffc,ikdc,edc,xmodal,
      &       ndmat_,ndmcon,dmcon,dam)
+!     
+!     the angle node of a mean rotation MPC of a beam or shell is stored
+!     in its label (cf. usermpc.f). Without it rotations and moments
+!     cannot be changed correctly in the steps to come
+!     
+        do i=1,nmpc
+          if((labmpc(i)(1:9).eq.'MEANROTBS').and.
+     &         (labmpc(i)(10:20).eq.' ')) then
+            write(*,*) '*ERROR in restarts: the restart file contains'
+            write(*,*) '       a truss, or a rotation or moment in a'
+            write(*,*) '       beam or shell node, and was written by'
+            write(*,*) '       a version of CalculiX which did not'
+            write(*,*) '       store the angle node. Please repeat the'
+            write(*,*) '       calculation'
+            write(*,*) '       which wrote the restart file with the'
+            write(*,*) '       present version.'
+            call exit(201)
+          endif
+        enddo
       endif
 !     
       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,

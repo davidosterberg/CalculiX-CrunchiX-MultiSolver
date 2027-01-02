@@ -559,6 +559,9 @@ matrixassembles.f \
 matvec.f \
 matvec_struct.f \
 maxdesvardisp.f \
+meanroteq.f \
+meanrotforc.f \
+meanrotnodes.f \
 mechmodel.f \
 membranemoments.f \
 membranesections.f \
@@ -1221,6 +1224,7 @@ u_malloc.c \
 memlog.c \
 logprintf.c \
 u_realloc.c \
+undeformedmpc.c \
 utempread.c \
 worparll.c \
 writeheading.c \

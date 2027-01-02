@@ -49,13 +49,15 @@
      &     nod,impc,istep,nodeboun(*),ndirboun(*),ikboun(*),ilboun(*),
      &     nboun,nboun_,iamboun(*),nmethod,iperturb(*),nrhs,ipiv(3),
      &     mi(*),idefforc(*),nedge,idirstart,idirend,idirl,ndepnodes,
-     &     mpcfreeold,info,m,ialeatoric,ncgnodes,itied,ilink
+     &     mpcfreeold,info,m,ialeatoric,ncgnodes,itied,ilink,
+     &     nang,iang(3),nodeang,nodeload
 !     
       real*8 xforc(*),trab(7,*),coefmpc(*),xnor(*),val,co(3,*),dot,
      &     thicke(mi(3),*),pi,xboun(*),xnoref(3),dmax,d(3,3),e(3,3,3),
      &     alpha,q(3),w(3),xn(3),a(3,3),a1(3),a2(3),dd,c1,c2,c3,ww,
      &     vold(0:mi(2),*),e1(3),e2(3),t1(3),b(3,3),x(3),y(3),fv1(3),
-     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),c(3,3)
+     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),c(3,3),
+     &     p(3),fac
 !     
       data d /1.d0,0.d0,0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,1./
       data e /0.d0,0.d0,0.d0,0.d0,0.d0,-1.d0,0.d0,1.d0,0.d0,
@@ -665,87 +667,148 @@ c     vold(1,iexpnode)=alpha
               call transformatrix(trab(1,itr),co(1,node),a)
             endif
 !     
-!     check whether the rotation vector does not
-!     have a component along the drilling direction
+!     shells: only the projection of the moment on the shell plane can
+!     be transferred by the section. a is replaced by the unit vector
+!     p along this projection, fac is the length of the projection of
+!     the original unit vector: a moment M about this vector is a
+!     moment fac*M about p
 !     
+            fac=1.d0
             if(lakon(ielem)(7:7).eq.'L') then
               dot=a(1,idirref)*xn(1)+a(2,idirref)*xn(2)+
      &             a(3,idirref)*xn(3)
-              if(dabs(dot).gt.0.999d0) then
+              if(1.d0-dot*dot.lt.1.d-9) then
                 write(*,*) '*WARNING in gen3dforc: applied'
                 write(*,*) '         moment in node ',node
                 write(*,*) '         and direction ',idir
-                write(*,*) '         is nearly'
-                write(*,*) 
-     &               '         along the drilling'
-                write(*,*) '         direction; this load is'
-                write(*,*) '         not taken into account'
+                write(*,*) '         is along the drilling direction'
+                write(*,*) '         of the shell; this load is not'
+                write(*,*) '         taken into account'
                 write(*,*)
                 cycle
               endif
+              fac=dsqrt(1.d0-dot*dot)
+              do j=1,3
+                a(j,idirref)=(a(j,idirref)-dot*xn(j))/fac
+              enddo
             endif
+            do j=1,3
+              p(j)=a(j,idirref)
+            enddo
+!     
+!     mean rotation MPC's generated before (for a moment or a
+!     prescribed rotation, maybe in a previous step) are still active;
+!     a second MPC for the same rotation would be linearly dependent.
+!     Therefore, a MPC about p is only generated if
+!     - no MPC about p exists and
+!     - for shells: there are no two MPC's yet, since the mean
+!       rotation about p depends linearly on two mean rotations about
+!       other axes in the shell plane
+!     
+            call meanrotnodes(knor(indexk+1),lstart,ipompc,nodempc,
+     &           nmpc,ikmpc,ilmpc,labmpc,nang,iang)
+            nodeang=0
+            do j=1,nang
+              dot=p(1)*co(1,iang(j))+p(2)*co(2,iang(j))+
+     &             p(3)*co(3,iang(j))
+              if(dabs(dot).gt.0.9999d0) then
+                nodeang=iang(j)
+                fac=fac*dot
+              endif
+            enddo
+            if((nodeang.eq.0).and.(nang.ge.2).and.
+     &           (lakon(ielem)(7:7).eq.'L')) nodeang=iang(1)
+!     
+            if(nodeang.eq.0) then
 !     
 !     specific label for mean rotations for beams and
 !     shells
 !     
-            label='MEANROTBS           '
-            write(27,*) 'a MEAN ROTATION MPC was generated in node ',
-     &           node
-            write(27,*)
-            nnodes=0
-            do j=lstart,lend,linc
-              nodeact=knor(indexk+j)
-              do k=1,3
-                nnodes=nnodes+1
-                call usermpc(ipompc,nodempc,coefmpc,
-     &               labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
-     &               nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
-     &               nboun,nboun_,nnodes,nodeact,co,label,
-     &               typeboun,iperturb,node,idirref,xboun,
-     &               ialeatoric)
+              label='MEANROTBS           '
+              write(27,*) 'a MEAN ROTATION MPC was generated in node ',
+     &             node
+              write(27,*)
+              nnodes=0
+              do j=lstart,lend,linc
+                nodeact=knor(indexk+j)
+                do k=1,3
+                  nnodes=nnodes+1
+                  call usermpc(ipompc,nodempc,coefmpc,
+     &                 labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+     &                 nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+     &                 nboun,nboun_,nnodes,nodeact,co,label,
+     &                 typeboun,iperturb,node,idirref,xboun,
+     &                 ialeatoric)
+                enddo
               enddo
-            enddo
 !     
 !     rotation value term
 !     
-            nodeact=nk+1
-            do k=1,3
-              co(k,nodeact)=a(k,idirref)
-            enddo
-            nnodes=nnodes+1
-            call usermpc(ipompc,nodempc,coefmpc,
-     &           labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
-     &           nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
-     &           nboun,nboun_,nnodes,nodeact,co,label,
-     &           typeboun,iperturb,node,idirref,xboun,
-     &           ialeatoric)
+              nodeact=nk+1
+              do k=1,3
+                co(k,nodeact)=a(k,idirref)
+              enddo
+              nnodes=nnodes+1
+              call usermpc(ipompc,nodempc,coefmpc,
+     &             labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+     &             nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+     &             nboun,nboun_,nnodes,nodeact,co,label,
+     &             typeboun,iperturb,node,idirref,xboun,
+     &             ialeatoric)
 !     
 !     inhomogeneous term
 !     
-            nodeact=0
-            call usermpc(ipompc,nodempc,coefmpc,
-     &           labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
-     &           nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
-     &           nboun,nboun_,nnodes,nodeact,co,label,
-     &           typeboun,iperturb,node,idirref,xboun,
-     &           ialeatoric)
+              nodeact=0
+              call usermpc(ipompc,nodempc,coefmpc,
+     &             labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+     &             nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+     &             nboun,nboun_,nnodes,nodeact,co,label,
+     &             typeboun,iperturb,node,idirref,xboun,
+     &             ialeatoric)
 !     
 !     end meanrotationmpc
 !     
-!     SPC angle term
+              if(nodeact.ne.-1) nodeang=nk
+            endif
 !     
-            if(nodeact.ne.-1) then
+!     node in which the moment is applied: the angle node if the
+!     moment acts exactly about its axis, else an extra node, the
+!     first DOF of which is the rotation about the axis specified by
+!     the user (times fac, i.e. work conjugate to the moment). A
+!     factor on the value would be lost if the moment is changed by a
+!     *CLOAD card in a later step
+!     
+            if(nodeang.ne.0) then
+              dot=p(1)*co(1,nodeang)+p(2)*co(2,nodeang)+
+     &             p(3)*co(3,nodeang)
+              if((dabs(dot).gt.0.9999d0).and.
+     &             (dabs(fac-1.d0).lt.1.d-9)) then
+                nodeload=nodeang
+              else
+                if(dabs(dot).gt.0.9999d0) then
+                  nang=1
+                  iang(1)=nodeang
+                else
+                  nang=2
+                endif
+                call meanrotforc(p,fac,nang,iang,nodeload,ipompc,
+     &               nodempc,coefmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+     &               labmpc,nk,nk_,co,vold,mi)
+              endif
+!     
               idir=1
-              call forcadd(nk,idir,val,nodeforc,
+              call forcadd(nodeload,idir,val,nodeforc,
      &             ndirforc,xforc,nforc,nforc_,iamforc,
      &             iamplitude,nam,ntrans,trab,inotr,co,
      &             ikforc,ilforc,isector,add,user,idefforc,
      &             ipompc,nodempc,nmpc,ikmpc,ilmpc,labmpc)
 !     
-!     storing the index of the SPC with the angle
-!     value in ilboun(id)
+!     storing the index of the force on the angle in ilforc(id):
+!     from now on *CLOAD cards for this moment change that force
 !     
-              ilforc(id)=nforc
+              idof=8*(nodeload-1)+1
+              call nident(ikforc,idof,nforc,j)
+              ilforc(id)=ilforc(j)
             else
               write(*,*) '*WARNING in gen3dforc: no mean rotation MPC'
               write(*,*) '         could be generated for the moment'
