@@ -70,7 +70,7 @@
      &     nener,irestartstep,irestartread,irstrt(*),istat,n,i,key,
      &     iprestr,mcs,maxlenmpc,iline,ipol,inl,nfc,ndc,ikdc(*),
      &     ipoinp(2,*),inp(3,*),ntie,ibody(*),nbody,nslavs,nef,
-     &     ne2boun(2,*),ndmat_,ndmcon(*),irefineloop
+     &     ne2boun(2,*),ndmat_,ndmcon(*),irefineloop,index1
 !     
       real*8 co(*),xboun(*),coefmpc(*),xforc(*),xload(*),elcon(*),
      &     rhcon(*),alcon(*),alzero(*),plicon(*),plkcon(*),orab(*),
@@ -146,13 +146,36 @@
      &       ne2boun,heading,network,nfc,ndc,coeffc,ikdc,edc,xmodal,
      &       ndmat_,ndmcon,dmcon,dam)
 !     
+!     all terms of the MPC's must be in the file, i.e. at the positions
+!     1 up to mpcend=mpcfree-1. CalculiX up to version 2.24 wrote too
+!     small a value of mpcend if MPC's were created in a nonlinear step
+!     (e.g. by a moment on a beam or shell node): terms are missing
+!     
+        do i=1,nmpc
+          index1=ipompc(i)
+          do
+            if(index1.eq.0) exit
+            if(index1.ge.mpcfree) then
+              write(*,*) '*ERROR in restarts: terms of multiple point'
+              write(*,*) '       constraints are missing in the restart'
+              write(*,*) '       file. It was written by a version of'
+              write(*,*) '       CalculiX which did not store all of'
+              write(*,*) '       them. Please repeat the calculation'
+              write(*,*) '       which wrote the restart file with the'
+              write(*,*) '       present version.'
+              call exit(201)
+            endif
+            index1=nodempc(3*index1)
+          enddo
+        enddo
+!     
 !     the angle node of a mean rotation MPC of a beam or shell is stored
 !     in its label (cf. usermpc.f). Without it rotations and moments
 !     cannot be changed correctly in the steps to come
 !     
         do i=1,nmpc
           if((labmpc(i)(1:9).eq.'MEANROTBS').and.
-     &         (labmpc(i)(10:20).eq.' ')) then
+     &         (labmpc(i)(11:20).eq.' ')) then
             write(*,*) '*ERROR in restarts: the restart file contains'
             write(*,*) '       a truss, or a rotation or moment in a'
             write(*,*) '       beam or shell node, and was written by'

@@ -1,0 +1,60 @@
+**
+**   Structure: cantilever beam.
+**   Test objective: restart after a geometrically nonlinear step which
+**   created a mean rotation MPC (moment on a beam node), writing part.
+**   The second step is written to beamrotwrite.rout
+**
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 0, 0, 10
+3, 0, 0, 20
+4, 0, 0, 30
+5, 0, 0, 40
+6, 0, 0, 50
+7, 0, 0, 60
+8, 0, 0, 70
+9, 0, 0, 80
+10, 0, 0, 90
+11, 0, 0, 100
+*ELEMENT, TYPE=B32, ELSET=E
+1, 1, 2, 3
+2, 3, 4, 5
+3, 5, 6, 7
+4, 7, 8, 9
+5, 9, 10, 11
+*MATERIAL, NAME=M
+*ELASTIC
+210000, 0.3
+*DENSITY
+7.8e-9
+*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT
+6., 10.
+1., 0., 0.
+*NSET, NSET=HOLD
+1
+*STEP, NLGEOM
+*STATIC
+*BOUNDARY
+HOLD, 1, 6, 0.
+*CLOAD
+11, 2, 10.
+*NODE PRINT, NSET=NALL, FREQUENCY=100
+U
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*RESTART, WRITE, FREQUENCY=1
+*CLOAD
+11, 5, 300.
+*NODE PRINT, NSET=NALL, FREQUENCY=100
+U
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*CLOAD, OP=NEW
+11, 5, 200.
+11, 1, 30.
+11, 2, 10.
+*NODE PRINT, NSET=NALL, FREQUENCY=100
+U
+*END STEP

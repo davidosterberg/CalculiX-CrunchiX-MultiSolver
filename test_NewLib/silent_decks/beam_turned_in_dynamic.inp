@@ -1,0 +1,56 @@
+**
+** Bar held in all directions at node 1 in a *STATIC step with a very small
+** tip load. Then the rotation about z at node 1 goes from 0 to 0.2 rad in
+** *DYNAMIC, with the same *BOUNDARY card without OP=NEW. The bar has nearly
+** no mass, so it turns rigidly: u2 of node 11 at the end is
+** 100*sin(0.2) = 19.8669
+**
+*NODE,NSET=NALL
+1,0.,0.,0.
+2,10.,0.,0.
+3,20.,0.,0.
+4,30.,0.,0.
+5,40.,0.,0.
+6,50.,0.,0.
+7,60.,0.,0.
+8,70.,0.,0.
+9,80.,0.,0.
+10,90.,0.,0.
+11,100.,0.,0.
+*ELEMENT,TYPE=B32R,ELSET=B
+1,1,2,3
+2,3,4,5
+3,5,6,7
+4,7,8,9
+5,9,10,11
+*MATERIAL,NAME=M
+*ELASTIC
+210000.,0.
+*DENSITY
+7.85E-15
+*BEAM SECTION,ELSET=B,MATERIAL=M,SECTION=RECT
+10.,6.
+0.,0.,1.
+*AMPLITUDE,NAME=A1
+0.,0.,1.E-3,1.
+*STEP,NLGEOM,INC=500
+*STATIC
+*BOUNDARY
+1,1,6
+*CLOAD
+11,3,1.E-3
+*NODE PRINT,NSET=NALL,FREQUENCY=100
+U
+*EL PRINT,ELSET=B,TOTALS=ONLY,FREQUENCY=100
+ELSE
+*END STEP
+*STEP,NLGEOM,INC=500
+*DYNAMIC,DIRECT
+1.E-4,1.E-3
+*BOUNDARY,AMPLITUDE=A1
+1,6,6,0.2
+*NODE PRINT,NSET=NALL,FREQUENCY=100
+U
+*EL PRINT,ELSET=B,TOTALS=ONLY,FREQUENCY=100
+ELSE
+*END STEP

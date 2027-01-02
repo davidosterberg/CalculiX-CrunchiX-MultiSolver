@@ -19,7 +19,8 @@
       subroutine knotmpc(ipompc,nodempc,coefmpc,irefnode,irotnode,
      &  iexpnode,
      &  labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,nk,nk_,nodeboun,ndirboun,
-     &  ikboun,ilboun,nboun,nboun_,idepnodes,typeboun,co,xboun,istep,
+     &  ikboun,ilboun,nboun,nboun_,iamboun,nam,
+     &  idepnodes,typeboun,co,xboun,istep,
      &  k,ndepnodes,idim,e1,e2,t1)
 !
 !     generates three knot MPC's for node "node" about reference
@@ -34,7 +35,7 @@
      &  ikmpc(*),idepnodes(*),k,ndepnodes,idim,n,matz,ier,i,
      &  ilmpc(*),node,id,mpcfreeold,j,idof,l,nodeboun(*),
      &  ndirboun(*),ikboun(*),ilboun(*),nboun,nboun_,irefnode,
-     &  irotnode,iexpnode,istep,ispcnode,inode
+     &  irotnode,iexpnode,istep,ispcnode,inode,iamboun(*),nam
 !
       real*8 coefmpc(*),co(3,*),xboun(*),e(3,3,3),dc(3,3,3),s(3,3),
      &  w(3),z(3,3),fv1(3),fv2(3),e1(3),e2(3),t1(3),sx,sy,sz,sxx,
@@ -273,6 +274,10 @@ c            write(*,*) 'e2 ',e2(1),e2(2),e2(3)
             nodeboun(nboun)=ispcnode
             ndirboun(nboun)=j
             typeboun(nboun)='R'
+!     
+!           no amplitude
+!     
+            if(nam.gt.0) iamboun(nboun)=0
             if(istep.gt.1) then
                xboun(nboun)=0.d0
             endif
@@ -396,6 +401,10 @@ c            write(*,*) 'e2 ',e2(1),e2(2),e2(3)
             nodeboun(nboun)=ispcnode
             ndirboun(nboun)=j
             typeboun(nboun)='R'
+!     
+!           no amplitude
+!     
+            if(nam.gt.0) iamboun(nboun)=0
             if(istep.gt.1) then
                xboun(nboun)=0.d0
             endif

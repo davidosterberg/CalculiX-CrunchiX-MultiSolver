@@ -487,6 +487,7 @@ c     Bernhardi end
 !     
         call gen3dboun(ikboun,ilboun,nboun,nboun_,nodeboun,ndirboun,
      &       xboun,iamboun,typeboun,iponoel2d,inoel2d,iponoel2dmax,kon,
+     &       veold,
      &       ipkon,
      &       lakon,ne,iponor,xnor,knor,ipompc,nodempc,coefmpc,nmpc,
      &       nmpc_,mpcfree,ikmpc,ilmpc,labmpc,rig,ntrans,inotr,trab,nam,

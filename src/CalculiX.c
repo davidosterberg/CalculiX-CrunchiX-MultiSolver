@@ -1966,15 +1966,6 @@ int main(int argc,char *argv[])
       SFREE(nodempcsav);SFREE(coefmpcsav);SFREE(labmpcsav);
       SFREE(ikmpcsav);SFREE(ilmpcsav);
       nodempcsav=NULL;
-
-      /* highest entry in use (needed for the restart file) */
-
-      mpcend=0;
-      for(i=0;i<nmpc;i++){
-	for(k=ipompc[i];k!=0;k=nodempc[3*k-1]){
-	  if(k>mpcend) mpcend=k;
-	}
-      }
     }
 
     /* check whether refinement was active */
@@ -2215,6 +2206,18 @@ int main(int argc,char *argv[])
       jrstrt++;
       if(jrstrt>=irstrt[0]){
 	jrstrt=0;
+
+	/* highest entry in use in nodempc and coefmpc: the value of
+	   cascade.c is not up to date if MPC's were created in a
+	   nonlinear step, or if the MPC's were restored after the step */
+
+	mpcend=0;
+	for(i=0;i<nmpc;i++){
+	  for(k=ipompc[i];k!=0;k=nodempc[3*k-1]){
+	    if(k>mpcend) mpcend=k;
+	  }
+	}
+
 	FORTRAN(restartwrite,(&istep,&nset,&nload,&nforc,&nboun,&nk,&ne,&nmpc,
 			      &nalset,&nmat,&ntmat_,&npmat_,&norien,&nam,
 			      &nprint,mi,&ntrans,&ncs_,&namtot,&ncmat_,&mpcend,

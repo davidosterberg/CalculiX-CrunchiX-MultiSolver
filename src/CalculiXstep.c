@@ -2110,6 +2110,18 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
       jrstrt++;
       if(jrstrt>=irstrt[0]){
 	jrstrt=0;
+
+	/* highest entry in use in nodempc and coefmpc: the value of
+	   cascade.c is not up to date if MPC's were created in a
+	   nonlinear step, or if the MPC's were restored after the step */
+
+	mpcend=0;
+	for(i=0;i<nmpc;i++){
+	  for(k=ipompc[i];k!=0;k=nodempc[3*k-1]){
+	    if(k>mpcend) mpcend=k;
+	  }
+	}
+
 	FORTRAN(restartwrite,(&istep,&nset,nload,&nforc,nboun,nk,ne,&nmpc,
 			      &nalset,&nmat,&ntmat_,&npmat_,&norien,&nam,
 			      &nprint,mi,&ntrans,&ncs_,&namtot,&ncmat_,&mpcend,

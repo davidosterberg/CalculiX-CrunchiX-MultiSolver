@@ -343,7 +343,7 @@
      &       nk_,co,labmpc,boun_flag,typeboun,istat,n,iline,
      &       ipol,inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,
      &       iperturb,iaxial,ipoinpc,vold,mi,iamplitudedefault,
-     &       namtot,ier,itied,ne2boun,iponoel2dmax)
+     &       namtot,ier,itied)
         boun_flag=.true.
 !     
       elseif(textpart(1)(1:7).eq.'*BUCKLE') then
@@ -1056,6 +1056,18 @@ c
      &       ne2boun,heading,network,irestartread,nfc,ndc,coeffc,
      &       ikdc,edc,xmodal,ndmat_,ndmcon,dmcon,dam,irefineloop)
 !     
+!     iaxial is not in the restart file: 180 if there are axisymmetric
+!     elements (cf. elements.f)
+!     
+        if(irestartread.eq.1) then
+          do i=1,ne
+            if((lakon(i)(1:1).eq.'C').and.(lakon(i)(7:7).eq.'A')) then
+              iaxial=180
+              exit
+            endif
+          enddo
+        endif
+!     
       elseif(textpart(1)(1:18).eq.'*RETAINEDNODALDOFS') then
         call retainednodaldofss(inpc,textpart,set,istartset,
      &       iendset,ialset,nset,nodeboun,ndirboun,xboun,nboun,
@@ -1389,7 +1401,7 @@ c
       if(itied.eq.2) then
         call tiespc(ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,mpcfree,
      &       ikmpc,ilmpc,nodeboun,ndirboun,typeboun,ikboun,ilboun,nboun,
-     &       xboun,nam,iamboun,ne2boun,iponoel2dmax,ntrans,inotr,nk)
+     &       xboun,nam,iamboun,ntrans,inotr,nk)
       endif
       call rigidbodyshells(ne,nk,nmpc,nmpc_,mpcfree,ipompc,nodempc,
      &     coefmpc,labmpc,ikmpc,ilmpc,ipkon,kon,lakon,ielform)

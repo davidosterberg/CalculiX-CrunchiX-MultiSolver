@@ -36,7 +36,8 @@
      &  nendnode,ialeatoric
 !
       real*8 coefmpc(*),co(3,*),aa(3),dd,cgx(3),pi(3),c1,c4,c9,
-     &  c10,amax,xcoef,transcoef(3),xboun(*),stdev,harvest
+     &  c10,amax,xcoef,transcoef(3),xboun(*),stdev,harvest,
+     &  pc(3,4),c(3,4),phi
 !
       save nodevector
 !
@@ -219,6 +220,33 @@
 !           loop over all nodes belonging to the mean rotation MPC
 !
             index=ipompc(nmpc)
+!
+!           beam section: rotation of the section as a whole. (The
+!           mean of the angles of the corner nodes used below is only
+!           correct if the axis is a symmetry axis of the section)
+!
+            if(label(8:10).eq.'BSB') then
+               do i=1,4
+                  node=nodempc(1,index)
+                  do j=1,3
+                     pc(j,i)=co(j,node)-cgx(j)
+                     index=nodempc(3,index)
+                  enddo
+               enddo
+               call beamsectionrot(pc,pc,aa,0,c,phi)
+               index=ipompc(nmpc)
+               do i=1,4
+                  do j=1,3
+                     coefmpc(index)=nkn*c(j,i)
+                     index=nodempc(3,index)
+                  enddo
+               enddo
+!
+!              index is the angle term now: the loop below is left at
+!              once
+!
+            endif
+!
             do
                node=nodempc(1,index)
                if(node.eq.nodevector) exit
@@ -294,7 +322,7 @@ c               if(c1.lt.1.d-20) then
 !           a later step (cf. meanrotnodes.f)
 !
             if(label(8:9).eq.'BS') then
-               write(labmpc(nmpc)(10:20),'(i11)') nodevector
+               write(labmpc(nmpc)(11:20),'(i10)') nodevector
             endif
 !
 !     assigning the degrees of freedom
@@ -337,7 +365,11 @@ c               if(c1.lt.1.d-20) then
 !
 !           loop over all nodes - angle node - last regular node
 !
-            if(label(8:9).eq.'BS') then
+            if(label(8:10).eq.'BSB') then
+              nendnode=0
+              call beamrotpivot(ipompc,nodempc,coefmpc,labmpc,nmpc,
+     &             ikmpc,ilmpc,ikboun,nboun,indexmax)
+            elseif(label(8:9).eq.'BS') then
               nendnode=nnodes-4
             else
               nendnode=nnodes-1

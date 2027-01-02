@@ -18,8 +18,7 @@
 !     
       subroutine tiespc(ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
      &     mpcfree,ikmpc,ilmpc,nodeboun,ndirboun,typeboun,ikboun,ilboun,
-     &     nboun,xboun,nam,iamboun,ne2boun,iponoel2dmax,
-     &     ntrans,inotr,nk)
+     &     nboun,xboun,nam,iamboun,ntrans,inotr,nk)
 !     
 !     models with *TIE, second and later steps: an SPC may have been
 !     defined for a degree of freedom which is the dependent term of a
@@ -33,7 +32,7 @@
 !     
       integer ipompc(*),nodempc(3,*),nmpc,nmpc_,mpcfree,ikmpc(*),
      &     ilmpc(*),nodeboun(*),ndirboun(*),ikboun(*),ilboun(*),nboun,
-     &     nam,iamboun(*),ne2boun(2,*),iponoel2dmax,i,j,k,l,idof,id,
+     &     nam,iamboun(*),i,j,k,idof,id,
      &     isol,node,idir,ntrans,inotr(2,*),nk
 !     
       real*8 coefmpc(*),xboun(*)
@@ -95,11 +94,6 @@
           enddo
           do j=1,nboun
             if(ilboun(j).gt.k) ilboun(j)=ilboun(j)-1
-          enddo
-          do j=1,iponoel2dmax
-            do l=1,2
-              if(ne2boun(l,j).gt.k) ne2boun(l,j)=ne2boun(l,j)-1
-            enddo
           enddo
           i=i-1
         endif

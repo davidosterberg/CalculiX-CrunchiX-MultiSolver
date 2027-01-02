@@ -28,6 +28,8 @@
       character*8 lakon(*)
       character*20 labmpc(*),label
 !     
+      logical stretch
+!     
       integer ipompc(*),nodempc(3,*),irefnode,irotnode,idir,
      &     nmpc,index,ii,inode,node,id,ikboun(*),ilboun(*),nboun,
      &     i,j,k,idof,na,nb,nc,np,i1,i2,i3,iaux(*),maxlenmpc,n,
@@ -231,6 +233,13 @@ c     &                                    dc(i,j,3)*w(3)
 !     
          read(labmpc(ii)(5:5),'(i1)') idim
 !     
+!     stretch=.true.: the expansion values are the components of the
+!     stretch tensor in the plane of the section (knots in nonlinear
+!     dynamics, cf. knotini.f and gen3dboun.f), else they are an angle
+!     and two principal values
+!     
+         stretch=(labmpc(ii)(6:6).eq.'S')
+!     
 !     expansion node
 !     
          index=nodempc(3,index)
@@ -369,6 +378,15 @@ c     &                                    dc(i,j,3)*w(3)
                      e22(i,j)=e2(i)*e2(j)
                      e12(i,j)=e1(i)*e2(j)+e2(i)*e1(j)
 !     
+                     if(stretch) then
+                        u(i,j)=t1(i)*t1(j)+xi2*e11(i,j)
+     &                       +xi3*e22(i,j)+xi1*e12(i,j)
+                        u1(i,j)=e12(i,j)
+                        u2(i,j)=e11(i,j)
+                        u3(i,j)=e22(i,j)
+                        cycle
+                     endif
+!     
                      u(i,j)=t1(i)*t1(j)
      &                    +((xi2*dco)**2+(xi3*dsi)**2)*e11(i,j)
      &                    +((xi2*dsi)**2+(xi3*dco)**2)*e22(i,j)
@@ -430,7 +448,7 @@ c     &                                    dc(i,j,3)*w(3)
 !     if xi2=xi3 xi1 cannot be determined, since its coefficient
 !     is always zero (cf. definition of u1)
 !     
-            if(dabs(xi2-xi3).lt.1.d-10) then
+            if((dabs(xi2-xi3).lt.1.d-10).and.(.not.stretch)) then
                coefmpc(indexexp1)=0.d0
 c     if(nodempc(2,indexexp1).ne.2) then
                if(icascade.lt.1) icascade=1
@@ -885,6 +903,12 @@ c     endif
      &           aux(6*maxlenmpc+1),iaux,n,fmpc(ii),iit,idiscon,
      &           iaux(maxlenmpc+1),ikmpc,nmpc,ikboun,nboun,
      &           labmpc(ii))
+!     
+!     beam section loaded by a moment: the actual angle is stored
+!     
+            if(labmpc(ii)(8:10).eq.'BSB') then
+               vold(1,iaux(maxlenmpc+n))=aux(3*(maxlenmpc+n-1)+1)
+            endif
          elseif(labmpc(ii)(1:4).eq.'DIST') then
             call umpc_dist(aux,aux(3*maxlenmpc+1),const,
      &           aux(6*maxlenmpc+1),iaux,n,fmpc(ii),iit,idiscon)

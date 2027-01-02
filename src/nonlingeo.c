@@ -300,7 +300,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     *fextini=NULL,*veini=NULL,*accini=NULL,*xstateini=NULL,
      *ampli=NULL,scal1,*eei=NULL,*t1ini=NULL,pressureratio,
      pressureratiothreshold=-0.05,
-    *xbounini=NULL,dev,*xstiff=NULL,*stx=NULL,*stiini=NULL,
+    *xbounini=NULL,*xmom=NULL,dev,*xstiff=NULL,*stx=NULL,*stiini=NULL,
     *enern=NULL,*coefmpc=NULL,*aux=NULL,*xstaten=NULL,
     *coefmpcref=NULL,*enerini=NULL,*emn=NULL,alpham,betam,
     *tarea=NULL,*tenv=NULL,*erad=NULL,*fnr=NULL,*fni=NULL,
@@ -1806,6 +1806,15 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
               with C3D8R-elements icmd should not be set to 3 */
   
   if(*iexpl>1) icmd=3;
+
+  /* a moment on a beam section leads to an asymmetric matrix (not for
+     the iterative solvers, massless and mortar contact) */
+
+  if((iperturb[1]==1)&&(*iexpl<=1)&&(*isolver!=2)&&(*isolver!=3)&&
+     (*mortar!=-1)&&(*mortar<=1)){
+    FORTRAN(beamrotasym,(ipompc,(icascade==2)?nodempcref:nodempc,labmpc,nmpc,
+			 ikboun,nboun,nodeforc,xforc,nforc,&nasym));
+  }
   
   /**************************************************************/
   /* starting the loop over the increments                      */
@@ -2975,6 +2984,17 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 			 ialset,ntie,&nasym,pslavsurf,pmastsurf,mortar,clearini,
 			 ielprop,prop,&ne0,&kscale,iponoeln,inoeln,network,set,
 			 nset,imastload,pmastload);
+	}
+
+	/* geometric stiffness of the rotation MPC's of beam sections */
+
+	if((iperturb[1]==1)&&(*iexpl<=1)){
+	  NNEW(xmom,double,*nk);
+	  FORTRAN(beamrotstiff,(co,vold,ipompc,nodempc,coefmpc,
+				(icascade==2)?nodempcref:nodempc,labmpc,nmpc,
+				ikboun,nboun,fmpc,fext,xmom,ad,au,nactdof,
+				jq,irow,nzs,&nasym,mi));
+	  SFREE(xmom);
 	}
 
 	iperturb[0]=iperturb_sav[0];

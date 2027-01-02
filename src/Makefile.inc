@@ -46,6 +46,11 @@ beam_circular_stress.f \
 beamgeneralsections.f \
 beamintscheme.f \
 beammpc.f \
+beamrotasym.f \
+beamrotini.f \
+beamrotpivot.f \
+beamrotstiff.f \
+beamsectionrot.f \
 beamsections.f \
 biotsavart.f \
 bodyadd.f \
@@ -483,6 +488,7 @@ isortiid.f \
 isortiii.f \
 jouleheating.f \
 keystart.f \
+knotini.f \
 knotmpc.f \
 lab_straight_ppkrit.f \
 labyrinth.f \
@@ -560,7 +566,6 @@ matrixassembles.f \
 matvec.f \
 matvec_struct.f \
 maxdesvardisp.f \
-meanroteq.f \
 meanrotforc.f \
 meanrotnodes.f \
 mechmodel.f \
@@ -837,6 +842,8 @@ shape8humass.f \
 shape8q.f \
 shape8qtilde.f \
 shape8qtilde_lin.f \
+shellrotaxis.f \
+shellrotmpc.f \
 shellnormal.f \
 shellsections.f \
 sigini.f \

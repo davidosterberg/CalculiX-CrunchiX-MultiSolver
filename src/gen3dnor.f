@@ -959,6 +959,7 @@ c                do j=1,2
      &               irotnode,iexpnode,
      &               labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,nk,nk_,
      &               nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
+     &               iamboun,nam,
      &               idepnodes,typeboun,co,xboun,istep,k,
      &               ndepnodes,idim,e1,e2,t1)
               enddo
