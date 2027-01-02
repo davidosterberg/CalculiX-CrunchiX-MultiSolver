@@ -1991,8 +1991,13 @@ c            nmpc_=nmpc_+3
             surface(ipos:ipos)='T'
             exit
           elseif(textpart(i)(1:8).eq.'ELEMENT=') then
-            nmpc_=nmpc_+1
-            memmpc_=memmpc_+7
+!     
+!     1 MPC along the axis; for CUT=TIED 3 MPC's with 3 terms for
+!     the displacements and 4 with 2 terms for the rotations and
+!     the temperature
+!     
+            nmpc_=nmpc_+7
+            memmpc_=memmpc_+17
             exit
           endif
         enddo
