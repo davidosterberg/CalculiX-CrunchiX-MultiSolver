@@ -128,13 +128,14 @@
 !     MPC's are treated by distributing the residual proportional to
 !     the coefficients
 !     
-!     Right now it is assumed that the MPC's are independent of each 
-!     other, i.e. degrees of freedom used in one MPC are not used in 
-!     any other MPC
+!     several MPC's may use the same degree of freedom (e.g. the
+!     velocity components of a node in cyclic symmetry). Each MPC
+!     has to start from the values corrected by the previous one:
+!     the loop is executed by one thread in the order of ilmpc
 !
         nref=0
 !
-!$omp do private(i,index,ndir,node,ndiri,nodei,residu,correction)
+!$omp single private(i,index,ndir,node,ndiri,nodei,residu,correction)
         do j=1,nmpc
           i=ilmpc(j)
           index=ipompc(i)
@@ -174,6 +175,7 @@
             if(index.eq.0) exit
           enddo
         enddo
+!$omp end single
 !     
       endif
 !     
