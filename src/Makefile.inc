@@ -287,6 +287,7 @@ e_c3d_v2rhs.f \
 e_corio.f \
 e_damp.f \
 edgedivide.f \
+edgenormals.f \
 edg.f \
 effectivemodalmass.f \
 eigsymd.f \
@@ -327,6 +328,8 @@ extrapolate_u1.f \
 extrapolate_us3.f \
 extrapolate_us45.f \
 extsurface.f \
+face2darea.f \
+face2dnodes.f \
 faceinfo.f \
 fcrit.f \
 feasibledirections.f \
@@ -552,6 +555,7 @@ matvec.f \
 matvec_struct.f \
 maxdesvardisp.f \
 mechmodel.f \
+membranemoments.f \
 membranesections.f \
 merge_ikactmech1.f \
 meshquality.f \
@@ -822,6 +826,7 @@ shape8humass.f \
 shape8q.f \
 shape8qtilde.f \
 shape8qtilde_lin.f \
+shellnormal.f \
 shellsections.f \
 sigini.f \
 skip.f \

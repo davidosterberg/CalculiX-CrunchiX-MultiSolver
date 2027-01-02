@@ -60,14 +60,14 @@
      &     jact,ixfree,ikfree,node,nelshell,irefnode,idof,id,mpcfreeold,
      &     irotnode,imax,iamplitude,nmethod,ithermal(*),iexpnode,idim,
      &     iflagpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax,
-     &     irotdof(*)
+     &     irotdof(*),nline
 !     
       real*8 co(3,*),thicke(mi(3),*),offset(2,*),xnor(*),tinc,tper,tmin,
      &     tmax,ctrl(*),coefmpc(*),xboun(*),trab(7,*),vold(0:mi(2),*),
      &     xno(3,999),xta(3,999),xn1(3,999),thl1(999),thl2(999),
      &     off1(999),off2(999),xi,et,coloc6(2,6),coloc8(2,8),xl(3,8),
      &     dd,xnoref(3),dot,coloc3(3),dot1,dot2,dmax,val,coloc2(2),
-     &     e1(3),e2(3),t1(3)
+     &     e1(3),e2(3),t1(3),xnline(3)
 !     
       data coloc2 /-1.d0,1.d0/
       data coloc3 /-1.d0,0.d0,1.d0/
@@ -98,6 +98,13 @@
 !     elements), on a line (nnor=1) or in a plane (nnor=2)
 !     
         nnor=0
+!     
+!     nline indicates whether the shells are expanded in one direction
+!     (nline=1) or in several directions (nline=2); nline=0: no shells.
+!     xnline is the direction of the last group of shell elements with
+!     a common normal
+!     
+        nline=0
 !     
 !     locating the shell elements to which node i belongs
 !     
@@ -359,6 +366,23 @@ c
               enddo
             endif
 !     
+!     check whether the shells are expanded in parallel directions (up
+!     to 1.d-5 rad). The normals on the elements within a group do not
+!     matter: they were replaced by the mean normal
+!     
+            if(lakon(iel(jact))(1:1).eq.'S') then
+              if(nline.eq.0) then
+                nline=1
+              else
+                dot=xnline(1)*xnoref(1)+xnline(2)*xnoref(2)+
+     &               xnline(3)*xnoref(3)
+                if(1.d0-dabs(dot).gt.5.d-11) nline=2
+              endif
+              do j=1,3
+                xnline(j)=xnoref(j)
+              enddo
+            endif
+!     
 !     check whether any elements are composite elements
 !     
             composite=.false.
@@ -456,6 +480,14 @@ c
 !     
           enddo
         endif
+!     
+!     knot requested by a distributing coupling (rig(i)=-2, cf.
+!     couplings.f): if the normals on the elements differ but the
+!     expanded nodes lie on a line, the rotation about this line is a
+!     singular mode, which is excited by the moments in the nodes. An
+!     additional constraint is needed. All other knots are not changed
+!     
+        if((rig(i).eq.-2).and.(nline.eq.1)) nnor=1
 !     
         nelshell=nel+1
 !     
@@ -839,9 +871,10 @@ c              beam=.false.
 !     storing the expanded nodes
 !     
 !     generate rigid MPC's if necessary; a node shared with elements
-!     with genuine rotational dofs needs a knot for its rotations
+!     with genuine rotational dofs needs a knot for its rotations;
+!     rig(i)=-2: knot requested by a distributing coupling
 !     
-        if((nexp.gt.1).or.
+        if((nexp.gt.1).or.(rig(i).eq.-2).or.
      &     ((nexp.eq.1).and.(nnor.gt.0).and.(irotdof(i).ne.0))) then
           irefnode=i
 !     
@@ -973,7 +1006,18 @@ c                do j=1,2
 !     
 !     generate an additional SPC or MPC for rigid body nodes
 !     lying on a line to prevent rotation about the
-!     line
+!     line. If xnoref belongs to a truss or a membrane and does not
+!     point along the line, the direction of the shells is taken
+!     
+            if(nline.gt.0) then
+              dot=xnline(1)*xnoref(1)+xnline(2)*xnoref(2)+
+     &             xnline(3)*xnoref(3)
+              if(dabs(dot).lt.0.999962d0) then
+                do j=1,3
+                  xnoref(j)=xnline(j)
+                enddo
+              endif
+            endif
 !     
             dmax=0.d0
             imax=0

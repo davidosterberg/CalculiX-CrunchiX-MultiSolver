@@ -710,9 +710,11 @@ c        itranslation=0
 !
 !       number of force prescriptions nfc_
 !       number of forces nforc_
+!       (3 forces per node; shell edges: also 3 moments per node;
+!       membrane edges: also 3 moments in the reference node)
 !
-        nfc_=nfc_+3*numnodes
-        nforc_=nforc_+3*numnodes
+        nfc_=nfc_+6*numnodes+3
+        nforc_=nforc_+6*numnodes+3
         ndc_=ndc_+3
 !            
         do

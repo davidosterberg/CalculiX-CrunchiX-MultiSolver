@@ -42,7 +42,9 @@
 !     14) *SURFACE INTERACTION
 !     15) *INITIAL CONDITIONS
 !     16) *AMPLITUDE
-!     17) *CONTACT PAIR
+!     17) *CONTACT PAIR, *SHELL SECTION, *MEMBRANE SECTION, *NODAL
+!         THICKNESS, *NORMAL, *BEAM SECTION (the thickness and the
+!         normals are needed by *COUPLING)
 !     18) *COUPLING
 !     19) everything else
 !

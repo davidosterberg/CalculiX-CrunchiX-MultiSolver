@@ -489,7 +489,7 @@
      &       inl,ipoinp,inp,ipoinpc,norien,orname,orab,irstrt,ipkon,
      &       kon,lakon,istep,ics,dcs,nk_,nboun_,nodeboun,ndirboun,
      &       typeboun,ilboun,ier,nfc,nfc_,coeffc,ikdc,ndc,ndc_,
-     &       edc)
+     &       edc,mi,thicke,thickn,rig,ne,iponor,xnor)
 !     
       elseif(textpart(1)(1:17).eq.'*CRACKPROPAGATION') then
         call crackpropagations(inpc,textpart,nmethod,iperturb,isolver,
@@ -1338,6 +1338,11 @@ c
         ipoinp(1,j)=0
       enddo
       ipoinp(1,nentries)=1
+!     
+!     moments about straight membrane edges (*DISTRIBUTING)
+!     
+      call membranemoments(co,ndc,ikdc,edc,coeffc,nforc,xforc,ikforc,
+     &     ilforc)
 !     
 !     expanding the 1-D and 2-D elements to volume elements
 !     treating the incompressibility constraint

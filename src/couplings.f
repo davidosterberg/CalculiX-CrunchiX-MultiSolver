@@ -22,14 +22,15 @@
      &     inl,ipoinp,inp,ipoinpc,norien,orname,orab,irstrt,ipkon,
      &     kon,lakon,istep,ics,dcs,nk_,nboun_,nodeboun,ndirboun,
      &     typeboun,ilboun,ier,nfc,nfc_,coeffc,ikdc,ndc,ndc_,
-     &     edc)
+     &     edc,mi,thicke,thickn,rig,ne,iponor,xnor)
 !     
 !     reading the input deck: *COUPLING in combination with
 !     *KINEMATIC or *DISTRIBUTING
 !     
       implicit none
 !
-      logical cyclicsymmetry
+      logical cyclicsymmetry,face2d,axisymmetric,shelledge,
+     &     membraneedge,membraneline
 !     
       character*1 inpc(*),surfkind,typeboun(*)
       character*8 lakon(*)
@@ -47,13 +48,17 @@
      &     kon(*),istep,nelem,ics(2,*),nodef(8),nboun_,nodeboun(*),
      &     npt,mint,mpcfreeold,id,idof,iflag,nk_,l,ndirboun(*),
      &     irotnode_kin,idupnode,ier,nopes,nfcstart,nfc,ikdc(*),ndc,
-     &     nfc_,ndc_,ilboun(*),matz,ierrs
+     &     nfc_,ndc_,ilboun(*),matz,ierrs,mi(*),iloc(8),rig(*),
+     &     ne,iponor(2,*)
 !     
       real*8 coefmpc(*),co(3,*),orab(7,*),dcs(*),areanodal(8),xl2(3,8),
      &     shp2(7,8),xsj2(3),xsj,xi,et,weight,xs2(3,2),area,sum1,sum2,
      &     pcg(3),cg(3),sum3,coeffc(0:6,*),dd,r(3),e1(3),e2(3),s(3,3),
      &     e3(3),rp1(3),rp2(3),rp3(3),edc(12,*),w(3),z(3,3),fv1(3),
-     &     fv2(3),pcl(3)
+     &     fv2(3),pcl(3),thicke(mi(3),*),thickn(2,*),t(8),xn(3,8),
+     &     st(3,3),trace,vm(3,6),e(3,3),sume(3),xnor(*),wi,xmax,tol
+!
+      real*8,dimension(:,:),allocatable::xnode
 !     
       include "gauss.f"
 !     
@@ -248,7 +253,26 @@
               jface=iface-nelem*10
               indexe=ipkon(nelem)
 !     
-              if(lakon(nelem)(4:5).eq.'20') then
+!     1D/2D elements are not yet expanded: they have their own topology
+!     
+              call face2dnodes(lakon(nelem),kon(indexe+1),jface,nopes,
+     &             nodef,iloc)
+              face2d=(nopes.gt.0)
+!     
+              if(face2d) then
+                continue
+              elseif((lakon(nelem)(2:3).ne.'3D').or.
+     &           (lakon(nelem)(1:1).eq.'M').or.
+     &           (lakon(nelem)(1:1).eq.'T')) then
+                write(*,*) '*ERROR reading *KINEMATIC: face'
+                write(*,*) '       ',jface,' of element ',nelem
+                write(*,*) '       with label ',lakon(nelem)
+                write(*,*) '       cannot be used in a coupling;'
+                write(*,*) '       please use a nodal surface'
+                write(*,*) '  '
+                ier=1
+                return
+              elseif(lakon(nelem)(4:5).eq.'20') then
                 nopes=8
               elseif(lakon(nelem)(4:4).eq.'2') then
                 nopes=9
@@ -260,14 +284,18 @@
                 nopes=3
               endif
 !     
-              if(lakon(nelem)(4:4).eq.'6') then
+              if(face2d) then
+                continue
+              elseif(lakon(nelem)(4:4).eq.'6') then
                 if(jface.le.2) then
                   nopes=3
                 else
                   nopes=4
                 endif
               endif
-              if(lakon(nelem)(4:5).eq.'15') then
+              if(face2d) then
+                continue
+              elseif(lakon(nelem)(4:5).eq.'15') then
                 if(jface.le.2) then
                   nopes=6
                 else
@@ -283,7 +311,9 @@
 !     
             do m=1,nopes
               if(surfkind.eq.'T') then
-                if((lakon(nelem)(4:4).eq.'2').or.
+                if(face2d) then
+                  node=nodef(m)
+                elseif((lakon(nelem)(4:4).eq.'2').or.
      &               (lakon(nelem)(4:4).eq.'8')) then
                   node=kon(indexe+ifaceq(m,jface))
                 elseif((lakon(nelem)(4:4).eq.'4').or.
@@ -535,6 +565,14 @@
 !     
         npt=0
         area=0.d0
+        axisymmetric=.false.
+        shelledge=.false.
+        membraneedge=.false.
+        do i=1,3
+          do j=1,3
+            st(i,j)=0.d0
+          enddo
+        enddo
 !     
 !     catalogueing the nodes belonging to the surface (ics(1,*))
 !     catalogueing the area (dcs(*))
@@ -551,7 +589,31 @@
 !     nodes: #nodes in the face
 !     the nodes are stored in nodef(*)
 !     
-          if(lakon(nelem)(4:4).eq.'2') then
+!     1D/2D elements are not yet expanded: they have their own topology
+!     
+          call face2dnodes(lakon(nelem),kon(indexe+1),jface,nopes,
+     &         nodef,iloc)
+          face2d=(nopes.gt.0)
+!     
+          if(face2d) then
+            nface=0
+            if(jface.gt.2) then
+              if(lakon(nelem)(1:2).eq.'CA') axisymmetric=.true.
+              if(lakon(nelem)(1:1).eq.'S') shelledge=.true.
+              if(lakon(nelem)(1:1).eq.'M') membraneedge=.true.
+            endif
+          elseif((lakon(nelem)(2:3).ne.'3D').or.
+     &           (lakon(nelem)(1:1).eq.'M').or.
+     &           (lakon(nelem)(1:1).eq.'T')) then
+            write(*,*) '*ERROR reading *DISTRIBUTING: face'
+            write(*,*) '       ',jface,' of element ',nelem
+            write(*,*) '       with label ',lakon(nelem)
+            write(*,*) '       cannot be used in a coupling;'
+            write(*,*) '       please use a nodal surface'
+            write(*,*) '  '
+            ier=1
+            return
+          elseif(lakon(nelem)(4:4).eq.'2') then
             nopes=8
             nface=6
           elseif(lakon(nelem)(3:4).eq.'D8') then
@@ -665,6 +727,21 @@
             enddo
           enddo
 !     
+          if(face2d) then
+            mint=0
+!
+!           npt=0: only the areas are needed. Field xnode is not used
+!           then, so xn is passed in its place
+!
+            call face2darea(lakon(nelem),kon(indexe+1),jface,co,
+     &           thicke(1,indexe+1),thickn,mi,nopes,nodef,iloc,
+     &           areanodal,t,xn,0,ics,xn,ier)
+            if(ier.ne.0) return
+            do i=1,nopes
+              area=area+areanodal(i)
+            enddo
+          endif
+!     
           do m=1,mint
             if((lakon(nelem)(3:5).eq.'D8R').or.
      &           ((lakon(nelem)(3:4).eq.'D6').and.(nopes.eq.4))) then
@@ -732,6 +809,37 @@
           dcs(i)=dcs(i)/area
         enddo
 !     
+!       a shell edge is a strip with height t in the direction n in
+!       which the shell will be expanded; st is the part of the second
+!       moment of area due to the height. A membrane has no bending
+!       stiffness: its height cannot carry a moment
+!     
+        if(shelledge) then
+          allocate(xnode(3,npt))
+          call edgenormals(co,ne,ipkon,kon,lakon,iponor,xnor,npt,ics,
+     &         xnode)
+          do m=istartset(jsurf),iendset(jsurf)
+            nelem=int(ialset(m)/10)
+            jface=ialset(m)-nelem*10
+            if((lakon(nelem)(1:1).ne.'S').or.(jface.le.2)) cycle
+            indexe=ipkon(nelem)
+            call face2dnodes(lakon(nelem),kon(indexe+1),jface,nopes,
+     &           nodef,iloc)
+            call face2darea(lakon(nelem),kon(indexe+1),jface,co,
+     &           thicke(1,indexe+1),thickn,mi,nopes,nodef,iloc,
+     &           areanodal,t,xn,npt,ics,xnode,ier)
+            do i=1,nopes
+              wi=areanodal(i)/area
+              do j=1,3
+                do l=1,3
+                  st(j,l)=st(j,l)+wi*t(i)**2/12.d0*xn(j,i)*xn(l,i)
+                enddo
+              enddo
+            enddo
+          enddo
+        endif
+        trace=st(1,1)+st(2,2)+st(3,3)
+!     
 !     determining the weighted center of gravity (only if not
 !     cyclic symmetric)
 !
@@ -754,7 +862,7 @@
 !
         do j=1,3
           do i=1,j
-            s(i,j)=0.d0
+            s(i,j)=st(i,j)
           enddo
         enddo
         do i=1,npt
@@ -834,11 +942,59 @@ c        write(*,*) e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3)
           sum3=sum3+(rp3(1)**2+rp3(2)**2+rp3(3)**2)*dcs(i)
         enddo
 !     
+!       contribution of the height of shell edges
+!     
+        do i=1,3
+          do j=1,3
+            sum1=sum1-e1(i)*st(i,j)*e1(j)
+            sum2=sum2-e2(i)*st(i,j)*e2(j)
+            sum3=sum3-e3(i)*st(i,j)*e3(j)
+          enddo
+        enddo
+        sum1=sum1+trace
+        sum2=sum2+trace
+        sum3=sum3+trace
+        dd=sum1+sum2+sum3
+!     
+!       nodes on a straight line: forces in the nodes cannot carry a
+!       moment about this line (e1).
+!       - plane or axisymmetric elements: such a moment does no work
+!       - membranes: such a moment has no counterpart in the structure.
+!         membranemoments.f stops with an error if it does not vanish
+!         once all loads of the step are known.
+!         An edge which is straight up to 0.1 % of its size counts as
+!         straight. In addition, coordinates may have been given with 4
+!         digits only: deviations up to 0.1 % of the largest
+!         coordinate are accepted, but not more than 1 % of the length
+!         of the edge (length**2=6*dd for a straight edge)
+!     
+        membraneline=.false.
+        if((membraneedge).and.(.not.shelledge)) then
+          xmax=0.d0
+          do i=1,npt
+            do j=1,3
+              xmax=max(xmax,dabs(co(j,ics(1,i))))
+            enddo
+          enddo
+          tol=max(1.d-3*dsqrt(dd),
+     &         min(1.d-3*xmax,1.d-2*dsqrt(6.d0*dd)))
+          membraneline=(sum1.lt.tol**2)
+        endif
+        if((membraneline).or.(sum1.lt.1.d-12*dd)) sum1=1.d30
+!     
 !       determine the distance vector between irefnode and cg
 !     
         do i=1,3
           pcg(i)=co(i,irefnode)-cg(i)
         enddo
+!     
+!       reference node on the axis of an axisymmetric structure: the
+!       center of gravity of the complete ring lies on the axis, too,
+!       i.e. an axial force has no lever arm
+!     
+        if(axisymmetric) then
+          if(dabs(co(1,irefnode)).lt.1.d-6*dabs(cg(1))) pcg(1)=0.d0
+        endif
 !
 !       pcl contains the components of the distance vector in
 !       the local coupling surface coordinate system
@@ -846,6 +1002,15 @@ c        write(*,*) e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3)
         pcl(1)=pcg(1)*e1(1)+pcg(2)*e1(2)+pcg(3)*e1(3)
         pcl(2)=pcg(1)*e2(1)+pcg(2)*e2(2)+pcg(3)*e2(3)
         pcl(3)=pcg(1)*e3(1)+pcg(2)*e3(2)+pcg(3)*e3(3)
+!     
+!       removing round-off: a force through the center of gravity of
+!       a shell or membrane edge must not generate moments in the nodes
+!     
+        if((trace.gt.0.d0).or.(membraneline)) then
+          do i=1,3
+            if(dabs(pcl(i)).lt.1.d-10*dsqrt(dd)) pcl(i)=0.d0
+          enddo
+        endif
 !
 !     start of the force constraints for this coupling+distributed
 !     definition
@@ -960,6 +1125,99 @@ c        write(*,*) e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3)
      &                               -coeffc(5,nfc)*pcl(1)
         enddo
 !
+!       edges of shells: the part of the moment which is
+!       carried by the height of the edge is transferred by moments in
+!       the nodes. If such moments can occur, rig(node)=-2 requests a
+!       knot in this node (cf. gen3dnor.f): without knot gen3dforc.f
+!       applies a moment by a mean rotation about each global axis,
+!       which is not correct if the shell is not parallel to a global
+!       plane
+!     
+        if(trace.gt.0.d0) then
+          do i=1,3
+            e(i,1)=e1(i)
+            e(i,2)=e2(i)
+            e(i,3)=e3(i)
+          enddo
+          sume(1)=sum1
+          sume(2)=sum2
+          sume(3)=sum3
+!     
+          do m=istartset(jsurf),iendset(jsurf)
+            nelem=int(ialset(m)/10)
+            jface=ialset(m)-nelem*10
+            if((lakon(nelem)(1:1).ne.'S').or.(jface.le.2)) cycle
+            indexe=ipkon(nelem)
+            call face2dnodes(lakon(nelem),kon(indexe+1),jface,nopes,
+     &           nodef,iloc)
+            call face2darea(lakon(nelem),kon(indexe+1),jface,co,
+     &           thicke(1,indexe+1),thickn,mi,nopes,nodef,iloc,
+     &           areanodal,t,xn,npt,ics,xnode,ier)
+!     
+            do i=1,nopes
+              wi=areanodal(i)/area
+!     
+!     vm(*,3+k): nodal moment due to a unit moment about axis k, i.e.
+!     w*t**2/12*(e_k-n(n.e_k))/sum_k
+!     vm(*,k): nodal moment due to a unit force along axis k
+!     
+              do k=1,3
+                dd=xn(1,i)*e(1,k)+xn(2,i)*e(2,k)+xn(3,i)*e(3,k)
+                do j=1,3
+                  vm(j,3+k)=wi*t(i)**2/12.d0*
+     &                 (e(j,k)-dd*xn(j,i))/sume(k)
+                enddo
+              enddo
+              do j=1,3
+                vm(j,1)=vm(j,5)*pcl(3)-vm(j,6)*pcl(2)
+                vm(j,2)=vm(j,6)*pcl(1)-vm(j,4)*pcl(3)
+                vm(j,3)=vm(j,4)*pcl(2)-vm(j,5)*pcl(1)
+              enddo
+!     
+              do j=1,3
+                nfc=nfc+1
+                if(nfc.gt.nfc_) then
+                  write(*,*)
+     &                 '*ERROR reading *DISTRIBUTING: increase nfc_'
+                  call exit(201)
+                endif
+                coeffc(0,nfc)=10*nodef(i)+j+3.5d0
+                do k=1,6
+                  coeffc(k,nfc)=vm(j,k)
+                enddo
+              enddo
+!     
+!     a force with a lever arm leads to nodal moments: knot needed
+!     
+              if((pcl(1)**2+pcl(2)**2+pcl(3)**2.gt.0.d0).and.
+     &             (rig(nodef(i)).eq.0)) rig(nodef(i))=-2
+            enddo
+          enddo
+        endif
+!
+!       straight membrane edge: the moment about the edge (e1) which
+!       cannot be carried by the nodes stays in the reference node. It
+!       is stored as degree of freedom 7 up to 9 (cf.
+!       cloaddistributing.f and membranemoments.f)
+!     
+        if(membraneline) then
+          do j=1,3
+            nfc=nfc+1
+            if(nfc.gt.nfc_) then
+              write(*,*)
+     &             '*ERROR reading *DISTRIBUTING: increase nfc_'
+              call exit(201)
+            endif
+            coeffc(0,nfc)=10*irefnode+j+6.5d0
+            coeffc(1,nfc)=0.d0
+            coeffc(2,nfc)=-e1(j)*pcl(3)
+            coeffc(3,nfc)=e1(j)*pcl(2)
+            coeffc(4,nfc)=e1(j)
+            coeffc(5,nfc)=0.d0
+            coeffc(6,nfc)=0.d0
+          enddo
+        endif
+!
 !       treating the translational degrees of freedom (default)
 !
         do i=1,3
@@ -1042,6 +1300,14 @@ c        write(*,*) e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3)
           endif
 !     
 !     treating the selected rotational degrees of freedom
+!     
+          if(trace.gt.0.d0) then
+            do i=nfcstart,nfc
+              node=int(coeffc(0,i)/10.d0)
+              if((int(coeffc(0,i))-10*node.gt.3).and.
+     &             (rig(node).eq.0)) rig(node)=-2
+            enddo
+          endif
 !     
           do i=ibounstart,ibounend
             idof=8*(irefnode-1)+i
