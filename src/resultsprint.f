@@ -169,7 +169,7 @@
       call printoutface(co,ntmat_,v,
      &     cocon,ncocon,istartset,iendset,ipkon,lakon,kon,
      &     ialset,prset,ttime,nset,set,nprint,prlab,ielmat,mi,
-     &     time,stn,iperturb)
+     &     time,stn,iperturb,ielorien,norien,orab)
 !     
       call printoutcontact(co,vold,lakon,ne0,ne,pslavsurf,stx,
      &     prset,ttime,nprint,prlab,mi,ipkon,kon,springarea,

@@ -19,7 +19,7 @@
       subroutine printoutface(co,ntmat_,v,
      &  cocon,ncocon,istartset,iendset,ipkon,lakon,kon,
      &  ialset,prset,ttime,nset,set,nprint,prlab,ielmat,mi,
-     &  time,stn,iperturb)
+     &  time,stn,iperturb,ielorien,norien,orab)
 !
 !     calculation and printout of the heat flux, forces and/or
 !     moments on a surface
@@ -35,7 +35,8 @@
      &  ncocon(2,*),k1,jj,ig,ntmat_,nope,nopes,imat,iperturb(*),
      &  mint2d,ifacet(6,4),ifacew(8,5),iflag,indexe,jface,istartset(*),
      &  iendset(*),ipkon(*),kon(*),iset,ialset(*),nset,ipos,id,
-     &  mi(*),ielmat(mi(3),*)
+     &  mi(*),ielmat(mi(3),*),ielorien(mi(3),*),norien,iorien,
+     &  ncoconst,seven
 !
       real*8 co(3,*),xl(3,20),shp(4,20),xs2(3,7),f(0:3),time,
      &  vkl(0:3,3),t(3,3),xtorque,bendmom,xnormforc,shearforc,
@@ -44,7 +45,8 @@
      &  xlocal20(3,9,6),xlocal4(3,1,4),xlocal10(3,3,4),xlocal6(3,1,5),
      &  xlocal15(3,4,5),xlocal8(3,4,6),xlocal8r(3,1,6),ttime,
      &  tf(0:3),dd,coords(3),cond,stn(6,*),xm(3),df(3),cg(3),
-     &  area,xn(3),xmcg(3)
+     &  area,xn(3),xmcg(3),orab(7,*),pgauss(3),skl(3,3),coconloc(6),
+     &  gradl(3),fluxl(3)
 !
       include "gauss.f"
       include "xlocal.f"
@@ -65,6 +67,7 @@
      &             2,3,6,5,8,15,11,14,
      &             4,6,3,1,12,15,9,13/
       data iflag /3/
+      data seven /7/
 !
 !     flag to check whether sof and/or som output was already
 !     printed
@@ -400,8 +403,97 @@ c                  endif
 !     
 !     material data (conductivity)
 !     
-                     call materialdata_cond(imat,ntmat_,temp,cocon,
-     &                    ncocon,cond)
+                     ncoconst=ncocon(1,imat)
+                     if((ncoconst.ne.3).and.(ncoconst.ne.6)) then
+                        call materialdata_cond(imat,ntmat_,temp,cocon,
+     &                       ncocon,cond)
+                     else
+!
+!                       orthotropic or anisotropic conductivity:
+!                       q=-R.K.R^T.grad(T), K is the conductivity matrix
+!                       in the local system, the columns of R=skl are
+!                       the local axes (*ORIENTATION).
+!                       vkl(0,*) is replaced by R.K.R^T.grad(T), so that
+!                       cond=1 (cf. materialdata_th.f and thermmodel.f)
+!
+                        if(lakonl(7:8).eq.'LC') then
+                           write(*,*) '*ERROR in printoutface:'
+                           write(*,*) '       FLUX is not available'
+                           write(*,*) '       for composite shells'
+                           write(*,*) '       with anisotropic'
+                           write(*,*) '       conductivity'
+                           call exit(201)
+                        endif
+!
+                        do k1=1,6
+                           coconloc(k1)=0.d0
+                        enddo
+                        call ident2(cocon(0,1,imat),temp,
+     &                       ncocon(2,imat),seven,id)
+                        do k1=1,ncoconst
+                           if(ncocon(2,imat).eq.0) then
+                              exit
+                           elseif(id.eq.0) then
+                              coconloc(k1)=cocon(k1,1,imat)
+                           elseif(id.eq.ncocon(2,imat)) then
+                              coconloc(k1)=cocon(k1,id,imat)
+                           else
+                              coconloc(k1)=cocon(k1,id,imat)+
+     &                          (cocon(k1,id+1,imat)-cocon(k1,id,imat))*
+     &                          (temp-cocon(0,id,imat))/
+     &                          (cocon(0,id+1,imat)-cocon(0,id,imat))
+                           endif
+                        enddo
+!
+                        iorien=0
+                        if(norien.gt.0) iorien=max(0,ielorien(1,nelem))
+                        if(iorien.gt.0) then
+!
+!                          the orientation is defined in the undeformed
+!                          structure
+!
+                           do j1=1,3
+                              pgauss(j1)=0.d0
+                              do i1=1,nope
+                                 pgauss(j1)=pgauss(j1)+
+     &                                      shp(4,i1)*co(j1,konl(i1))
+                              enddo
+                           enddo
+                           call transformatrix(orab(1,iorien),pgauss,
+     &                          skl)
+                        else
+                           do j1=1,3
+                              do k1=1,3
+                                 skl(j1,k1)=0.d0
+                              enddo
+                              skl(j1,j1)=1.d0
+                           enddo
+                        endif
+!
+!                       temperature gradient in the local system
+!
+                        do k1=1,3
+                           gradl(k1)=skl(1,k1)*vkl(0,1)+
+     &                               skl(2,k1)*vkl(0,2)+
+     &                               skl(3,k1)*vkl(0,3)
+                        enddo
+!
+!                       order of the coefficients: 11,22,33,12,13,23
+!
+                        fluxl(1)=coconloc(1)*gradl(1)+
+     &                       coconloc(4)*gradl(2)+coconloc(5)*gradl(3)
+                        fluxl(2)=coconloc(4)*gradl(1)+
+     &                       coconloc(2)*gradl(2)+coconloc(6)*gradl(3)
+                        fluxl(3)=coconloc(5)*gradl(1)+
+     &                       coconloc(6)*gradl(2)+coconloc(3)*gradl(3)
+!
+                        do k1=1,3
+                           vkl(0,k1)=skl(k1,1)*fluxl(1)+
+     &                               skl(k1,2)*fluxl(2)+
+     &                               skl(k1,3)*fluxl(3)
+                        enddo
+                        cond=1.d0
+                     endif
 !     
 !     determining the stress 
 !     
