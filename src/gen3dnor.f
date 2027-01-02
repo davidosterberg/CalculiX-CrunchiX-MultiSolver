@@ -23,7 +23,7 @@
      &  ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,nboun_,nodeboun,ndirboun,
      &  xboun,iamboun,typeboun,nam,ntrans,inotr,trab,ikfree,ixfree,
      &  nmethod,ithermal,istep,mi,icomposite,ielmat,vold,iflagpl,
-     &  irotdof)
+     &  irotdof,iexpl)
 !     
 !     calculates normals on 1-D and 2-D elements
 !
@@ -59,7 +59,7 @@
      &     jl(999),ial(999),ifi(999),idepnodes(800),indexx,k,l,ifix,
      &     jact,ixfree,ikfree,node,nelshell,irefnode,idof,id,mpcfreeold,
      &     irotnode,imax,iamplitude,nmethod,ithermal(*),iexpnode,idim,
-     &     iflagpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax,
+     &     iflagpl,iexpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax,
      &     irotdof(*),nline
 !     
       real*8 co(3,*),thicke(mi(3),*),offset(2,*),xnor(*),tinc,tper,tmin,
@@ -862,7 +862,7 @@ c              beam=.false.
      &             ithermal,i,nodeboun,ndirboun,ikboun,ilboun,
      &             nboun,nboun_,typeboun,xboun,xta,jact,co,
      &             knor,ntrans,inotr,trab,vold,mi,nmethod,nk_,
-     &             nam,iperturb,ikfree,iamboun,iflagpl)
+     &             nam,iperturb,ikfree,iamboun,iflagpl,iexpl)
             endif
             ikfree=ikfree+8
           enddo

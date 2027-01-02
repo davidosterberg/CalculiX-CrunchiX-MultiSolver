@@ -386,6 +386,8 @@ gen3dboun.f \
 gen3dchanoutput.f \
 gen3dconnect.f \
 gen3delem.f \
+gen3dexplforc.f \
+gen3dexplicit.f \
 gen3dforc.f \
 gen3dfrom1d.f \
 gen3dfrom2d.f \
@@ -1057,6 +1059,7 @@ checkconvergence.c \
 checkconvnet.c \
 checkdivergence.c \
 checkeigdof.c \
+checkexplmpc.c \
 checkinclength.c \
 compare.c \
 compfluidfem.c \

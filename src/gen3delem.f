@@ -26,7 +26,7 @@
      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
-     &     ielorien,ielform,jobnamec,ne2boun,veold,itied)
+     &     ielorien,ielform,jobnamec,ne2boun,veold,itied,iexpl)
 !     
 !     generates three-dimensional elements:
 !     for plane stress
@@ -35,6 +35,8 @@
 !     for beam elements
 !     
       implicit none
+!
+      logical trussexpl
 !     
       character*1 typeboun(*)
       character*8 lakon(*)
@@ -52,19 +54,26 @@
      &     nforc,nforc_,ithermal(*),nload,iamboun(*),itransaxial,
      &     ntrans,inotr(2,*),nam,iponoel2dmax,iperturb(*),numnod,
      &     rig(*),nmethod,nset,istartset(*),iendset(*),ialset(*),nkon,
-     &     ielprop(*),mi(*),nope,ilen,
+     &     ielprop(*),mi(*),nope,ilen,ilink,ielem,indexk,nexp,k,
      &     ielmat(mi(3),*),iponor(2,*),knor(*),ixfree,ikfree,icomposite,
      &     idefforc(*),idim,iamt1(*),norien,norien_,ielorien(mi(3),*),
      &     ielform(*),
-     &     ne2boun(2,*),nkrotdof,itied
+     &     ne2boun(2,*),nkrotdof,itied,iexpl,iel,iknor,inext
 !
       integer,allocatable :: irotdof(:)
+!     
+!     trussexpl is kept for the next steps. It is not stored in the
+!     restart file
+!     
+      save trussexpl
 !     
       real*8 coefmpc(*),thicke(mi(3),*),xnor(*),thickn(2,*),tinc,
      &     tper,tmin,t0g(2,*),t1g(2,*),e1(3),e2(3),xt1(3),orab(7,*),
      &     tmax,offset(2,*),t0(*),t1(*),xforc(*),trab(7,*),co(3,*),
      &     xboun(*),pi,ctrl(*),prop(*),vold(0:mi(2),*),veold(0:mi(2),*),
-     &     coloc(3,8)
+     &     coloc(3,8),phi
+!     
+      data trussexpl /.false./
 !     
       data neigh /1,9,2,12,4,17,5,2,9,1,10,3,18,6,
      &     3,11,4,10,2,19,7,4,11,3,12,1,20,8,
@@ -75,6 +84,15 @@
      &     -1.d0,1.d0,-1.d0,
      &     -1.d0,-1.d0,1.d0,1.d0,-1.d0,1.d0,1.d0,1.d0,1.d0,-1.d0,
      &     1.d0,1.d0/
+!     
+      if(istep.eq.1) trussexpl=.false.
+      if((istep.gt.1).and.(iexpl.le.1).and.trussexpl) then
+        write(*,*) '*ERROR in gen3delem: truss elements in an explicit'
+        write(*,*) '       dynamic first step followed by another'
+        write(*,*) '       procedure: the rotation of the trusses'
+        write(*,*) '       about their axis is not restrained'
+        call exit(201)
+      endif
 !     
       iflagpl=0
       pi=4.d0*datan(1.d0)
@@ -273,7 +291,7 @@
      &       mpcfree,ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,nboun_,
      &       nodeboun,ndirboun,xboun,iamboun,typeboun,nam,ntrans,inotr,
      &       trab,ikfree,ixfree,nmethod,ithermal,istep,mi,icomposite,
-     &       ielmat,vold,iflagpl,irotdof)
+     &       ielmat,vold,iflagpl,irotdof,iexpl)
         endif
 !     
       endif
@@ -330,6 +348,8 @@
 !     
             elseif((lakon(i)(1:1).eq.'B').or.
      &             (lakon(i)(1:1).eq.'T')) then
+              if((iexpl.gt.1).and.(lakon(i)(1:1).eq.'T'))
+     &             trussexpl=.true.
               iexpand=1
               call gen3dfrom1d(i,kon,ipkon,lakon,ne,iponor,xnor,knor,
      &             thicke,ntrans,inotr,trab,nk,nk_,co,offset,mi)
@@ -533,6 +553,49 @@ c     Bernhardi end
      &         istep,ithermal,vold,mi,t0g,t1g,nam,iamt1,veold)
         endif
 !     
+!     transferring the initial displacements and velocities to the
+!     expanded nodes: these nodes, and not the nodes of the input
+!     deck, carry the mass (gen3dtemp does this too, but it is only
+!     called if there are temperatures)
+!     
+        if(istep.eq.1) then
+          do i=1,iponoel2dmax
+            ilink=iponoel2d(i)
+            do
+              if(ilink.eq.0) exit
+              ielem=inoel2d(1,ilink)
+              indexe=ipkon(ielem)
+              if(indexe.ge.0) then
+                indexk=iponor(2,indexe+inoel2d(2,ilink))
+                if(lakon(ielem)(7:7).eq.'B') then
+                  nexp=8
+                else
+                  nexp=3
+                endif
+                do k=1,nexp
+                  node=knor(indexk+k)
+                  do j=1,3
+                    vold(j,node)=vold(j,i)
+                    veold(j,node)=veold(j,i)
+                  enddo
+!     
+!     axisymmetric elements: node 1 and 3 are rotated by -/+ half the
+!     angle of the sector (cf. gen3dfrom2d.f); so is a radial vector
+!     
+                  if(lakon(ielem)(7:7).eq.'A') then
+                    phi=(k-2)*thicke(1,indexe+inoel2d(2,ilink))/2.d0
+                    vold(1,node)=vold(1,i)*dcos(phi)
+                    vold(3,node)=vold(1,i)*dsin(phi)
+                    veold(1,node)=veold(1,i)*dcos(phi)
+                    veold(3,node)=veold(1,i)*dsin(phi)
+                  endif
+                enddo
+              endif
+              ilink=inoel2d(3,ilink)
+            enddo
+          enddo
+        endif
+!     
 !     updating the concentrated loading
 !     
         call gen3dforc(ikforc,ilforc,nforc,nforc_,nodeforc,ndirforc,
@@ -542,6 +605,36 @@ c     Bernhardi end
      &       nk_,co,thicke,nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
      &       iamboun,typeboun,xboun,nmethod,iperturb,istep,vold,mi,
      &       idefforc,itied)
+!     
+!     explicit dynamics: replacing the connections between the nodes
+!     of shells, membranes, beams and trusses and the expanded nodes
+!     by equations which leave the mass matrix diagonal. Nodes of
+!     membranes and trusses with more than one expanded section have
+!     rig(i).ne.0, but are connected by the same equations (hinges);
+!     gen3dexplicit leaves all other connections (knots) as they are
+!     
+        if(iexpl.gt.1) then
+          do i=1,iponoel2dmax
+            inext=iponoel2d(i)
+            do
+              if(inext.eq.0) exit
+              iel=inoel2d(1,inext)
+              if(ipkon(iel).ge.0) then
+                iknor=iponor(2,ipkon(iel)+inoel2d(2,inext))
+                if(lakon(iel)(7:7).eq.'L') then
+                  call gen3dexplicit(ipompc,nodempc,coefmpc,nmpc,
+     &                 nmpc_,mpcfree,ikmpc,ilmpc,labmpc,nk,nk_,co,
+     &                 vold,veold,mi,i,knor(iknor+1),2)
+                elseif(lakon(iel)(7:7).eq.'B') then
+                  call gen3dexplicit(ipompc,nodempc,coefmpc,nmpc,
+     &                 nmpc_,mpcfree,ikmpc,ilmpc,labmpc,nk,nk_,co,
+     &                 vold,veold,mi,i,knor(iknor+1),4)
+                endif
+              endif
+              inext=inoel2d(3,inext)
+            enddo
+          enddo
+        endif
       endif
 !
 !     exposing the knot rotations in nodes shared with elements with

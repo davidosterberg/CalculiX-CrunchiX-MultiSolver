@@ -29018,8 +29018,9 @@ rigid body consisting of the nodes belonging to a node set and ELSET
 for a rigid body
 consisting of the elements belonging to an element set. In the latter case, the rigid body
 really consists of the nodes belonging to the elements. The parameters
-NSET and ELSET are mutually exclusive. Solid elements and native MITC
-shell elements are supported. ELSET selects every node in the original
+NSET and ELSET are mutually exclusive. Solid, plane stress, plane
+strain, axisymmetric, membrane, truss and native MITC shell elements are
+supported, expanded shell elements with the restriction below. ELSET selects every node in the original
 connectivity of the specified elements; it does not select just an edge or
 surface of those elements.
 
@@ -29105,11 +29106,15 @@ ROT NODE, this results in a linear MPC of the form $\mathbf{a}.\mathbf{u}_R
 =0$ to be specified by the user by means of a
 \htmlref{*EQUATION}{equation}  card.
 
-Nodes belonging to beam elements or to shell elements using the default
-expanded formulation are not allowed to be rigid-body members. Such
-membership is rejected before element expansion, for both NSET and ELSET
-definitions. A node shared with a native shell is still forbidden if it also
-belongs to a beam or expanded shell.
+A rigid body prescribes the translations of the nodes of shell elements using
+the default expanded formulation, not their rotations. These elements follow the
+rotation of the body if all their nodes belong to it. Therefore, a node of an
+expanded shell element can only be a rigid-body member if at least one of the
+expanded shell elements to which it belongs is completely in the same body. If
+just an edge of a shell belonged to the body it would be connected by a hinge:
+this is rejected, and so are nodes belonging to beam elements and nodes shared by
+expanded and native shell elements. This applies to both NSET and ELSET
+definitions.
 \bigskip
 
 First and only line:

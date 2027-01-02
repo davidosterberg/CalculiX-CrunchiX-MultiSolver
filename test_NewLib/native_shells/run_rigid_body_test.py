@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check solid/native-shell rigid bodies against exact rigid-motion patches."""
+"""Check solid/shell rigid bodies against exact rigid-motion patches."""
 from __future__ import annotations
 
 import argparse
@@ -153,9 +153,18 @@ def solve(exe, work, kind, nonlinear, selection, interface, diagnostics,
     log = result.stdout + result.stderr
     (case / f"{job}.console.log").write_text(log)
     if expanded:
-        assert "*ERROR in rigidbodycheck" in log, log[-3000:]
-        assert "Job finished" not in log
-        return {"job": job, "expanded_rejected": True}
+        # complete shell elements in the body: they follow the rigid motion
+        # (an edge alone is refused, cf. run_silent_decks_test.py)
+        assert result.returncode == 0 and "Job finished" in log, log[-3000:]
+        nodes, elements, rigid = mesh(kind)
+        final = (case / f"{job}.dat").read_text().split("displacements")[-1]
+        rows = {int(r[0]): list(map(float, r[1:4]))
+                for r in map(str.split, final.splitlines())
+                if len(r) >= 4 and r[0].isdigit()}
+        error = max(abs(a-b) for n in {n for e in rigid for n in elements[e-1]}
+                    for a, b in zip(rows[n], motion(nodes[n-1], nonlinear)))
+        assert error < 2.e-5, (job, error)
+        return {"job": job, "max_motion_error": error}
     assert result.returncode == 0 and "Job finished" in log, log[-3000:]
     assert "*ERROR" not in log, log[-3000:]
     assert re.search(r"degrees of freedom per node:\s+6", log), "Missing ref-node storage"
@@ -266,6 +275,7 @@ def main():
         for selection in ("nodes", "elements", "generated"):
             records.append(solve(exe, work, "S4", nonlinear, selection, "ref",
                                  args.diagnostics, expanded=True))
+            print("PASS", records[-1]["job"], "expanded shells")
     for interface in ("ref", "rot"):
         record = solve(exe, work, "C3D8", False, "nodes", interface,
                        args.diagnostics, iterative=True)

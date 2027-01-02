@@ -20,7 +20,7 @@
      &  mpcfree,ikmpc,ilmpc,labmpc,nk,ithermal,i,nodeboun,ndirboun,
      &  ikboun,ilboun,nboun,nboun_,typeboun,xboun,xta,jact,co,
      &  knor,ntrans,inotr,trab,vold,mi,nmethod,nk_,nam,iperturb,
-     &  indexk,iamboun,iflagpl)
+     &  indexk,iamboun,iflagpl,iexpl)
 !
 !     - connects the expanded nodes of a truss element to the 
 !       original node
@@ -38,7 +38,7 @@
      &  ithermal(*),jstart,jend,nodeboun(*),ndirboun(*),ikboun(*),
      &  ilboun(*),nboun,nboun_,jact,knor(*),ntrans,inotr(2,*),
      &  nnodes,nodeact,nmethod,nk_,k,iperturb(*),nam,indexk,
-     &  iamplitude,idirref,iamboun(*),iflagpl,ialeatoric
+     &  iamplitude,idirref,iamboun(*),iflagpl,ialeatoric,iexpl
 !
       real*8 coefmpc(*),xboun(*),xta(3,100),co(3,*),trab(7,*),
      &     vold(0:mi(2)),val
@@ -121,6 +121,14 @@
             mpcfree=mpcfreenew
          endif
       enddo
+!
+!     explicit dynamics: the rotation about the truss axis does not
+!     have to be restrained: no system of equations is solved and no
+!     force acts in this direction. The mean rotation MPC (nonlinear)
+!     would depend on the hinge MPC's above, which is not allowed in
+!     explicit calculations
+!
+      if(iexpl.gt.1) return
 !
 !     mean rotation MPC to restrain rotation about the beam
 !     axis
