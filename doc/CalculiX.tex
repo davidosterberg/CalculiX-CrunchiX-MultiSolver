@@ -20147,6 +20147,10 @@ place in a static step:
   activated, any overlap in the mesh is not ramped either for this contact pair.
 \end{itemize}
 
+In a step in which the clearance changes, the contact elements from the end of the
+previous increment are kept in the first iteration of each increment. This avoids
+that stiff contact opens before the parts could follow the new clearance.
+
 In other than static steps the new clearance is always active from the start of the
 step. TRANSITION has no effect if the card is used before the first step.
 
@@ -20200,7 +20204,7 @@ Example:
 linearly removes a clearance defined before.
 
 \bigskip
-Example files: clearance1, clearance2, clearance3, contact14.
+Example files: clearance1, clearance2, clearance3, clearance4, contact14.
 
 \subsection{\label{cload}*CLOAD}
 
