@@ -38,7 +38,7 @@
      &     indexe,nopesm,nope,islavsurf(2,*),ifaces,nelems,jfaces,mi(*),
      &     m,nopes,konl(20),id,maface(8),nmaface,
      &     line,iactiveline(2,3*ncont),
-     &     icovered(3*ncont),nactiveline,ipe(*),ime(4,*),k1,j1,
+     &     icovered(3*ncont),icov,nactiveline,ipe(*),ime(4,*),k1,j1,
      &     ncovered,ntri,nintpfirst,nodem(8),nodepg(8),
      &     il,nodel,getnodel,ifacem,idummy,nopem,npg,k2,j2
 !     
@@ -277,7 +277,13 @@
 !        add master element to covered stack
 !
          call nident(icovered,ifacem,ncovered,id)
-         if((id.ne.0).and.(icovered(id).eq.ifacem)) then
+!
+!        id=0: no entry; the test on id has to stand alone, since
+!        Fortran may evaluate both operands of .and.
+!
+         icov=0
+         if(id.gt.0) icov=icovered(id)
+         if(icov.eq.ifacem) then
 !
 !     master element was already treated
 !
@@ -569,7 +575,12 @@
 !     add master element to covered stack
 !     
          call nident(icovered,ifacem,ncovered,id)
-         if((id.gt.0).and.(icovered(id).eq.ifacem)) then
+!     
+!     id=0: no entry (see above)
+!     
+         icov=0
+         if(id.gt.0) icov=icovered(id)
+         if(icov.eq.ifacem) then
 !
 !     master element was already treated
 !

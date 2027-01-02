@@ -17,7 +17,7 @@
 !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 !     
       subroutine springforc_f2f(xl,vl,imat,elcon,nelcon,
-     &     stiff,fnl,ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,
+     &     stiff,fnl,ncmat_,ntmat_,nope,lakonl,kode,elconloc,
      &     plicon,nplicon,npmat_,senergy,nener,cstr,mi,
      &     springarea,nmethod,ne0,nstate_,xstateini,
      &     xstate,reltime,ielas,jfaces,igauss,
@@ -41,16 +41,17 @@
       integer nldiaghasgap,nldiaghaspressure,nldiaghasslip
       integer nldiaghastrial,nldiaghaslimit
 !     
-      real*8 xl(3,*),stiff(21),t1l,al(3),vl(0:mi(2),*),stickslope,
+      real*8 xl(3,*),stiff(21),al(3),vl(0:mi(2),*),stickslope,
      &     pl(3,17),xn(3),alpha,beta,fnl(3,*),tp(3),te(3),ftrial(3),
      &     t(3),dftrial,elcon(0:ncmat_,ntmat_,*),pproj(3),clear,
-     &     xi,et,elconloc(*),plconloc(82),xk,val,xiso(20),yiso(20),
+     &     xi,et,elconloc(*),plconloc(802),xk,val,xiso(200),yiso(200),
      &     plicon(0:2*npmat_,ntmat_,*),um,senergy,cstr(6),dg,venergy,
      &     dfshear,dfnl,springarea(2),overlap,pres,clearini(3,9,*),
      &     xstate(nstate_,mi(1),*),xstateini(nstate_,mi(1),*),t1(3),
      &     dt1,dte,dslip,alnew(3),reltime,weight,xsj2m(3),xs2m(3,7),
      &     xsj2s(3),xs2s(3,7),shp2s(7,9),pslavsurf(3,*),pmastsurf(6,*),
-     &     smscale(*),t2(3),shp2m(7,9)
+     &     smscale(*),t2(3),shp2m(7,9),
+     &     t1ls,t1lm,tmean
 !     
       include "gauss.f"
 !     
@@ -217,12 +218,24 @@
 !     
 !     tabular overclosure
 !     
+!     mean temperature at the contact point (cf. springforc_f2f_th.f)
+!
+        t1ls=0.d0
+        do j=1,nopes
+          t1ls=t1ls+shp2s(4,j)*vl(0,nopem+j)
+        enddo
+        t1lm=0.d0
+        do j=1,nopem
+          t1lm=t1lm+shp2m(4,j)*vl(0,j)
+        enddo
+        tmean=(t1lm+t1ls)/2.d0
+!
 !     interpolating the material data
 !     
-        call materialdata_sp(elcon,nelcon,imat,ntmat_,i,t1l,
+        call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
      &       elconloc,kode,plicon,nplicon,npmat_,plconloc,ncmat_)
         overlap=-clear
-        niso=int(plconloc(81))
+        niso=int(plconloc(801))
         do i=1,niso
           xiso(i)=plconloc(2*i-1)
           yiso(i)=plconloc(2*i)
@@ -241,7 +254,7 @@
               senergy=senergy+(xiso(i)-xiso(i-1))*
      &             (yiso(i)+yiso(i-1))/2.d0
             enddo
-            senergy=senergy+(pres-xiso(niso))*yiso(niso)
+            senergy=senergy+(overlap-xiso(niso))*yiso(niso)
           endif
         else
           xk=(yiso(id+1)-yiso(id))/(xiso(id+1)-xiso(id))

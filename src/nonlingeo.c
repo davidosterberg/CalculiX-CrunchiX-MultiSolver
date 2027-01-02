@@ -254,6 +254,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     iemchange=0,nzsrad,*mast1rad=NULL,*irowrad=NULL,*icolrad=NULL,
     *jqrad=NULL,*ipointerrad=NULL,*integerglob=NULL,negpres=0,
     mass[2]={0,0},stiffness=1, buckling=0, rhsi=1, intscheme=0,idiscon=0,
+    iitstep=-2,iitcont,
     coriolis=0,*ipneigh=NULL,*neigh=NULL,maxprevcontel,nslavs_prev_step,
     *nelemface=NULL,*ipoface=NULL,*nodface=NULL,*ifreestream=NULL,
     *isolidsurf=NULL,*neighsolidsurf=NULL,*iponoeln=NULL,*inoeln=NULL,
@@ -286,7 +287,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
       correction_rotation_norm;
 
   double *stn=NULL,*v=NULL,*een=NULL,cam[5],*epn=NULL,*cg=NULL,
-    *cdn=NULL,*pslavsurfold=NULL,*fextload=NULL,
+    *cdn=NULL,*pslavsurfold=NULL,*fextload=NULL,*voldstep=NULL,thetastep=0.,
+    *overlapstep=NULL,
     *f=NULL,*fn=NULL,qa[4]={0.,0.,-1.,0.},qam[2]={0.,0.},dtheta,theta,
     err,ram[6]={0.,0.,0.,0.,0.,0.},*areaslav=NULL,
     *springarea=NULL,ram1[6]={0.,0.,0.,0.,0.,0.},
@@ -2099,6 +2101,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		  
 	  RENEW(kon,ITG,*nkon+22**nintpoint);
 	  RENEW(springarea,double,2**nintpoint);
+	  DOUMEMSET(springarea,0,2**nintpoint,0.);
 	  RENEW(pmastsurf,double,6**nintpoint);
 		  
 	  if(*nener==1){
@@ -2158,6 +2161,51 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	    cpypardou(xstateini,xstate,&isiz,&num_cpus);
 	  }
 
+	  /* static: the initial penetration is removed linearly during
+	     the first step and during a step in which a contact pair is
+	     reactivated (tietol[4*i+3] is the number of that step): keep
+	     the geometry of the start of the step */
+
+	  if((iit==-1)&&(*nmethod!=4)){
+	    k=(*istep==1);
+	    for(i=0;i<*ntie;i++){if((ITG)(tietol[4*i+3]+0.5)==*istep) k=1;}
+	    if(k==1){
+	      NNEW(voldstep,double,mt**nk);
+	      isiz=mt**nk;cpypardou(voldstep,vold,&isiz,&num_cpus);
+	    }
+	  }
+
+	  /* the integration points are new in every increment: measure
+	     their initial penetration (springarea[2*i+1]) in this geometry;
+	     it is zero for a point which had no opposite master face there.
+	     iitstep=-2: no contact elements are generated */
+
+	  if(voldstep!=NULL){
+	    DMEMSET(xmastnor,0,3*nmastnode[*ntie],0.);
+	    FORTRAN(updatecontpen,(koncont,&ncont,co,voldstep,cg,straight,mi,
+				   imastnode,nmastnode,xmastnor,ntie,tieset,
+				   nset,set,istartset,iendset,ialset,ipkon,
+				   lakon,kon,cs,mcs,ics));
+	    contact(&ncont,ntie,tieset,nset,set,istartset,iendset,
+		    ialset,itietri,lakon,ipkon,kon,koncont,ne,cg,straight,
+		    nkon,co,voldstep,ielmat,cs,elcon,istep,&iinc,&iitstep,
+		    ncmat_,ntmat_,&ne0,nmethod,
+		    iperturb,ikboun,nboun,mi,imastop,nslavnode,islavnode,
+		    islavsurf,itiefac,areaslav,iponoels,inoels,springarea,
+		    tietol,&thetastep,imastnode,nmastnode,xmastnor,
+		    filab,mcs,ics,&nasym,xnoels,mortar,pslavsurf,
+		    pmastsurf,clearini,&thetastep,xstateini,xstate,nstate_,
+		    &icutb,&ialeatoric,jobnamef,&alea,auw,jqw,iroww,
+		    &nzsw);
+	    DMEMSET(xmastnor,0,3*nmastnode[*ntie],0.);
+	    FORTRAN(updatecontpen,(koncont,&ncont,co,vold,cg,straight,mi,
+				   imastnode,nmastnode,xmastnor,ntie,tieset,
+				   nset,set,istartset,iendset,ialset,ipkon,
+				   lakon,kon,cs,mcs,ics));
+	    RENEW(overlapstep,double,*nintpoint);
+	    for(i=0;i<*nintpoint;i++){overlapstep[i]=springarea[2*i+1];}
+	  }
+
 	}
 
 	/* set the contact spring energy to zero at the start of
@@ -2195,10 +2243,24 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	}
       }
 
+      /* iit=-1 would reset the initial penetrations measured above */
+
+      iitcont=iit;
+      if(voldstep!=NULL) iitcont=0;
+
+      /* start of every attempt (also after a cutback): only the initial
+	 penetration; contact adds the change of a clearance */
+
+      if(*mortar==1){
+	for(i=0;i<*nintpoint;i++){
+	  springarea[2*i+1]=(voldstep!=NULL)?overlapstep[i]:0.;
+	}
+      }
+
       if((*mortar!=-1)||(masslesslinear==0)||(iinc==1)){
 	contact(&ncont,ntie,tieset,nset,set,istartset,iendset,
 		ialset,itietri,lakon,ipkon,kon,koncont,ne,cg,straight,nkon,
-		co,vold,ielmat,cs,elcon,istep,&iinc,&iit,ncmat_,ntmat_,
+		co,vold,ielmat,cs,elcon,istep,&iinc,&iitcont,ncmat_,ntmat_,
 		&ne0,nmethod,
 		iperturb,ikboun,nboun,mi,imastop,nslavnode,islavnode,
 		islavsurf,
@@ -3020,6 +3082,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	      SFREE(areaslav);
 	    }else if(*mortar==1){
 	      SFREE(islavact);
+	      if(voldstep!=NULL){SFREE(voldstep);SFREE(overlapstep);}
 	    }else if(*mortar>1){
 	      SFREE(slavnor);SFREE(slavtan);SFREE(bhat);SFREE(islavactdof);
 	    }
@@ -4790,6 +4853,7 @@ mitc3p_bubble_cutback:
     }else if(*mortar==1){
       SFREE(pmastsurf);SFREE(ipe);SFREE(ime);
       SFREE(islavact);
+      if(voldstep!=NULL){SFREE(voldstep);SFREE(overlapstep);}
     }else if(*mortar>1){
       SFREE(islavact);SFREE(gap);SFREE(slavnor);SFREE(slavtan);
       SFREE(cstress);SFREE(ipe);SFREE(ime);SFREE(cfs);SFREE(cfm);

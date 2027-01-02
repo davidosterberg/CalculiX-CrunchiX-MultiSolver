@@ -356,7 +356,7 @@ c     write(*,*) 'springforc_n2f.f',clear,springarea(1),stiff(1)
               senergy=senergy+(xiso(i)-xiso(i-1))*
      &             (yiso(i)+yiso(i-1))/2.d0
             enddo
-            senergy=senergy+(pres-xiso(niso))*yiso(niso)
+            senergy=senergy+(overlap-xiso(niso))*yiso(niso)
           endif
         else
           xk=(yiso(id+1)-yiso(id))/(xiso(id+1)-xiso(id))

@@ -61,7 +61,9 @@
      &     nnodelem,ijk,nodem(*),modf,ifacem,num_of_tria,issurf,ii,
      &     nipold
 !     
-      real*8 pvertex(3,13),xn(4),
+!     pvertex(3,40): see sutherland_hodgman.f
+!     
+      real*8 pvertex(3,40),xn(4),
      &     xilm,etlm,xnl(3),clearance,p(3),dist,
      &     xl2s(3,*),p1(3),p2(3),pslavsurf(3,*),
      &     xil,etl,area,areax,areay,areaz,pmastsurf(2,*),

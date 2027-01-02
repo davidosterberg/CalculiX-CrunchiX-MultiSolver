@@ -562,8 +562,21 @@ c     if(intscheme.eq.0) then
               elseif(mortar.eq.1) then
                 jfaces=kon(indexe+nope+2)
                 igauss=kon(indexe+nope+1) 
+!
+!     temperature in the nodes of the contact element
+!
+                do i1=1,nope
+                  if(ithermal(1).eq.0) then
+                    voldl(0,i1)=0.d0
+                  elseif(ithermal(1).eq.1) then
+                    voldl(0,i1)=t1(konl(i1))
+                  else
+                    voldl(0,i1)=vold(0,konl(i1))
+                  endif
+                enddo
+!
                 call springstiff_f2f(xl,stiff,voldl,s,imat,elcon,nelcon,
-     &               ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,plicon,
+     &               ncmat_,ntmat_,nope,lakonl,kode,elconloc,plicon,
      &               nplicon,npmat_,iperturb,springarea(1,igauss),
      &               nmethod,mi,ne0,nstate_,xstateini,xstate,reltime,
      &               nasym,jfaces,igauss,pslavsurf,

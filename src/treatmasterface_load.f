@@ -35,7 +35,9 @@
      &     nodepg(*),modf,ifacem,num_of_tria,nelemload(2,*),iflag,
      &     nload,nload_,nam,nelemm,id,iloadm,ifaces,iamload(2,*)
 !     
-      real*8 pvertex(3,13),xn(4),xl2m(3,*),p1(2),p2(2),x,y,z,
+!     pvertex(3,40): see sutherland_hodgman.f
+!     
+      real*8 pvertex(3,40),xn(4),xl2m(3,*),p1(2),p2(2),x,y,z,
      &     pmastload(3,*),xil,etl,p(3),dist,area,xlpg(3,8),al,err,
      &     xl3sp(3,*),xlpgp(3,8),cgp(3),xit(3),etat(3),
      &     xload(2,*),xsj2(3),xs2(3,2),shp2(7,8)

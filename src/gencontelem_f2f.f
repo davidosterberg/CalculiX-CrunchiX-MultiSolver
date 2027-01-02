@@ -28,10 +28,9 @@
       implicit none
 !     
       character*8 lakon(*)
-      character*33 cfile
       character*81 tieset(3,*),setname
       character*87 filab(*)
-      character*132 jobnamef(*)
+      character*132 jobnamef(*),cfile
 !     
       integer ntie,ifree,nasym,nstate_,ne0,
      &     itietri(2,ntie),ipkon(*),kon(*),koncont(4,*),ne,nel,
@@ -53,7 +52,7 @@
       real*8 cg(3,*),straight(16,*),co(3,*),vold(0:mi(2),*),p(3),
      &     dist,xo(*),yo(*),zo(*),x(*),y(*),z(*),clearini(3,9,*),
      &     elcon(0:ncmat_,ntmat_,*),weight,theta,harvest,alea,
-     &     springarea(2,*),xl2(3,9),area,xi,et,shp2(7,9),
+     &     springarea(2,*),xl2(3,9),area,xi,et,shp2(7,9),um,
      &     xs2(3,2),xsj2(3),tietol(4,*),reltime,xstate(nstate_,mi(1),*),
      &     clear,ratio(9),pl(3,9),xstateini(nstate_,mi(1),*),
      &     pproj(3),al(3),xn(3),xm(3),dm,pslavsurf(3,*),pmastsurf(6,*),
@@ -107,10 +106,7 @@
       if(filab(1)(3:3).eq.'C') then
         iteller=iteller+1
 !     
-        do i=1,132
-          if(jobnamef(1)(i:i).eq.' ') exit
-        enddo
-        i=i-1
+        i=len_trim(jobnamef(1))
         cfile=jobnamef(1)(1:i)//'.cel'
         open(27,file=cfile,status='unknown',position='append')
 !     
@@ -159,6 +155,13 @@
         if(tieset(1,i)(81:81).ne.'C') cycle
         imat=int(tietol(2,i))
         call clearancetransition(i,istep,modeclear)
+!     
+!     friction coefficient; if no friction is defined elcon ends
+!     before position 6 (ncmat_<7). The test on ncmat_ has to stand
+!     alone: Fortran may evaluate all operands of .and. and .or.
+!     
+        um=0.d0
+        if(ncmat_.ge.7) um=elcon(6,1,imat)
 !
 !     keepcontact=1: start of an increment in which the clearance
 !     of this pair changes. The change opens (part of) the contact
@@ -440,7 +443,8 @@ c     write(*,*) '**regular solution'
                 nldiagmastercount=0
                 nldiaghasmaster=0
                 nldiaghasgap=0
-                call ccx_nldiag_contact_site_register(igauss,
+                if(iit.ne.-2)
+     &              call ccx_nldiag_contact_site_register(igauss,
      &              nldiagform,nelems,jfaces,nldiagslavecount,nodefs,
      &              nelemm,jfacem,nldiagmastercount,nodefm,
      &              nldiaghasmaster,p,p,nldiaghasgap,clear)
@@ -453,7 +457,7 @@ c     write(*,*) '**regular solution'
 !     
                 if(iit.le.0) then
                   springarea(1,igauss)=area
-                  springarea(2,igauss)=0.d0
+                  if(iit.lt.0) springarea(2,igauss)=0.d0
                   ifacem=koncont(4,itri)
                   pmastsurf(3,igauss)=ifacem+0.5d0
                 else
@@ -586,7 +590,10 @@ c     write(*,*) '**regular solution'
                 clear=al(1)*xn(1)+al(2)*xn(2)+al(3)*xn(3)
 !     Optional formulation-neutral contact-site registration. The site ID is
 !     the solver's global slave integration-point index (igauss).
-                if(int(pmastsurf(3,igauss)).gt.0) then
+!     Not for iit=-2: that is the geometry of the start of the step.
+                if(iit.eq.-2) then
+                  continue
+                elseif(int(pmastsurf(3,igauss)).gt.0) then
                   nldiagform=1
                   nldiagslavecount=nopes
                   nldiagmastercount=nopem
@@ -634,18 +641,29 @@ c     write(*,*) '**regular solution'
 !     
 !     overlap at the start of the first step or of the step in
 !     which the pair is reactivated: linearly reduced, unless a
-!     clearance with TRANSITION=STEP is defined in this step
+!     clearance with TRANSITION=STEP is defined in this step.
+!     It is only measured in the geometry of the start of the
+!     step (iit=-2); later on clear also contains the
+!     deformation of the contact spring, which belongs to the
+!     contact pressure
 !     
                     if(((istep.eq.1).or.(nint(tietol(4,i)).eq.istep))
      &                   .and.(modeclear.ne.1)) then
                       if(clear.lt.0.d0) then
-                        springarea(2,igauss)=clear/(1.d0-theta)
+                        if(iit.eq.-2) springarea(2,igauss)=
+     &                       clear/(1.d0-theta)
                       elseif(clear.lt.1.d0/elcon(2,1,imat)) then
                         clear=0.d0
                       endif
                     endif
+                    if(iit.eq.-2) cycle
+!     
+!     the clearance change is added once per increment, not
+!     again if the loop is repeated (iloop=2)
+!     
                     clear=clear+gap*(1.d0-theta)
-                    springarea(2,igauss)=springarea(2,igauss)+gap
+                    if((iit.lt.0).or.(iloop.eq.1))
+     &                   springarea(2,igauss)=springarea(2,igauss)+gap
                   endif
                   clear=clear-springarea(2,igauss)*(1.d0-reltime)
 !     
@@ -660,8 +678,7 @@ c     write(*,*) '**regular solution'
                     if((isol.ne.0).and.
      &                   (int(elcon(3,1,imat)).ne.4))then
                       if(((istep.gt.1).or.(iinc.gt.1)).and.
-     &                     (iit.le.0).and.(ncmat_.ge.7).and.
-     &                     (elcon(6,1,imat).gt.0.d0)) then
+     &                     (iit.le.0).and.(um.gt.0.d0)) then
                         if(dsqrt(xstateini(4,1,ne0+igauss)**2+
      &                       xstateini(5,1,ne0+igauss)**2+
      &                       xstateini(6,1,ne0+igauss)**2)
@@ -681,8 +698,7 @@ c     if(harvest.gt.0.9d0) isol=0
 !     
                       if(isol.ne.0) then
                         if(((icutb.eq.0).and.(keepcontact.eq.0)).or.
-     &                       (ncmat_.lt.7).or.
-     &                       (elcon(6,1,imat).le.0.d0)) then
+     &                       (um.le.0.d0)) then
 !     
 !     this is no cut-back: only use a negative
 !     clearance as contact criterion
