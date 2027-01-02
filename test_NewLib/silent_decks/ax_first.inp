@@ -1,0 +1,40 @@
+**
+**   Structure: unit cube, one C3D8 element, E=1000, nu=0.3, density 3, free.
+**   Test objective: SOLVER=MATRIXSTORAGE, local axes at some of the nodes.
+**
+**   Nodes 1 to 4 have local axes, nodes 5 to 8 have none, GLOBAL=NO.
+**   Turned by 90 degrees about z: local x = global y, local y = -global x.
+**   So in .mas the entry (1.1,5.2) is 1/18 and (1.1,5.1) is 0.
+**   Without the fix .mas is in global axes: (1.1,5.1) is 1/18, (1.1,5.2) is 0.
+**
+**   Check by hand: mass between two nodes joined by an edge of the cube:
+**   3/27/2 = 1/18 = 0.05556, same global direction only. A rigid translation
+**   gives no force (.sti) and the mass density*V = 3 (.mas), if each node
+**   has the components of the translation in its own axes.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=LOW
+1, 2, 3, 4
+*NSET, NSET=TOP
+5, 6, 7, 8
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.3
+*DENSITY
+3.
+*SOLID SECTION, ELSET=EALL, MATERIAL=M
+*TRANSFORM, NSET=LOW, TYPE=R
+0., 1., 0., -1., 0., 0.
+*STEP
+*FREQUENCY, SOLVER=MATRIXSTORAGE, GLOBAL=NO
+*END STEP

@@ -1,0 +1,88 @@
+**
+**   Structure: 14 oscillators on a rotating axis, two of them identical.
+**   Test objective: *COMPLEX FREQUENCY,CORIOLIS with equal eigenvalues.
+**
+**   Each element is one oscillator: its base (nodes 1-3) is fixed, its top
+**   node lies on the axis (z) at height h and moves in x and y only. The
+**   elements overlap, but are not connected. With G=E/(2*(1+nu))=1.e6 and
+**   rho=1. the C3D4 element (one integration point) has
+**      stiffness G*V/h**2, mass rho*V/16  ->  w0=(4/h)*sqrt(G/rho)=4000/h
+**   Elements 1-12: w0=1000,1200,...,3200. Elements 13 and 14: w0=3400.
+**   Element 15 (w0=20000) only keeps the number of equations (30) larger
+**   than the number of modes (28).
+**
+**   Omega=30. Exact solution of step 3: w0-Omega and w0+Omega, i.e. the
+**   24 lowest values are 970, 1030, 1170, 1230, 1370, 1430, ...,
+**   3170, 3230.
+**
+**   Check: change z of node 17 to 1.142857143 (w0=3500 instead of 3400).
+**   The 24 lowest values must remain the same.
+**
+*NODE,NSET=NALL
+1, 2, 0., 0.
+2, -1, 1.732050808, 0.
+3, -1, -1.732050808, 0.
+4, 0., 0., 4
+5, 0., 0., 3.333333333
+6, 0., 0., 2.857142857
+7, 0., 0., 2.5
+8, 0., 0., 2.222222222
+9, 0., 0., 2
+10, 0., 0., 1.818181818
+11, 0., 0., 1.666666667
+12, 0., 0., 1.538461538
+13, 0., 0., 1.428571429
+14, 0., 0., 1.333333333
+15, 0., 0., 1.25
+16, 0., 0., 1.176470588
+17, 0., 0., 1.176470588
+18, 0., 0., 0.2
+*ELEMENT,TYPE=C3D4,ELSET=EALL
+1, 1, 2, 3, 4
+2, 1, 2, 3, 5
+3, 1, 2, 3, 6
+4, 1, 2, 3, 7
+5, 1, 2, 3, 8
+6, 1, 2, 3, 9
+7, 1, 2, 3, 10
+8, 1, 2, 3, 11
+9, 1, 2, 3, 12
+10, 1, 2, 3, 13
+11, 1, 2, 3, 14
+12, 1, 2, 3, 15
+13, 1, 2, 3, 16
+14, 1, 2, 3, 17
+15, 1, 2, 3, 18
+*BOUNDARY
+1, 1, 2
+2, 1, 2
+3, 1, 2
+NALL, 3, 3
+*MATERIAL,NAME=MAT
+*ELASTIC
+2.5e6, 0.25
+*DENSITY
+1.
+*SOLID SECTION,ELSET=EALL,MATERIAL=MAT
+**
+** step 1: centrifugal load, omega**2=900.
+**
+*STEP,NLGEOM
+*STATIC
+*DLOAD
+EALL, CENTRIF, 900., 0., 0., 0., 0., 0., 1.
+*END STEP
+**
+** step 2: modes without Coriolis forces
+**
+*STEP,PERTURBATION
+*FREQUENCY,STORAGE=YES
+28
+*END STEP
+**
+** step 3: modes with Coriolis forces
+**
+*STEP,PERTURBATION
+*COMPLEX FREQUENCY,CORIOLIS
+24
+*END STEP

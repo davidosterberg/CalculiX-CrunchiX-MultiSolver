@@ -1,0 +1,77 @@
+**
+**   Structure: 14 oscillators on a rotating axis (coriolis_twins.inp with
+**   Omega=50 and no two identical bodies).
+**   Test objective: *COMPLEX FREQUENCY,CORIOLIS must find the lowest values.
+**
+**   Exact solution of step 3: w0-Omega and w0+Omega with
+**   w0=1000,1200,...,3200,3400,3500. The 4 lowest values are
+**   950, 1050, 1150, 1250.
+**
+*NODE,NSET=NALL
+1, 2, 0., 0.
+2, -1, 1.732050808, 0.
+3, -1, -1.732050808, 0.
+4, 0., 0., 4
+5, 0., 0., 3.333333333
+6, 0., 0., 2.857142857
+7, 0., 0., 2.5
+8, 0., 0., 2.222222222
+9, 0., 0., 2
+10, 0., 0., 1.818181818
+11, 0., 0., 1.666666667
+12, 0., 0., 1.538461538
+13, 0., 0., 1.428571429
+14, 0., 0., 1.333333333
+15, 0., 0., 1.25
+16, 0., 0., 1.176470588
+17, 0., 0., 1.142857143
+18, 0., 0., 0.2
+*ELEMENT,TYPE=C3D4,ELSET=EALL
+1, 1, 2, 3, 4
+2, 1, 2, 3, 5
+3, 1, 2, 3, 6
+4, 1, 2, 3, 7
+5, 1, 2, 3, 8
+6, 1, 2, 3, 9
+7, 1, 2, 3, 10
+8, 1, 2, 3, 11
+9, 1, 2, 3, 12
+10, 1, 2, 3, 13
+11, 1, 2, 3, 14
+12, 1, 2, 3, 15
+13, 1, 2, 3, 16
+14, 1, 2, 3, 17
+15, 1, 2, 3, 18
+*BOUNDARY
+1, 1, 2
+2, 1, 2
+3, 1, 2
+NALL, 3, 3
+*MATERIAL,NAME=MAT
+*ELASTIC
+2.5e6, 0.25
+*DENSITY
+1.
+*SOLID SECTION,ELSET=EALL,MATERIAL=MAT
+**
+** step 1: centrifugal load, omega**2=2500.
+**
+*STEP,NLGEOM
+*STATIC
+*DLOAD
+EALL, CENTRIF, 2500., 0., 0., 0., 0., 0., 1.
+*END STEP
+**
+** step 2: modes without Coriolis forces
+**
+*STEP,PERTURBATION
+*FREQUENCY,STORAGE=YES
+28
+*END STEP
+**
+** step 3: modes with Coriolis forces
+**
+*STEP,PERTURBATION
+*COMPLEX FREQUENCY,CORIOLIS
+4
+*END STEP

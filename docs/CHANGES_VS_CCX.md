@@ -325,6 +325,37 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
+Eight more corrections are taken from the
+[patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
+the numbers are those of its patches, whose pages name who found each problem.
+They are checked by `test_NewLib/run_silent_decks_test.py`:
+
+- 08: `*COMPLEX FREQUENCY,CORIOLIS` missed frequencies or gave values which are
+  no solution. All of them now come from one LAPACK call (`coriolissolve.f`).
+- 11 ([#164](https://github.com/Dhondtguido/CalculiX/issues/164)): a support
+  displacement of a truss which changed in a later step went to another node
+  (`gen3dtruss.f`).
+- 29: the time increment of `*DYNAMIC,EXPLICIT` with orthotropic or anisotropic
+  materials was wrong, and the results could be NaN. The correct increment can
+  be smaller than before (`anisomaxwavspd.f`, `calcstabletimeincvol.f`,
+  `linel.f`).
+- 33 ([PR #189](https://github.com/Dhondtguido/CalculiX/pull/189)):
+  `*ELSET,GENERATE` with an end value above the last element number lost
+  elements or stopped with a memory error (`noelsets.f`).
+- 44 ([#296](https://github.com/Dhondtguido/CalculiX/issues/296)):
+  `*BUCKLE` with PERTURBATION after a step which changed the temperature took
+  the thermal strain for a part of the buckling load (`arpackbu.c`).
+- 46 ([#378](https://github.com/Dhondtguido/CalculiX/issues/378)): in implicit
+  dynamics with contact the increment stayed at the minimum while a gap was open
+  or a tied contact was in tension (`checkimpacts.f`, `storecontactprop.f`).
+- 48: an implicit `*DYNAMIC` or coupled temperature-displacement step after
+  `*RESTART,READ` from a static step started with a wrong mass matrix for C3D8R,
+  C3D20R and C3D4 elements, also those expanded from shells. In Enhanced this
+  includes restart files with damage data (`restartread.f`, `restartshort.f`,
+  `allocation.f`).
+- 50: `SOLVER=MATRIXSTORAGE,GLOBAL=NO` could store the mass matrix in global
+  axes, but the stiffness matrix in local axes (`matrixstorage.c`).
+
 Three upstream crashes are corrected, checked by `test_NewLib/run_crashes_test.py`:
 
 - [#285](https://github.com/Dhondtguido/CalculiX/issues/285): plasticity, creep,
