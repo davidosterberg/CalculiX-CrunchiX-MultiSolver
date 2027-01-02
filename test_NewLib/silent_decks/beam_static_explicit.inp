@@ -1,0 +1,80 @@
+** Beam bent in a static step, then an explicit dynamic step in which the load is doubled suddenly.
+** Cantilever 100 x 10 x 10 of 16 B31 elements, clamped at node 1, F = 1000 at node 17.
+** From theory: w0 = F L^3/(3 E I) + F L/(k G A) = 1.9048 + 0.0149 = 1.9196 (static, load F).
+** Load 2F from t = 0: w(t) = 2 w0 - w0*(0.9707 cos(w1 t) + 0.0247 cos(w2 t) + ..), first period
+** T1 = 2 pi/w1 = 1.193E-3. Second step ends at t = 6.E-4 (half a period): U3 = -5.67.
+** Third step ends at t = 1.2E-3 (one period): U3 = -1.92 (back at w0).
+** ccx 2.22, 2.24: *ERROR in gen3dforc: singular system. Patches 01 to 28 without patch 30:
+** NaN and exit code 0. With patch 30: -5.58 and -1.93 (solid elements C3D8I: -5.60, -1.92).
+*NODE, NSET=NALL
+1, 0, 0., 0.
+2, 6.25, 0., 0.
+3, 12.5, 0., 0.
+4, 18.75, 0., 0.
+5, 25, 0., 0.
+6, 31.25, 0., 0.
+7, 37.5, 0., 0.
+8, 43.75, 0., 0.
+9, 50, 0., 0.
+10, 56.25, 0., 0.
+11, 62.5, 0., 0.
+12, 68.75, 0., 0.
+13, 75, 0., 0.
+14, 81.25, 0., 0.
+15, 87.5, 0., 0.
+16, 93.75, 0., 0.
+17, 100, 0., 0.
+*ELEMENT, TYPE=B31, ELSET=E
+1, 1, 2
+2, 2, 3
+3, 3, 4
+4, 4, 5
+5, 5, 6
+6, 6, 7
+7, 7, 8
+8, 8, 9
+9, 9, 10
+10, 10, 11
+11, 11, 12
+12, 12, 13
+13, 13, 14
+14, 14, 15
+15, 15, 16
+16, 16, 17
+*MATERIAL, NAME=M
+*ELASTIC
+210000., 0.3
+*DENSITY
+7.8E-9
+*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT
+10., 10.
+0., 1., 0.
+*NSET, NSET=TIP
+17
+*AMPLITUDE, NAME=CONST
+0., 1., 1., 1.
+*BOUNDARY
+1, 1, 6
+*STEP, NLGEOM
+*STATIC
+*CLOAD
+17, 3, -1000.
+*NODE PRINT, NSET=TIP
+U
+*END STEP
+*STEP, NLGEOM, INC=100000
+*DYNAMIC, EXPLICIT
+1.E-7, 6.E-4
+*CLOAD, AMPLITUDE=CONST
+17, 3, -2000.
+*NODE PRINT, NSET=TIP, FREQUENCY=100000
+U
+*END STEP
+*STEP, NLGEOM, INC=100000
+*DYNAMIC, EXPLICIT
+1.E-7, 6.E-4
+*CLOAD, AMPLITUDE=CONST
+17, 3, -2000.
+*NODE PRINT, NSET=TIP, FREQUENCY=100000
+U
+*END STEP

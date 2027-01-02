@@ -543,11 +543,12 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     }
   }
 
+  /* linear and nonlinear MPC's which depend on each other: allowed in an
+     explicit dynamic calculation only if the elimination of the dependent
+     degrees of freedom leaves the mass matrix diagonal */
+
   if((icascade==2)&&(*iexpl>1)){
-    printf
-      (" *ERROR in nonlingeo: linear and nonlinear MPC's depend on each other\n");
-    printf("        This is not allowed in a explicit dynamic calculation\n");
-    FORTRAN(stop,());
+    checkexplmpc(ipompc,nodempc,coefmpc,labmpc,nmpc,ikmpc,ilmpc,nk);
   }
       
   /* determining the global values to be used as boundary conditions
@@ -1156,6 +1157,16 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 		 typeboun,&cv,&cvini,&iit,network,itiefac,&ne0,&nkon0,
 		 nintpoint,islavsurf,pmastsurf,tieset,ntie,&num_cpus,
 		 ielmat,matname,ielform);
+
+      /* explicit dynamics: remastruct does not change the size of the mass
+	 matrix; however, this is the first time that nonlinear MPC's are
+	 decascaded, i.e. the number of degrees of freedom may have changed
+	 since the allocation of adb and aub */
+
+      if((*nmethod==4)&&(*iexpl>1)){
+	RENEW(adb,double,neq[1]);DMEMSET(adb,0,neq[1],0.);
+	RENEW(aub,double,nzs[1]);DMEMSET(aub,0,nzs[1],0.);
+      }
     }
 
     /* invert nactdof */
@@ -3687,6 +3698,19 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	    for(k=neq[0];k<neq[1];++k){
 	      b[k]=b[k]*dtime/adb[k];
 	    }
+	  }
+	}
+
+	/* explicit dynamics: no equation solver and no convergence check
+	   would notice a solution which is not finite */
+
+	for(k=0;k<neq[1];++k){
+	  if(!isfinite(b[k])){
+	    printf("\n *ERROR in nonlingeo: the explicit dynamic solution is not\n");
+	    printf("        finite any more in increment %" ITGFORMAT "\n",iinc);
+	    printf("        possible reasons: time increment too large, degrees of\n");
+	    printf("        freedom without mass, nonlinear MPC's with many terms\n");
+	    FORTRAN(stop,());
 	  }
 	}
       }

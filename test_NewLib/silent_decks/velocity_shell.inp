@@ -1,0 +1,30 @@
+** #63: free flight of one S4 element, velocity (0.5,-1,2), no load, 0.01 s
+** from theory at the end: U = (0.005,-0.01,0.02), V = the start velocity, kinetic energy = 0.2625
+*NODE, NSET=N
+1, 0, 0, 0.
+2, 1, 0, 0.
+3, 1, 1, 0.
+4, 0, 1, 0.
+*ELEMENT, TYPE=S4, ELSET=E
+1, 1, 2, 3, 4
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*DENSITY
+1.
+*SHELL SECTION, ELSET=E, MATERIAL=M
+0.1
+*INITIAL CONDITIONS, TYPE=VELOCITY
+N, 1, 0.5
+N, 2, -1
+N, 3, 2
+*STEP, INC=100000
+*DYNAMIC, EXPLICIT
+1.E-4, 1.E-2, 1.E-7, 1.E-4
+*NODE PRINT, NSET=N, FREQUENCY=100000
+U, V
+*EL PRINT, ELSET=E, FREQUENCY=100000, TOTALS=ONLY
+ELKE
+*NODE FILE, FREQUENCY=100000
+U, V
+*END STEP

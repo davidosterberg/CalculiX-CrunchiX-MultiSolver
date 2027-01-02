@@ -689,6 +689,105 @@ def round_beam(ccx):
     close(node(dat[1], 11)[-1][1], 1., 1e-3, "turned")
 
 
+def initial_velocity(ccx):
+    """Patch 19, #63: initial velocity of a shell."""
+    dat = results(ccx, "velocity_shell")[1]
+    for number in range(1, 5):
+        for actual, expected in zip(node(dat, number)[0], (.005, -.01, .02)):
+            close(actual, expected, 1e-4, f"node {number}")
+
+
+def flat_mesh(kind, count, tail):
+    """A square of 2 x 2, thickness .1, density 1: the mass is .4."""
+    def number(i, j):
+        return i * (count + 1) + j + 1
+
+    step = 2. / count
+    nodes = "".join(f"{number(i, j)},{i*step-1},{j*step-1},0\n"
+                    for i in range(count + 1) for j in range(count + 1))
+    cells = [(number(i, j), number(i + 1, j), number(i + 1, j + 1),
+              number(i, j + 1)) for i in range(count) for j in range(count)]
+    section = "SHELL" if kind[0] == "S" else "MEMBRANE"
+    return ("*NODE,NSET=NALL\n" + nodes + f"*ELEMENT,TYPE={kind},ELSET=E\n"
+            + "".join(f"{e},{','.join(map(str, c))}\n"
+                      for e, c in enumerate(cells, 1))
+            + "*MATERIAL,NAME=M\n*ELASTIC\n1e5,0\n*DENSITY\n1\n"
+            + f"*{section} SECTION,ELSET=E,MATERIAL=M\n.1\n" + tail)
+
+
+def explicit_forces(ccx):
+    """Patches 20, 24: nodal forces on shells, membranes and beams, explicit."""
+    dat = results(ccx, "free_s8r_explicit")[1]
+    rows = [node(dat, number)[-1][0] for number in range(1, 9)]
+    close(sum(rows) / 8, .0125, 1e-2, "S8R")
+    # membranes: every element has its own section in a common node
+    for kind in ("S4", "M3D4"):
+        load = "".join(f"{n},3,{w}\n" for n, w in zip(
+            range(1, 10), (.0625, .125, .0625, .125, .25, .125,
+                           .0625, .125, .0625)))
+        dat = results(ccx, f"free_{kind}", flat_mesh(
+            kind, 2, "*STEP,NLGEOM,INC=100000\n*DYNAMIC,EXPLICIT\n"
+            "1e-3,.1,1e-8,1e-3\n*CLOAD\n" + load
+            + "*NODE PRINT,NSET=NALL,FREQUENCY=100000\nU\n*END STEP\n"))[1]
+        for number in range(1, 10):
+            close(node(dat, number)[-1][2], .0125, 1e-3,
+                  f"{kind}, node {number}")
+    rows = node(results(ccx, "beam_static_explicit")[1], 17)
+    # from theory: static, after half a period and after one period
+    for row, expected in zip((rows[0], rows[1], rows[-1]),
+                             (-1.9196, -5.67, -1.92)):
+        close(row[2], expected, .02, "beam")
+
+
+def rigid_shells(ccx):
+    """Patch 20, #59: rigid bodies of shells and membranes."""
+    dat = results(ccx, "rigid_shell_explicit")[1]
+    close(node(dat, 901)[-1][0], .0125, 1e-3, "explicit")
+    body = ("*NODE\n901,0,0,0\n902,0,0,0\n*NSET,NSET=R\n901,\n"
+            "*RIGID BODY,ELSET=E,REF NODE=901,ROT NODE=902\n*BOUNDARY\n"
+            "901,3,3\n902,1,3\n*STEP,NLGEOM,INC=100000\n"
+            "*DYNAMIC,EXPLICIT\n1e-3,.1,1e-8,1e-3\n*CLOAD\n901,1,1.\n"
+            "*NODE PRINT,NSET=R,FREQUENCY=100000\nU\n*END STEP\n")
+    dat = results(ccx, "rigid_membrane", flat_mesh("M3D4", 2, body))[1]
+    close(node(dat, 901)[-1][0], .0125, 1e-3, "membrane")
+    rejected(ccx, "block_plane_explicit",
+             (DECKS / "block_plane_explicit.inp").read_text(),
+             "the explicit dynamic solution is not")
+
+    # strip of 20 elements, moment .5 at the rotational node: the last four
+    # elements, or only the nodes at the end, or a beam, in the rigid body
+    def strip(kind, members):
+        beam = kind == "B31"
+        width = (0.,) if beam else (-.5, .5)
+        k = len(width)
+        nodes = "".join(f"{k*i+j+1},{i*.5},{y},0\n" for i in range(21)
+                        for j, y in enumerate(width))
+        cells = "".join(
+            f"{i+1},{i+1},{i+2}\n" if beam else
+            f"{i+1},{2*i+1},{2*i+3},{2*i+4},{2*i+2}\n" for i in range(20))
+        section = ("*BEAM SECTION,ELSET=E,MATERIAL=M,SECTION=RECT\n1,.1\n"
+                   "0,1,0\n" if beam else
+                   "*SHELL SECTION,ELSET=E,MATERIAL=M\n.1\n")
+        return ("*NODE\n" + nodes + "901,9,0,0\n902,9,0,0\n"
+                f"*ELEMENT,TYPE={kind},ELSET=E\n" + cells
+                + "*ELSET,ELSET=BODY\n17,18,19,20\n"
+                + f"*NSET,NSET=EDGE\n{','.join(str(20*k+j+1) for j in range(k))},\n"
+                + "*NSET,NSET=R\n901,902\n"
+                + "*MATERIAL,NAME=M\n*ELASTIC\n1e6,0\n" + section
+                + f"*RIGID BODY,{members},REF NODE=901,ROT NODE=902\n"
+                + "*BOUNDARY\n1,1,6\n" + ("" if beam else "2,1,6\n")
+                + "*STEP,NLGEOM\n*STATIC\n*CLOAD\n902,2,-.5\n"
+                + "*NODE PRINT,NSET=R\nU\n*END STEP\n")
+
+    dat = results(ccx, "strip", strip("S4", "ELSET=BODY"))[1]
+    close(node(dat, 901)[-1][2], .24, 5e-3, "deflection")
+    close(node(dat, 902)[-1][1], -.048, 1e-2, "rotation")
+    rejected(ccx, "strip_edge", strip("S4", "NSET=EDGE"),
+             "be connected by a hinge")
+    rejected(ccx, "strip_beam", strip("B31", "ELSET=BODY"),
+             "belongs to beam element")
+
+
 TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
          matrix_storage,
@@ -697,7 +796,7 @@ TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          equations_between_steps, moments_in_steps, mean_rotation_memory,
          rigid_modal, native_shell_tie,
          shell_symmetry, beam_sections, restart_moments, dynamic_after_static,
-         round_beam)
+         round_beam, initial_velocity, explicit_forces, rigid_shells)
 
 
 def main():

@@ -1394,7 +1394,7 @@ c
      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
-     &     ielorien,ielform,jobnamec,ne2boun,veold,itied)
+     &     ielorien,ielform,jobnamec,ne2boun,veold,itied,iexpl)
 !     
 !     SPC's in degrees of freedom which are determined by a tie
 !     

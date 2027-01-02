@@ -530,6 +530,13 @@ c     enddo
         endif
       elseif(lakonl(2:5).eq.'BUSH') then
         nope=2
+      elseif((lakonl(1:2).eq.'CP').or.(lakonl(1:2).eq.'CA').or.
+     &       (lakonl(1:3).eq.'M3D').or.(lakonl(1:3).eq.'T3D')) then
+!
+!       plane stress, plane strain, axisymmetric, membrane and truss
+!       elements
+!
+        read(lakonl(4:4),'(i1)') nope
       elseif(lakonl(4:4).eq.'2') then
         nope=20
       elseif(lakonl(4:4).eq.'8') then
@@ -550,22 +557,72 @@ c     enddo
      &     ipkon,kon,lakon,ielform)
 !
 !     Reject unsupported member formulations before gen3delem changes
-!     their connectivity. A shared node is unsupported if it belongs to
-!     any beam or expanded shell, even if it also has native elements.
+!     their connectivity.
+!
+!     A rigid body prescribes the displacements of its nodes, not the
+!     rotations of beams and expanded shells. An expanded shell follows
+!     the rotation of the body only if all nodes of an element belong
+!     to it. If just an edge or a node belongs to the body the
+!     connection is a hinge, i.e. moments get lost without a message.
+!     Therefore, a member node is accepted in expanded shells if at
+!     least one of these shells is completely in the body. Nodes of
+!     beams, and nodes shared by expanded and native shells, are not
+!     supported.
 !
       implicit none
       integer ne,nk,nmpc,ipompc(*),nodempc(3,*),ipkon(*),kon(*),
      &     ielform(*),i,e,j,node,nope
       character*20 labmpc(*)
       character*8 lakon(*)
-      logical,allocatable :: member(:)
-      allocate(member(nk))
+      logical complete
+!
+!     member: node belongs to a rigid body
+!     held: node belongs to an expanded shell which is completely in a
+!           rigid body
+!     native: node belongs to a native shell
+!
+      logical,allocatable :: member(:),held(:),native(:)
+      integer,allocatable :: irefnode(:)
+      allocate(member(nk),held(nk),native(nk),irefnode(nk))
       member=.false.
+      held=.false.
+      native=.false.
+      irefnode=0
       do i=1,nmpc
         if(labmpc(i)(1:5).ne.'RIGID') cycle
         node=nodempc(1,ipompc(i))
-        if((node.gt.0).and.(node.le.nk)) member(node)=.true.
+        if((node.gt.0).and.(node.le.nk)) then
+          member(node)=.true.
+          if(nodempc(3,ipompc(i)).ne.0)
+     &         irefnode(node)=nodempc(1,nodempc(3,ipompc(i)))
+        endif
       enddo
+!
+      do e=1,ne
+        if(ipkon(e).lt.0) cycle
+        if(lakon(e)(1:1).ne.'S') cycle
+        call rigidbodynodes(lakon(e),nope)
+        if(ielform(e).gt.0) then
+          do j=1,nope
+            native(kon(ipkon(e)+j))=.true.
+          enddo
+          cycle
+        endif
+        complete=.true.
+        do j=1,nope
+          node=kon(ipkon(e)+j)
+          if(.not.member(node)) then
+            complete=.false.
+          elseif(irefnode(node).ne.irefnode(kon(ipkon(e)+1))) then
+            complete=.false.
+          endif
+        enddo
+        if(.not.complete) cycle
+        do j=1,nope
+          held(kon(ipkon(e)+j))=.true.
+        enddo
+      enddo
+!
       do e=1,ne
         if(ipkon(e).lt.0) cycle
         if(lakon(e)(1:1).eq.'S') then
@@ -578,13 +635,31 @@ c     enddo
           node=kon(ipkon(e)+j)
           if((node.le.0).or.(node.gt.nk)) cycle
           if(.not.member(node)) cycle
-          write(*,*) '*ERROR in rigidbodycheck: *RIGID BODY member',
-     &         node,' belongs to beam or expanded shell element ',e
-          write(*,*) '       use solid or native MITC shell members'
+          if(lakon(e)(1:1).eq.'B') then
+            write(*,*) '*ERROR in rigidbodycheck: *RIGID BODY member',
+     &           node,' belongs to beam element ',e
+            write(*,*) '       a rigid body does not hold the rotation'
+            write(*,*) '       of a beam: use solid elements or'
+            write(*,*) '       shells for this part'
+          elseif(native(node)) then
+            write(*,*) '*ERROR in rigidbodycheck: *RIGID BODY member',
+     &           node,' belongs to expanded shell element ',e
+            write(*,*) '       and to a native shell element'
+            write(*,*) '       use one kind of shell in this node'
+          elseif(.not.held(node)) then
+            write(*,*) '*ERROR in rigidbodycheck: *RIGID BODY member',
+     &           node,' belongs to expanded shell element ',e
+            write(*,*) '       but no shell element with this node is'
+            write(*,*) '       completely in the rigid body: it would'
+            write(*,*) '       be connected by a hinge. Include at'
+            write(*,*) '       least one row of complete shell'
+            write(*,*) '       elements or use native MITC shells'
+          else
+            cycle
+          endif
           call exit(201)
         enddo
       enddo
-      deallocate(member)
+      deallocate(member,held,native,irefnode)
       return
       end
-

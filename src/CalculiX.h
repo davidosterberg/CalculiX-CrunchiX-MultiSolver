@@ -720,6 +720,9 @@ void FORTRAN(characteristiclength,(double *co,ITG *istartcrackfro,
 				   ITG *iendcrackfro,ITG *ncrack,ITG *ifront,
 				   double *charlen,double *datarget));
 
+void checkexplmpc(ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
+		  ITG *nmpc,ITG *ikmpc,ITG *ilmpc,ITG *nk);
+
 void checkconvergence(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
           ITG *ne,double *stn,ITG *nmethod,
           ITG *kode,char *filab,double *een,double *t1act,
@@ -1983,6 +1986,11 @@ void FORTRAN(fsuper,(double *time,double *tend,double *aai,double *bbi,
 
 void FORTRAN(gasmechbc,(double *vold,ITG *nload,char *sideload,
                         ITG *nelemload,double *xload,ITG *mi));
+
+void FORTRAN(gen3dexplforc,(ITG *ipompc,ITG *nodempc,double *coefmpc,
+			    char *labmpc,ITG *nmpc,ITG *ikmpc,ITG *ilmpc,
+			    ITG *ikboun,ITG *nboun,ITG *nk,ITG *iponoel2d,
+			    ITG *iponoel2dmax,ITG *irestore));
 
 void FORTRAN(genadvecelem,(ITG *inodesd,ITG *ipkon,ITG *ne,char *lakon,
              ITG *kon,ITG *nload,char *sideload,ITG *nelemload,ITG *nkon,

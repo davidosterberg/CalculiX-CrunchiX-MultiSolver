@@ -325,7 +325,7 @@ Four more corrections concern multi-step decks and ties. They are checked by
   this surface instead of the average of all ties (`tiedcontact.c`,
   `gentiedmpc.f`).
 
-Twenty-eight more corrections are taken from the
+Thirty-one more corrections are taken from the
 [patch collection of EastElectricSRL](https://github.com/EastElectricSRL/CalculiX/tree/patches);
 the numbers are those of its patches, whose pages name who found each problem.
 They are checked by `test_NewLib/run_silent_decks_test.py`:
@@ -400,6 +400,22 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   `*RIGID BODY`. The references of `test/beamtor` and `test/rot3` are replaced.
 - 17 ([#299](https://github.com/Dhondtguido/CalculiX/issues/299)): a moment on a beam or expanded shell which is new in an NLGEOM
   step wrote outside its memory; the step stopped (`nonlingeo.c`).
+- 19 ([#63](https://github.com/Dhondtguido/CalculiX/issues/63)): initial velocities and displacements on beams, expanded shells,
+  membranes, trusses and plane elements were ignored without a message if the
+  model had no temperatures (`gen3delem.f`).
+- 20 ([#59](https://github.com/Dhondtguido/CalculiX/issues/59), [#367](https://github.com/Dhondtguido/CalculiX/issues/367)): in `*DYNAMIC,EXPLICIT` a nodal force on beams,
+  expanded shells, membranes or trusses acted on a wrong mass: a free S4 plate
+  moved only a third of the right distance, without a message. Rigid bodies on
+  these and on plane elements stopped. The mass is now right (`gen3dexplicit.f`,
+  `checkexplmpc.c`). An explicit step stops if the solution is not finite, e.g.
+  with `*MPC,PLANE`. In Enhanced this also covers meshes of membranes and
+  trusses, for which the patch gives a wrong mass. `*RIGID BODY,ELSET` on
+  three-node plane elements, membranes and trusses crashed (`rigidbodys.f`).
+  The reference of `test/beamcircexpl` is replaced.
+  `*RIGID BODY` now accepts expanded shells if complete elements belong to the
+  body. An edge alone would be a hinge and is refused, as are beams. Explicit
+  steps with shells in a rigid body are slow: the structure of the equations is
+  determined in every increment.
 - 21 ([#70](https://github.com/Dhondtguido/CalculiX/issues/70)):
   `*SECTION PRINT` with FLUX stopped if the conductivity was orthotropic or
   anisotropic. It now uses the full conductivity and the orientation
@@ -408,6 +424,8 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
 - 23: a restart after a moment which was new in an NLGEOM step, or with new
   forces on axisymmetric elements, crashed, stopped or gave wrong results. Files
   with missing terms are refused (`CalculiX.c`, `restarts.f`, `calinput.f`).
+- 24: in `*DYNAMIC,EXPLICIT` a force on corner nodes of S6, S8 or S8R also acted on a
+  wrong mass, without a message (`CalculiX.c`, `gen3dexplforc.f`).
 - 25 ([#299](https://github.com/Dhondtguido/CalculiX/issues/299)): in `*MODAL DYNAMIC` and `*STEADY STATE DYNAMICS` with
   PERTURBATION after an NLGEOM step the dependent nodes of rigid bodies had
   wrong displacements (`dynresults.f`).

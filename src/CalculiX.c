@@ -83,7 +83,7 @@ int main(int argc,char *argv[])
     k,nzs[3],nmpc_,nload_,nforc_,istep,istat,nboun_,nintpoint,
     iperturb[2],nmat,ntmat_,norien,ithermal[2]={0,0},nmpcold,
     iprestr,kode,isolver,nslavs,nkon_,ne1,nkon0,mortar,ndmat_,
-    nkeig=0,*nactdofeig=NULL,*ikmpcold=NULL,idepchange,
+    nkeig=0,*nactdofeig=NULL,*ikmpcold=NULL,idepchange,irestore,
     jout[2],nlabel,nkon,idrct,jmax[2],iexpl,nevtot,ifacecount,
     iplas,npmat_,mi[3],ntrans,mpcend,namtot_,iheading,ishift,
     icascade,maxlenmpc,mpcinfo[4],ne1d,ne2d,infree[4],
@@ -1357,6 +1357,16 @@ int main(int argc,char *argv[])
 
     if(iperturb[0]>=2) mpcdeformed=1;
 
+    /* explicit dynamics: forces on corner nodes of quadratic shells: the MPC
+       is solved for the shell node, which has no mass */
+
+    if((iexpl>1)&&(iponoel2d!=NULL)){
+      irestore=0;
+      FORTRAN(gen3dexplforc,(ipompc,nodempc,coefmpc,labmpc,&nmpc,ikmpc,
+		       ilmpc,ikboun,&nboun,&nk,iponoel2d,&infree[3],
+		       &irestore));
+    }
+
     /* decascading MPC's only necessary if MPC's changed or if
        there are nonlinear MPC's: these are not decascaded at the start
        of a step, neither after a linear step (see above) nor after a
@@ -1596,6 +1606,15 @@ int main(int argc,char *argv[])
 	  maxlenmpc=mpcinfo[3];
 
 	  for(i=0;i<3;i++){nzsprevstep[i]=nzs[i];}
+
+	  /* restoring the MPC's changed before the explicit step */
+
+	  if((iexpl>1)&&(iponoel2d!=NULL)){
+	    irestore=1;
+	    FORTRAN(gen3dexplforc,(ipompc,nodempc,coefmpc,labmpc,&nmpc,ikmpc,
+		       ilmpc,ikboun,&nboun,&nk,iponoel2d,&infree[3],
+		       &irestore));
+	  }
 
 	}
       }else if((nmethod==2)||(nmethod==13)){
