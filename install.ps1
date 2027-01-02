@@ -390,7 +390,7 @@ function Get-CcxInfo([string]$exe) {
         $out = @()
     } finally {
         $ErrorActionPreference = $prevEap
-        # 'ccx -v' always exits with 201; do not let that become the installer's exit code
+        # 'ccx -v' exits with 201 in older versions; do not let that become the installer's exit code
         $global:LASTEXITCODE = 0
     }
     foreach ($line in $out) {
