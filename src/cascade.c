@@ -236,6 +236,13 @@ void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 
   for(i=0;i<*nmpc;i++){
 
+    /* label SUBNONLIN: linear mpc into which a nonlinear mpc was
+       substituted in a previous call; nonlingeo.c restores the
+       original (linear) mpc before each call */
+
+    if(strcmp1(&labmpc[20*i],"SUBNONLIN")==0)
+      strcpy1(&labmpc[20*i],"                    ",20);
+
     /* linear mpc */
 
     /* because of the next line the size of field labmpc
@@ -381,6 +388,18 @@ void cascade(ITG *ipompc, double **coefmpcp, ITG **nodempcp, ITG *nmpc,
 	     ((strcmp1(&labmpc[20*(mpc-1)],"CYCLIC")==0)||
 	      (strcmp1(&labmpc[20*(mpc-1)],"SUBCYCLIC")==0)))
 	    strcpy1(&labmpc[20*i],"SUBCYCLIC",9);
+
+	  /* a nonlinear mpc is substituted into a linear mpc: the
+	     resulting coefficients apply to the displacement
+	     increments (not to temperatures and networks) */
+
+	  if((strcmp1(&labmpc[20*i],"                    ")==0)&&
+	     (nodempc[3*ipompc[i]-2]>0)&&
+	     (((jmpc[mpc-1]==1)&&
+	       (strcmp1(&labmpc[20*(mpc-1)],"NETWORK")!=0))||
+	      (strcmp1(&labmpc[20*(mpc-1)],"SUBNONLIN")==0)))
+	    strcpy1(&labmpc[20*i],"SUBNONLIN",9);
+
 	  indexnew=ipompc[mpc-1];
 	  coef=-coef/coefmpc[indexnew-1];
 	  indexnew=nodempc[3*indexnew-1];
