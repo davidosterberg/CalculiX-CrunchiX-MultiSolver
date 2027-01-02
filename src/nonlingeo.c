@@ -248,7 +248,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     *ipompc=NULL,*ikmpc=NULL,*ilmpc=NULL,i0ref,irref,icref,
     *itiefac=NULL,*islavsurf=NULL,*islavnode=NULL,*imastnode=NULL,
     *nslavnode=NULL,*nmastnode=NULL,*imastop=NULL,imat,inoelfree,
-    *iponoels=NULL,*inoels=NULL,*islavsurfold=NULL,maxlenmpcref,
+    *iponoels=NULL,*inoels=NULL,*islavsurfold=NULL,maxlenaux,maxlenmpcref,
     *islavact=NULL,mt=mi[1]+1,*nactdofinv=NULL,*ipe=NULL, 
     *ime=NULL,*ikactmech=NULL,nactmech,inode,idir,neold,neini,
     iemchange=0,nzsrad,*mast1rad=NULL,*irowrad=NULL,*icolrad=NULL,
@@ -591,8 +591,19 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
   NNEW(b,double,neq[1]);
   NNEW(vini,double,mt**nk);
   
-  NNEW(aux,double,7*maxlenmpc);
-  NNEW(iaux,ITG,2*maxlenmpc);
+  /* working fields for nonlinmpc.f: 7 values and 2 integers for each
+     term of the longest MPC. maxlenmpc is determined in cascade.c. It
+     does not cover MPC's which were created afterwards, i.e. in a new
+     step */
+
+  for(i=0;i<*nmpc;i++){
+    k=0;
+    for(j=ipompc[i];j!=0;j=nodempc[3*j-1]) k++;
+    if(k>maxlenmpc) maxlenmpc=k;
+  }
+  maxlenaux=maxlenmpc;
+  NNEW(aux,double,7*maxlenaux);
+  NNEW(iaux,ITG,2*maxlenaux);
   
   /* allocating fields for the actual external loading */
   
@@ -2372,6 +2383,14 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
     /*  updating the nonlinear mpc's (also affects the boundary
 	conditions through the nonhomogeneous part of the mpc's) */
       
+    /* cascading may have led to longer MPC's */
+
+    if(maxlenmpc>maxlenaux){
+      maxlenaux=maxlenmpc;
+      RENEW(aux,double,7*maxlenaux);
+      RENEW(iaux,ITG,2*maxlenaux);
+    }
+
     FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpc,
 		       nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
 		       &maxlenmpc,ikmpc,ilmpc,&icascade,
@@ -2747,6 +2766,14 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
 	if(*ithermal==3){
 	  for(k=0;k<*nk;++k){
 	    t1act[k]=vold[mt*k];}
+	}
+
+	/* cascading may have led to longer MPC's */
+
+	if(maxlenmpc>maxlenaux){
+	  maxlenaux=maxlenmpc;
+	  RENEW(aux,double,7*maxlenaux);
+	  RENEW(iaux,ITG,2*maxlenaux);
 	}
 
 	FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpc,

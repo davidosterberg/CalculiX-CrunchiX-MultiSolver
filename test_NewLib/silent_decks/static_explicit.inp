@@ -1,0 +1,112 @@
+** two equal bars; bar A is moved through a coupling, bar B directly
+** *STATIC, then *DYNAMIC, EXPLICIT: the middle nodes 9 (A) and 109 (B) have to move alike
+** right: u1=2.93793E-03 for both at the end of step 2 (bar B needs no equation)
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 0., 1., 0.
+3, 0., 1., 1.
+4, 0., 0., 1.
+5, 1., 0., 0.
+6, 1., 1., 0.
+7, 1., 1., 1.
+8, 1., 0., 1.
+9, 2., 0., 0.
+10, 2., 1., 0.
+11, 2., 1., 1.
+12, 2., 0., 1.
+13, 3., 0., 0.
+14, 3., 1., 0.
+15, 3., 1., 1.
+16, 3., 0., 1.
+17, 4., 0., 0.
+18, 4., 1., 0.
+19, 4., 1., 1.
+20, 4., 0., 1.
+101, 0., 5., 0.
+102, 0., 6., 0.
+103, 0., 6., 1.
+104, 0., 5., 1.
+105, 1., 5., 0.
+106, 1., 6., 0.
+107, 1., 6., 1.
+108, 1., 5., 1.
+109, 2., 5., 0.
+110, 2., 6., 0.
+111, 2., 6., 1.
+112, 2., 5., 1.
+113, 3., 5., 0.
+114, 3., 6., 0.
+115, 3., 6., 1.
+116, 3., 5., 1.
+117, 4., 5., 0.
+118, 4., 6., 0.
+119, 4., 6., 1.
+120, 4., 5., 1.
+90, 4., .5, .5
+*ELEMENT, TYPE=C3D8, ELSET=E
+1, 1, 2, 3, 4, 5, 6, 7, 8
+2, 5, 6, 7, 8, 9, 10, 11, 12
+3, 9, 10, 11, 12, 13, 14, 15, 16
+4, 13, 14, 15, 16, 17, 18, 19, 20
+11, 101, 102, 103, 104, 105, 106, 107, 108
+12, 105, 106, 107, 108, 109, 110, 111, 112
+13, 109, 110, 111, 112, 113, 114, 115, 116
+14, 113, 114, 115, 116, 117, 118, 119, 120
+*NSET, NSET=BASE
+1, 2, 3, 4, 101, 102, 103, 104
+*NSET, NSET=ENDA
+17, 18, 19, 20
+*NSET, NSET=ENDB
+117, 118, 119, 120
+*NSET, NSET=MID
+9, 10, 11, 12, 109, 110, 111, 112
+*MATERIAL, NAME=M
+*ELASTIC
+210000., 0.
+*DENSITY
+7.8E-9
+*EXPANSION
+0.
+*CONDUCTIVITY
+50.
+*SPECIFIC HEAT
+4.5E8
+*SOLID SECTION, ELSET=E, MATERIAL=M
+*SURFACE, NAME=SA
+4, S2
+*COUPLING, CONSTRAINT NAME=C, REF NODE=90, SURFACE=SA
+*KINEMATIC
+1, 3
+*BOUNDARY
+BASE, 1, 3
+90, 4, 6
+*AMPLITUDE, NAME=R
+0., 0., 1., 1.
+*AMPLITUDE, NAME=RX
+0., 0., 1.E-4, 1.
+*STEP, INC=100000, NLGEOM
+*STATIC
+1., 1.
+*BOUNDARY
+90, 1, 1, 0.004
+90, 2, 3, 0.
+ENDB, 1, 1, 0.004
+ENDB, 2, 3, 0.
+*NODE PRINT, NSET=MID, FREQUENCY=100000
+U
+*NODE PRINT, NSET=ENDA, FREQUENCY=100000
+U
+*END STEP
+*STEP, INC=100000, NLGEOM
+*DYNAMIC, EXPLICIT
+1.E-7, 1.E-4
+*BOUNDARY, AMPLITUDE=RX
+90, 1, 1, 0.008
+90, 2, 3, 0.
+ENDB, 1, 1, 0.008
+ENDB, 2, 3, 0.
+*NODE PRINT, NSET=MID, FREQUENCY=100000
+U
+*NODE PRINT, NSET=ENDA, FREQUENCY=100000
+U
+*END STEP
