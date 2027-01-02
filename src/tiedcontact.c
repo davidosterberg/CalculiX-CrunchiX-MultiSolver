@@ -29,20 +29,22 @@ void tiedcontact(ITG *ntie, char *tieset, ITG *nset, char *set,
 		 double **fmpcp, ITG **nodempcp, double **coefmpcp,
 		 ITG *ithermal, double *co, double *vold, ITG *nef,
 		 ITG *nmpc_, ITG *mi, ITG *nk,ITG *istep,ITG *ikboun,
-		 ITG *nboun,char *kind1,char *kind2,char *jobnamef){
+		 ITG *nboun,char *kind1,char *kind2,char *jobnamef,
+		 ITG *ne,ITG *iponor,ITG *knor,ITG *ilboun,double *xboun){
 
   char *labmpc=NULL;
 
-  ITG *itietri=NULL,*koncont=NULL,nconf,i,k,*nx=NULL,im,
+  ITG *itietri=NULL,*koncont=NULL,nconf,i,k,nterm,*nx=NULL,im,
       *ny=NULL,*nz=NULL,*ifaceslave=NULL,*istartfield=NULL,
       *iendfield=NULL,*ifield=NULL,ntrimax,index,
       ncont,ncone,*ipompc=NULL,*ikmpc=NULL,
       *ilmpc=NULL,*nodempc=NULL,ismallsliding=0,neq,neqterms,
-      nmpctied,mortar=0,*ipe=NULL,*ime=NULL,*imastop=NULL,ifreeme,
+      nmpctied,*nodelate=NULL,nlate,ncircular,iwrite,ilate,nmpcold,
+      nadded=0,ndropped=0,mortar=0,*iexpnode=NULL,*ipe=NULL,*ime=NULL,*imastop=NULL,ifreeme,
       first,ntri;
 
   double *xo=NULL,*yo=NULL,*zo=NULL,*x=NULL,*y=NULL,*z=NULL,
-    *cg=NULL,*straight=NULL,*fmpc=NULL,*coefmpc=NULL;
+    *ratiolate=NULL,*cg=NULL,*straight=NULL,*fmpc=NULL,*coefmpc=NULL;
 
   ipompc=*ipompcp;labmpc=*labmpcp;ikmpc=*ikmpcp;ilmpc=*ilmpcp;
   fmpc=*fmpcp;nodempc=*nodempcp;coefmpc=*coefmpcp;
@@ -155,7 +157,15 @@ void tiedcontact(ITG *ntie, char *tieset, ITG *nset, char *set,
      expanding nodempc and coefmpc to accommodate
      those terms */
   
-  neqterms=9*neq;
+  /* an equation in a node of an expanded 1D/2D element may contain
+     further terms of the expansion, cf. gentiedmpcexp.f */
+  
+  NNEW(iexpnode,ITG,*nk);
+  FORTRAN(expandednodes,(ne,ipkon,kon,lakon,iponor,knor,iexpnode));
+  nterm=9;
+  for(k=0;k<*nk;k++){if(iexpnode[k]!=0){nterm=40;break;}}
+
+  neqterms=nterm*neq;
   index=*memmpc_;
   (*memmpc_)+=neqterms;
   RENEW(nodempc,ITG,3**memmpc_);
@@ -184,20 +194,53 @@ void tiedcontact(ITG *ntie, char *tieset, ITG *nset, char *set,
   
   /* generating the tie MPC's */
 
+  nmpcold=*nmpc;
+  NNEW(nodelate,ITG,12*neq);
+  NNEW(ratiolate,double,9*neq);
+
   FORTRAN(gentiedmpc,(tieset,ntie,itietri,ipkon,kon,
 		      lakon,set,istartset,iendset,ialset,cg,straight,
 		      koncont,co,xo,yo,zo,x,y,z,nx,ny,nz,nset,
 		      ifaceslave,istartfield,iendfield,ifield,
 		      ipompc,nodempc,coefmpc,nmpc,&nmpctied,mpcfree,ikmpc,ilmpc,
 		      labmpc,ithermal,tietol,nef,&ncont,imastop,ikboun,nboun,
-		      kind1,jobnamef));
+		      kind1,jobnamef,iexpnode,nk,nodelate,ratiolate,&nlate,
+		      &ncircular,&iwrite));
+
+  /* equations which have to be solved for a master node or which
+     depend on other tie MPC's. The number of terms is not known in
+     advance: the fields are enlarged if needed */
+
+  ilate=1;
+  do{
+    FORTRAN(gentiedmpclate,(&ilate,&nlate,&ncircular,nodelate,ratiolate,
+			    iexpnode,nk,ipompc,nodempc,coefmpc,labmpc,nmpc,
+			    mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+			    &iwrite,jobnamef,&nadded,&ndropped));
+    if(ilate>nlate) break;
+
+    /* the new entries are appended to the list of free entries, the last
+       one of which is always entry memmpc_ */
+
+    index=*memmpc_;
+    *memmpc_=(ITG)(1.1**memmpc_)+1000;
+    RENEW(nodempc,ITG,3**memmpc_);
+    RENEW(coefmpc,double,*memmpc_);
+    for(k=index;k<*memmpc_;k++){
+      nodempc[3*k-1]=k+1;
+    }
+    nodempc[3**memmpc_-1]=0;
+  }while(1);
+
+  nmpctied=*nmpc-nmpcold;
+  SFREE(nodelate);SFREE(ratiolate);
 
   (*nmpc_)+=nmpctied;
   
   SFREE(xo);SFREE(yo);SFREE(zo);SFREE(x);SFREE(y);SFREE(z);SFREE(nx);
   SFREE(ny);SFREE(nz);SFREE(imastop);
 
-  SFREE(ifaceslave);SFREE(istartfield);SFREE(iendfield);SFREE(ifield);
+  SFREE(iexpnode);SFREE(ifaceslave);SFREE(istartfield);SFREE(iendfield);SFREE(ifield);
   SFREE(itietri);SFREE(koncont);SFREE(cg);SFREE(straight);
 
   /* reallocating the MPC fields */

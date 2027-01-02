@@ -309,6 +309,7 @@ equationcheck.f \
 equations.f \
 errorestimator.f \
 evalshapefunc.f \
+expandednodes.f \
 expand_auw.f \
 expansions.f \
 extendmesh.f \
@@ -388,6 +389,8 @@ gen3dnor.f \
 gen3drotdofs.f \
 gen3dsurf.f \
 gen3dtemp.f \
+gen3dtielink.f \
+gen3dtransmpc.f \
 gen3dtruss.f \
 genadvecelem.f \
 gencontelem_f2f.f \
@@ -407,6 +410,8 @@ gennactdofinv.f \
 gennactdofinv3d.f \
 genratio.f \
 gentiedmpc.f \
+gentiedmpcexp.f \
+gentiedmpclate.f \
 geometricconstraints.f \
 geometrictolerances.f \
 geomview.f \
@@ -576,6 +581,8 @@ mohrcoulombhardenings.f \
 mohrcoulombs.f \
 move.f \
 mpcadd.f \
+mpcexchange.f \
+mpcinsert.f \
 mpcrem.f \
 mpcsubtract.f \
 mpcs.f \
@@ -893,8 +900,12 @@ temploadfem.f \
 temploadmodal.f \
 thermmodel.f \
 thickness.f \
+tiedmpccircular.f \
 tiefaccont.f \
+tiedstep.f \
+tiespc.f \
 ties.f \
+tietransspc.f \
 timepointss.f \
 topocfdfem.f \
 totalcontact.f \
@@ -1034,6 +1045,7 @@ cascade.c \
 checkconvergence.c \
 checkconvnet.c \
 checkdivergence.c \
+checkeigdof.c \
 checkinclength.c \
 compare.c \
 compfluidfem.c \

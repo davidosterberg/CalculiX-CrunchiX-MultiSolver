@@ -788,11 +788,14 @@ void electromagnetics(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,
       
     /* tied contact constraints: generate appropriate MPC's */
       
+    /* ties between domains: no equations of the expansion of 1D/2D
+       elements are used (0 elements) */
+
     tiedcontact(ntie,tieset,nset,set,istartset,iendset,ialset,
 		lakon,ipkon,kon,tietol,nmpc,&mpcfree,&memmpc_,
 		&ipompc,&labmpc,&ikmpc,&ilmpc,&fmpc,&nodempc,&coefmpc,
 		ithermal,co,vold,&icfd,nmpc_,mi,nk,istep,ikboun,nboun,
-		kind1,kind2,jobnamef);
+		kind1,kind2,jobnamef,&null,NULL,NULL,ilboun,xboun);
 
     /* mapping h0ref from the phi domain onto the border of
        the A and A-V domains */

@@ -83,6 +83,7 @@ int main(int argc,char *argv[])
     k,nzs[3],nmpc_,nload_,nforc_,istep,istat,nboun_,nintpoint,
     iperturb[2],nmat,ntmat_,norien,ithermal[2]={0,0},nmpcold,
     iprestr,kode,isolver,nslavs,nkon_,ne1,nkon0,mortar,ndmat_,
+    nkeig=0,*nactdofeig=NULL,*ikmpcold=NULL,idepchange,
     jout[2],nlabel,nkon,idrct,jmax[2],iexpl,nevtot,ifacecount,
     iplas,npmat_,mi[3],ntrans,mpcend,namtot_,iheading,ishift,
     icascade,icascadeprev,maxlenmpc,mpcinfo[4],ne1d,ne2d,infree[4],
@@ -683,6 +684,10 @@ int main(int argc,char *argv[])
     }
 
     nmpcold=nmpc;
+    if((istep>0)&&(ntie>0)&&(nmpc>0)){
+      NNEW(ikmpcold,ITG,nmpc);
+      memcpy(ikmpcold,ikmpc,sizeof(ITG)*nmpc);
+    }
 
     /* reading the input file */
     int element_state_restart_read = irstrt[0] < 0;
@@ -829,7 +834,8 @@ int main(int argc,char *argv[])
 		  lakon,ipkon,kon,tietol,&nmpc,&mpcfree,&memmpc_,
 		  &ipompc,&labmpc,&ikmpc,&ilmpc,&fmpc,&nodempc,&coefmpc,
 		  ithermal,co,vold,&nef,&nmpc_,mi,&nk,&istep,ikboun,&nboun,
-		  kind1,kind2,jobnamef);
+		  kind1,kind2,jobnamef,&ne,iponor,knor,
+		  ilboun,xboun);
 
       /* reallocating space in the first step */
 
@@ -1289,10 +1295,19 @@ int main(int argc,char *argv[])
     if(mcs>0) checkcyclicmpc(ipompc,nodempc,coefmpc,labmpc,&nmpc,ikmpc,ilmpc,
 			     ikboun,&nboun,cs,&mcs,ics,&istep);
 
+    /* second or later step of a model with *TIE: an SPC may have changed the
+       dependent term of an MPC without changing the number of MPC's */
+
+    idepchange=0;
+    if((nmpc==nmpcold)&&(ikmpcold!=NULL)){
+      if(memcmp(ikmpcold,ikmpc,sizeof(ITG)*nmpc)!=0) idepchange=1;
+    }
+    if(ikmpcold!=NULL){SFREE(ikmpcold);ikmpcold=NULL;}
+
     /* decascading MPC's only necessary if MPC's changed */
 
     if(((istep==1)||(ntrans>0)||(mpcend<0)||(nk!=nkold)||(nmpc!=nmpcold)||
-	(icascadeprev==2))&&(icascade==0)){
+	(icascadeprev==2)||(idepchange==1))&&(icascade==0)){
 
       /* decascading the MPC's */
 
@@ -1367,6 +1382,11 @@ int main(int argc,char *argv[])
   
     SFREE(ipointer);SFREE(mast1);
     if((icascade==0)&&(nmethod<8))RENEW(irow,ITG,nzs[2]);
+
+    /* eigenmodes of a previous step: the active degrees of freedom must
+       still be the same */
+
+    checkeigdof(nactdof,&nk,mi,&nmethod,iperturb,mei,&nactdofeig,&nkeig);
 
     /* nmethod=1:  static analysis   */
     /* nmethod=2:  frequency analysis  */
@@ -2194,6 +2214,8 @@ int main(int argc,char *argv[])
 
   SFREE(ipoinpc);SFREE(inpc);SFREE(inp);SFREE(ipoinp);SFREE(inp_sav);
   SFREE(ipoinp_sav);
+
+  if(nactdofeig!=NULL)SFREE(nactdofeig);
 
   dealloc_cal(&ncs_,&ics,&mcs,&cs,&tieset,&tietol,&co,
 	      &kon,&ipkon,&lakon,&nodeboun,&ndirboun,&typeboun,&xboun,

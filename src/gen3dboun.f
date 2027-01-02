@@ -21,7 +21,7 @@
      &     ipkon,
      &     lakon,ne,iponor,xnor,knor,ipompc,nodempc,coefmpc,nmpc,nmpc_,
      &     mpcfree,ikmpc,ilmpc,labmpc,rig,ntrans,inotr,trab,nam,nk,nk_,
-     &     co,nmethod,iperturb,istep,vold,mi,ne2boun)
+     &     co,nmethod,iperturb,istep,vold,mi,ne2boun,itied)
 !     
 !     connects nodes of 1-D and 2-D elements, for which SPC's were
 !     defined, to the nodes of their expanded counterparts
@@ -45,7 +45,7 @@
      &     idepnodes(80),l,iexpnode,indexx,irefnode,imax,isol,
      &     nod,impc,istep,nrhs,ipiv(3),info,m,mi(*),itr,idirref,nnode,
      &     ne2boun(2,*),ispc1,ispc2,node1,node2,ne,mpcfree,ndepnodes,
-     &     midfix(3,4),mpcfreeold,ialeatoric
+     &     midfix(3,4),mpcfreeold,ialeatoric,itied
 !     
       real*8 xboun(*),xnor(*),coefmpc(*),trab(7,*),val,co(3,*),
      &     xnoref(3),dmax,d(3,3),e(3,3,3),alpha,q(3),w(3),xn(3),
@@ -1095,6 +1095,14 @@ c     ne2boun(2,ispcref)=nboun
               endif
               nodempc(3,mpcfree)=0
               mpcfree=mpcfreenew
+            elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+              call gen3dtielink(0,knor(indexk+1),3,node,idir,0,
+     &            ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &            mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &            nam,iamboun)
             endif
 !     
 !     u(n_2)=u(n)
@@ -1137,6 +1145,14 @@ c     ne2boun(2,ispcref)=nboun
               endif
               nodempc(3,mpcfree)=0
               mpcfree=mpcfreenew
+            elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+              call gen3dtielink(2,knor(indexk+1),3,node,idir,0,
+     &            ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &            mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &            nam,iamboun)
             endif
 !     
 !     fixing the temperature degrees of freedom
@@ -1183,6 +1199,14 @@ c     ne2boun(2,ispcref)=nboun
                 endif
                 nodempc(3,mpcfree)=0
                 mpcfree=mpcfreenew
+              elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+                call gen3dtielink(3,knor(indexk+1),3,node,idir,0,
+     &              ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &              mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &              nam,iamboun)
               endif
             endif
           elseif(lakon(ielem)(7:7).eq.'B') then
@@ -1242,6 +1266,14 @@ c     ne2boun(2,ispcref)=nboun
               endif
               nodempc(3,mpcfree)=0
               mpcfree=mpcfreenew
+            elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+              call gen3dtielink(0,knor(indexk+1),4,node,idir,0,
+     &            ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &            mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &            nam,iamboun)
             endif
 !     
 !     fixing the temperature degrees of freedom
@@ -1289,6 +1321,14 @@ c     ne2boun(2,ispcref)=nboun
                   endif
                   nodempc(3,mpcfree)=0
                   mpcfree=mpcfreenew
+                elseif(itied.eq.2) then
+!     
+!     tied node: other dependent term
+!     
+                  call gen3dtielink(k,knor(indexk+1),4,node,idir,0,
+     &                ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &                mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &                nam,iamboun)
                 endif
               enddo
             endif
@@ -1336,6 +1376,14 @@ c     ne2boun(2,ispcref)=nboun
               endif
               nodempc(3,mpcfree)=0
               mpcfree=mpcfreenew
+            elseif((itied.eq.2).and.(idir.ne.3)) then
+!     
+!     tied node: other dependent term
+!     
+              call gen3dtielink(2,knor(indexk+1),3,node,idir,0,
+     &            ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &            mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
+     &            nam,iamboun)
             endif
           endif
         endif

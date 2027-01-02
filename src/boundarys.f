@@ -22,7 +22,7 @@
      &     mpcfree,inotr,trab,ntrans,ikboun,ilboun,ikmpc,ilmpc,nk_,
      &     co,labmpc,boun_flag,typeboun,istat,n,iline,ipol,
      &     inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,iperturb,
-     &     iaxial,ipoinpc,vold,mi,iamplitudedefault,namtot,ier)
+     &     iaxial,ipoinpc,vold,mi,iamplitudedefault,namtot,ier,itied)
 !     
 !     reading the input deck: *BOUNDARY
 !     
@@ -48,7 +48,7 @@
      &     iline,ipol,inl,ipoinp(2,*),inp(3,*),nam_,namtot,namtot_,
      &     namta(3,*),idelay,nmethod,iperturb(*),lc,iaxial,ipoinpc(0:*),
      &     ktrue,mi(*),iglobstep,iamplitudedefault,ier,nmpclist,impcspc,
-     &     idspc,nother,nothermin
+     &     idspc,nother,nothermin,itied
 !     
       real*8 xboun(*),bounval,coefmpc(*),trab(7,*),co(3,*),amta(2,*),
      &     vold(0:mi(2),*),a,b,c,dd,d1,d2,temp1,temp2,gradient    
@@ -85,7 +85,12 @@
 !     contain node "d", too. They are not removed: the substitution is
 !     reversed.
 !     
-          if(ntrans.gt.0) then
+!     models with *TIE, second and later steps: all MPC's are kept:
+!     without SPC in "d" the MPC of the former SPC only defines the
+!     displacement of "d" and does not constrain node "a" (cf.
+!     tietransspc.f)
+!     
+          if((ntrans.gt.0).and.(itied.ne.2)) then
             nmpcold=nmpc
 !     
 !     mpclist: MPC's containing a node "d"
@@ -516,6 +521,15 @@
             endif
             ktrue=l
             if(lc.ne.1) l=l+nk
+            if(itied.eq.2) then
+              call tietransspc(l,ibounstart,ibounend,
+     &            bounval,nodeboun,ndirboun,xboun,nboun,
+     &            nboun_,iamboun,iamplitude,nam,ipompc,
+     &            nodempc,coefmpc,nmpc,nmpc_,mpcfree,
+     &            inotr,trab,ntrans,ikboun,ilboun,ikmpc,
+     &            ilmpc,co,nk,nk_,labmpc,type,typeboun,
+     &            nmethod,iperturb,vold,mi)
+            endif
             call bounadd(l,ibounstart,ibounend,bounval,
      &           nodeboun,ndirboun,xboun,nboun,nboun_,
      &           iamboun,iamplitude,nam,ipompc,nodempc,
@@ -563,6 +577,15 @@
                 endif
                 ktrue=k
                 if(lc.ne.1) k=k+nk
+                if(itied.eq.2) then
+                  call tietransspc(k,ibounstart,ibounend,
+     &                bounval,nodeboun,ndirboun,xboun,nboun,
+     &                nboun_,iamboun,iamplitude,nam,ipompc,
+     &                nodempc,coefmpc,nmpc,nmpc_,mpcfree,
+     &                inotr,trab,ntrans,ikboun,ilboun,ikmpc,
+     &                ilmpc,co,nk,nk_,labmpc,type,typeboun,
+     &                nmethod,iperturb,vold,mi)
+                endif
                 call bounadd(k,ibounstart,ibounend,bounval,
      &               nodeboun,ndirboun,xboun,nboun,nboun_,
      &               iamboun,iamplitude,nam,ipompc,nodempc,
@@ -592,6 +615,15 @@
                   endif
                   ktrue=k
                   if(lc.ne.1) k=k+nk
+                  if(itied.eq.2) then
+                    call tietransspc(k,ibounstart,ibounend,
+     &                  bounval,nodeboun,ndirboun,xboun,nboun,
+     &                  nboun_,iamboun,iamplitude,nam,ipompc,
+     &                  nodempc,coefmpc,nmpc,nmpc_,mpcfree,
+     &                  inotr,trab,ntrans,ikboun,ilboun,ikmpc,
+     &                  ilmpc,co,nk,nk_,labmpc,type,typeboun,
+     &                  nmethod,iperturb,vold,mi)
+                  endif
                   call bounadd(k,ibounstart,ibounend,bounval,
      &                 nodeboun,ndirboun,xboun,nboun,nboun_,
      &                 iamboun,iamplitude,nam,ipompc,nodempc,
@@ -695,6 +727,15 @@
             if(dd.lt.d1) cycle
             if(dd.gt.d2) cycle
             bounval=temp1+(dd-d1)*gradient
+            if(itied.eq.2) then
+              call tietransspc(k,ibounstart,ibounend,
+     &            bounval,nodeboun,ndirboun,xboun,nboun,
+     &            nboun_,iamboun,iamplitude,nam,ipompc,
+     &            nodempc,coefmpc,nmpc,nmpc_,mpcfree,
+     &            inotr,trab,ntrans,ikboun,ilboun,ikmpc,
+     &            ilmpc,co,nk,nk_,labmpc,type,typeboun,
+     &            nmethod,iperturb,vold,mi)
+            endif
             call bounadd(k,ibounstart,ibounend,bounval,
      &           nodeboun,ndirboun,xboun,nboun,nboun_,
      &           iamboun,iamplitude,nam,ipompc,nodempc,

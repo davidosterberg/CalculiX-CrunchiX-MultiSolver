@@ -46,6 +46,16 @@ def results(ccx, name, deck=None, threads=1):
         return log, Path(folder, f"{name}.dat").read_text()
 
 
+def rejected(ccx, name, deck, message):
+    """Check that ccx stops with exit code 201 and this message."""
+    with tempfile.TemporaryDirectory(prefix="ccx_decks_") as folder:
+        Path(folder, f"{name}.inp").write_text(deck)
+        result = subprocess.run([str(ccx), name], cwd=folder, text=True,
+                                capture_output=True, timeout=60)
+    assert result.returncode == 201 and message in result.stdout, (
+        f"{name}: exit code {result.returncode}\n" + result.stdout[-600:])
+
+
 def numbers(text):
     return [float(x) for x in re.findall(NUMBER, text, re.I)]
 
@@ -319,10 +329,79 @@ def first_step_contact(ccx):
         close(force, 50.4 * time, 1e-3, f"clearance, force at {time}")
 
 
+def beam_held(ccx):
+    """Patch 03, #387, #311, #339, #83: linear equations on a rigid body."""
+    close(node(results(ccx, "beam_held")[1], 11)[-1][1], 0.2079, 2e-3, "U2")
+
+
+def edge_coupling(ccx):
+    """Patch 09, #207: *COUPLING on the edge of plane elements and shells."""
+    close(node(results(ccx, "coupling_plane")[1], 52)[-1][0], 0.01, 1e-5,
+          "plane elements")
+    steps = node(results(ccx, "coupling_shell")[1], 403)
+    for values, direction, expected in zip(steps, (0, 2, 2, 1),
+                                           (0.001, 0.040002, -0.06, 0.006),
+                                           strict=True):
+        close(values[direction], expected, 1e-4, f"shell, U{direction + 1}")
+    # a native shell has no usable face: the force must not be lost silently
+    rejected(ccx, "coupling_native", """*NODE, NSET=ALL
+1, 0, 0, 0
+2, 1, 0, 0
+3, 0, 1, 0
+9, 0.3, 0.3, 0
+*USER ELEMENT, TYPE=US3, NODES=3, INTEGRATION POINTS=3, MAXDOF=6
+*ELEMENT, TYPE=US3, ELSET=E
+1, 1, 2, 3
+*USER SECTION, ELSET=E, MATERIAL=M, CONSTANTS=1
+0.1
+*MATERIAL, NAME=M
+*ELASTIC
+1000, 0
+*SURFACE, NAME=S
+1, S1
+*COUPLING, REF NODE=9, SURFACE=S, CONSTRAINT NAME=C
+*DISTRIBUTING
+1, 3
+*BOUNDARY
+1, 1, 6
+*STEP
+*STATIC
+*CLOAD
+9, 3, 1
+*END STEP
+""", "cannot be used in a coupling")
+
+
+def plane_tie(ccx):
+    """Patch 10, #174, #34: *TIE with slave faces on plane elements."""
+    dat = results(ccx, "tie_plane_steps")[1]
+    for number, steps in ((1008, (0.002, 0.0015, 0.002)),
+                          (1003, (0.001, 0.0015, 0.001))):
+        local = number == 1003
+        for values, expected in zip(node(dat, number), steps, strict=True):
+            close(values[0 if local else 1], expected, 1e-6, f"node {number}")
+    for line, expected in zip(re.findall(r"total force.*\n\n(.*)", dat),
+                              (-1., -1.5, -1.), strict=True):
+        close(numbers(line)[1], expected, 1e-6, "force at the base")
+
+
+def common_nodes(ccx):
+    """Patch 26, #288: *TIE with common nodes or in both directions."""
+    for name in "tie_common", "tie_reversed":
+        close(node(results(ccx, name)[1], 25)[-1][2], 0.002, 1e-6, name)
+    log = results(ccx, "tie_common")[0]
+    assert re.search(r"gentiedmpc: +2 +slave nodes", log), "no warning"
+    deck = (DECKS / "tie_common.inp").read_text()
+    deck, count = re.subn(r"(\*TIE.*\n) *(\w+) *, *\w+", r"\1\2, \2", deck)
+    assert count == 1
+    rejected(ccx, "tie_same", deck, "are the same surface")
+
+
 TESTS = (merged_matrix, coriolis, truss_supports, section_flux, cfd_threads,
          wave_speed, elset_end, heated_buckling, contact_increment, restart_dynamic,
          matrix_storage,
-         blank_name, sdv_frequency, tabular_contact, first_step_contact)
+         blank_name, sdv_frequency, tabular_contact, first_step_contact,
+         beam_held, edge_coupling, plane_tie, common_nodes)
 
 
 def main():

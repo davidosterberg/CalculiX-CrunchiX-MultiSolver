@@ -26,7 +26,7 @@
      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
-     &     ielorien,ielform,jobnamec,ne2boun,veold)
+     &     ielorien,ielform,jobnamec,ne2boun,veold,itied)
 !     
 !     generates three-dimensional elements:
 !     for plane stress
@@ -56,7 +56,7 @@
      &     ielmat(mi(3),*),iponor(2,*),knor(*),ixfree,ikfree,icomposite,
      &     idefforc(*),idim,iamt1(*),norien,norien_,ielorien(mi(3),*),
      &     ielform(*),
-     &     ne2boun(2,*),nkrotdof
+     &     ne2boun(2,*),nkrotdof,itied
 !
       integer,allocatable :: irotdof(:)
 !     
@@ -490,7 +490,7 @@ c     Bernhardi end
      &       ipkon,
      &       lakon,ne,iponor,xnor,knor,ipompc,nodempc,coefmpc,nmpc,
      &       nmpc_,mpcfree,ikmpc,ilmpc,labmpc,rig,ntrans,inotr,trab,nam,
-     &       nk,nk_,co,nmethod,iperturb,istep,vold,mi,ne2boun)
+     &       nk,nk_,co,nmethod,iperturb,istep,vold,mi,ne2boun,itied)
 !     
 !     updating the nodal surfaces: establishing links between the user
 !     defined nodes and the newly generated nodes (mid-nodes
@@ -515,7 +515,14 @@ c     Bernhardi end
 !     
         call gen3dmpc(ipompc,nodempc,coefmpc,nmpc,nmpc_,mpcfree,
      &       ikmpc,ilmpc,labmpc,iponoel2d,inoel2d,iponoel2dmax,kon,
-     &       ipkon,lakon,ne,iponor,xnor,knor,rig)
+     &       ipkon,lakon,ne,iponor,xnor,knor,rig,ikboun,ilboun,nboun,
+     &       xboun,nam,iamboun,itied)
+        if((itied.gt.0).and.(ntrans.gt.0)) then
+          call gen3dtransmpc(ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,
+     &         mpcfree,ikmpc,ilmpc,iponoel2d,inoel2d,iponoel2dmax,ipkon,
+     &         lakon,iponor,knor,rig,inotr,trab,co,ikboun,ilboun,nboun,
+     &         xboun,nam,iamboun)
+        endif
 !     
 !     updating the temperatures
 !     
@@ -533,7 +540,7 @@ c     Bernhardi end
      &       iponoel2dmax,kon,ipkon,lakon,ne,iponor,xnor,knor,nam,nk,
      &       nk_,co,thicke,nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
      &       iamboun,typeboun,xboun,nmethod,iperturb,istep,vold,mi,
-     &       idefforc)
+     &       idefforc,itied)
       endif
 !
 !     exposing the knot rotations in nodes shared with elements with
