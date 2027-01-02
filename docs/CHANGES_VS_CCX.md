@@ -371,12 +371,19 @@ They are checked by `test_NewLib/run_silent_decks_test.py`:
   axes, but the stiffness matrix in local axes (`matrixstorage.c`).
 
 The interface for an unmodified PaStiX 6 (`cmake/compat/pastix/v6.4.0/pastix.c`)
-has two more corrections, tested with PaStiX 6.5:
+is used with `-DCCX_USE_PASTIX=ON` and has more corrections, tested with PaStiX 6.5:
 
 - It calculates the residual of each solution. PaStiX does not report a failed
   refinement, and the wrong solution was used, for instance in `test/load1.inp`.
-  Now the equations are solved again in double precision; if the result is still
-  inaccurate there is a warning.
+  After mixed precision the equations are now solved again in double precision;
+  if the result is still inaccurate there is a warning.
+- Double precision is the default. `PASTIX_MIXED_PRECISION=1` gives the mixed
+  precision used before.
+- OpenBLAS uses one thread within PaStiX, which has its own threads. They blocked
+  each other: a model with 86490 equations took more than 60 s instead of 7 s
+  with 8 threads.
+- PaStiX is no longer the default solver if MUMPS or PARDISO is also compiled in
+  (`ini_cal.c`).
 - It starts MPI if PaStiX was built with it; otherwise the calculation stopped.
 
 Three upstream crashes are corrected, checked by `test_NewLib/run_crashes_test.py`:

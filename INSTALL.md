@@ -28,7 +28,7 @@ Choose action:
 3. **Build bleeding edge** compiles the current `main` branch and installs it as `ccx_dev`, next to the stable `ccx`.
 4. **Uninstall** removes what the installer installed (see below).
 
-Before anything is downloaded or built, the installer shows which solvers will be built and which one is the **default solver**, the one used when a deck has no `SOLVER=` parameter. The default follows a fixed order when `ccx` is compiled: Accelerate, then PARDISO, then MUMPS, then SPOOLES. Any built solver can be chosen per step with `SOLVER=` (see [section 5](#5-selecting-a-solver-at-run-time)). `ccx -v` also prints the solvers and the default.
+Before anything is downloaded or built, the installer shows which solvers will be built and which one is the **default solver**, the one used when a deck has no `SOLVER=` parameter. The default follows a fixed order when `ccx` is compiled: Accelerate, then PARDISO, then MUMPS, then PaStiX, then SPOOLES. Any built solver can be chosen per step with `SOLVER=` (see [section 5](#5-selecting-a-solver-at-run-time)). `ccx -v` also prints the solvers and the default.
 
 All questions are asked first; the installation then runs unattended. Missing optional solvers produce a warning rather than an error, and the solvers actually built are reported at the end.
 
@@ -164,6 +164,7 @@ The C and Fortran source list is read from upstream's `src/Makefile.inc`, so the
 | `CCX_USE_MUMPS` | `ON` on Linux/Windows, `OFF` on macOS | MUMPS sparse direct solver |
 | `CCX_USE_ACCELERATE` | `ON` on macOS | Apple Accelerate sparse solver (macOS only) |
 | `CCX_USE_PARDISO` | `OFF` | Intel oneMKL PARDISO |
+| `CCX_USE_PASTIX` | `OFF` | PaStiX 6 solver, see [PaStiX](#pastix) |
 | `CCX_USE_SPOOLES` | `OFF` | Classic SPOOLES 2.2 solver |
 | `CCX_MUMPS_VENDORED` | `ON` on macOS | Build MUMPS from `third_party/mumps` |
 | `CCX_SPOOLES_VENDORED` | `ON` on macOS | Build SPOOLES from `third_party/spooles` |
@@ -175,7 +176,15 @@ The C and Fortran source list is read from upstream's `src/Makefile.inc`, so the
 | `CCX_SOLVERS_STRICT` | `ON` | Fail if a requested solver is not found; `OFF` disables it with a warning |
 | `CCX_NATIVE` | `OFF` | Tune for the build machine's CPU (`-march=native` or `-mcpu=native`). The installers turn it on for source builds. The binary may not run on other CPUs, and results can differ in the last digits from a portable build. |
 
-Several solvers can be enabled in one build. The default solver, used when a deck does not name one, is the first enabled in this order: Accelerate, PARDISO, MUMPS, SPOOLES.
+Several solvers can be enabled in one build. The default solver, used when a deck does not name one, is the first enabled in this order: Accelerate, PARDISO, MUMPS, PaStiX, SPOOLES.
+
+### PaStiX
+
+`-DCCX_USE_PASTIX=ON` uses an installed, unmodified [PaStiX 6](https://gitlab.inria.fr/solverstack/pastix) (on Arch Linux: package `pastix`). It can be combined with MUMPS, which stays the default; select PaStiX with `SOLVER=PASTIX`. If PaStiX is not in a standard folder, add it to `CMAKE_PREFIX_PATH`. Its integers must have the size given by `CCX_INT64`. Static builds (`CCX_STATIC_LIBS`) and the PaStiX4CalculiX fork are not supported. Tested on Linux with PaStiX 6.5, with MPI, and OpenBLAS.
+
+- Equations are solved in double precision. `PASTIX_MIXED_PRECISION=1` (environment variable) selects mixed precision. With it, nonlinear calculations with large stiffness differences can need more increments or stop.
+- If PaStiX was built with MPI, each calculation takes about one second longer, since MPI has to be started.
+- The official deck `oneel20fi3` (film coefficient 1e11) stops in double precision, but works with MUMPS and with mixed precision.
 
 ### SPOOLES and multithreading
 
@@ -295,7 +304,7 @@ A deck can request a compiled solver explicitly:
 *STATIC, SOLVER=MUMPS
 ```
 
-Valid values are `MUMPS`, `ACCELERATE`, `PARDISO` and `SPOOLES`, for solvers that were compiled in. Without `SOLVER=`, the build's default solver is used (see [Options](#options)).
+Valid values are `MUMPS`, `ACCELERATE`, `PARDISO`, `PASTIX` and `SPOOLES`, for solvers that were compiled in. Without `SOLVER=`, the build's default solver is used (see [Options](#options)).
 
 ## 6. Upstream CMake build (Dr. Dhondt)
 

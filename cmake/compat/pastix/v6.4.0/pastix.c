@@ -20,7 +20,11 @@
 #ifdef PASTIX
 
 #include <spm.h>
+#ifdef CCX_PASTIX_HEADER  // full path: src/pastix.h has the same name
+#include CCX_PASTIX_HEADER
+#else
 #include <pastix.h>
+#endif
 //#include <api.h>
 //#include <nompi.h>
 //#include <datatypes.h>
@@ -32,20 +36,40 @@
 #include "../../../../src/CalculiX.h"
 #include "../../../../src/pastix.h"
 
+_Static_assert( sizeof(ITG) == sizeof(pastix_int_t),
+    "CalculiX and PaStiX need integers of the same size (CCX_INT64)" );
+
 /* next 3 lines are for the simulateous use of PARDISO and PaStiX */
 
 #ifdef PARDISO
   #include <mkl_service.h>
 #endif
 
+// The PMPI_ names are used since the MPI replacement of a sequential MUMPS in
+// the same executable also defines MPI_Init and MPI_Finalize.
 #ifdef PASTIX_WITH_MPI
 static void finalize_mpi(void)
 {
     int finished = 0;
-    MPI_Finalized( &finished );
-    if( !finished ) MPI_Finalize();
+    PMPI_Finalized( &finished );
+    if( !finished ) PMPI_Finalize();
 }
 #endif
+
+// PaStiX calls BLAS from each of its threads. A multithreaded OpenBLAS must use
+// one thread there, otherwise they block each other (weak: other BLAS).
+extern void openblas_set_num_threads(int) __attribute__((weak));
+extern int openblas_get_num_threads(void) __attribute__((weak));
+
+static int blas_threads(int n)
+{
+    int previous = 1;
+    if( openblas_set_num_threads && openblas_get_num_threads ){
+        previous = openblas_get_num_threads();
+        openblas_set_num_threads( n );
+    }
+    return previous;
+}
 
 // Time structs for benchmarking
 extern struct timespec totalCalculixTimeStart, totalCalculixTimeEnd;
@@ -303,10 +327,10 @@ void pastix_init(double *ad, double *au, double *adb, double *aub,
     // a PaStiX library with MPI needs it before the first spm or pastix call
     {
         int started = 0;
-        MPI_Initialized( &started );
+        PMPI_Initialized( &started );
         if( !started ){
             int provided;
-            MPI_Init_thread( NULL, NULL, MPI_THREAD_MULTIPLE, &provided );
+            PMPI_Init_thread( NULL, NULL, MPI_THREAD_MULTIPLE, &provided );
             atexit( finalize_mpi );
         }
     }
@@ -621,8 +645,8 @@ double *sigma,ITG *icol, ITG *irow,
             // We allocate 10% more space for the values than required so that we have to perform the expensive cudaMallocHost only once, even when the size of the matrix increases slightly
             if((nzsTotal * 2 + *neq) > pastix_nnzBound) {
                 // perform the call with PaStiX because pinned memory allocation via CUDA is performed if gpu is activated
-		SFREE(aupastix);
                 if( !firstIter && aupastix == spm->values ) spm->values = NULL;
+                SFREE(aupastix);
     
                 aupastix = malloc(1.1 * sizeof(double) * (nzsTotal * 2 + *neq));
                 pastix_nnzBound = 1.1 * (nzsTotal * 2 + *neq);
@@ -765,8 +789,8 @@ double *sigma,ITG *icol, ITG *irow,
         
             // allocate memory for the PaStiX arrays and free the old ones if necessary
             if((nzsTotal + *neq) > pastix_nnzBound) {
-		SFREE(aupastix);
                 if( !firstIter && aupastix == spm->values ) spm->values = NULL;
+                SFREE(aupastix);
 
                 aupastix = malloc(1.1 * sizeof(double) * (nzsTotal + *neq));
                 pastix_nnzBound = 1.1 * (nzsTotal + *neq);
@@ -902,7 +926,11 @@ double *sigma,ITG *icol, ITG *irow,
     if(spm->n == 1)
     	return;
     	
-    pastix_task_numfact( pastix_data, spm );
+    {
+        int threads = blas_threads( 1 );
+        pastix_task_numfact( pastix_data, spm );
+        blas_threads( threads );
+    }
 }
 
 
@@ -976,7 +1004,11 @@ ITG pastix_solve_generic(double *x, ITG *neq,ITG *symmetryflag,ITG *nrhs){
     memcpy(b_rhs, x, sizeof(double) * (*nrhs) * (*neq));
 
     // solve and refine in one call, check if suitable because of GPU!
-    rc = pastix_task_solve_and_refine( pastix_data, spm->n, *nrhs, (void*)b, spm->n, (void*)x, spm->n );
+    {
+        int threads = blas_threads( 1 );
+        rc = pastix_task_solve_and_refine( pastix_data, spm->n, *nrhs, (void*)b, spm->n, (void*)x, spm->n );
+        blas_threads( threads );
+    }
 
     // check for NaN in the solution
     if( x[0] != x[0] ){
@@ -1115,6 +1147,16 @@ void pastix_main_generic(double *ad, double *au, double *adb, double *aub,
         gpu = (*pastix_gpu == '1') ? 1 : 0;
 
     usage = SINGLE_SOLVE;
+
+    // Double precision by default: with mixed precision nonlinear calculations
+    // with large stiffness differences need more iterations or do not converge.
+    const char* pastix_mixed = getenv("PASTIX_MIXED_PRECISION");
+    mixed = ( pastix_mixed && *pastix_mixed == '1' ) ? 1 : 0;
+    if( !mixed ){
+        if( !globDoublePrecision && !firstIter ) forceRedo = 1;
+        globDoublePrecision = 1;
+        stickToDouble = 1;
+    }
 	
     // use double precision for inputformat 3 like mortar (better perfromance and convergence)
     if( *inputformat == 3 ){

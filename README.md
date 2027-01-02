@@ -317,6 +317,7 @@ identity settings and isolated installation are in [FORK_WORKFLOW.md](docs/FORK_
 | **MUMPS 5.x** | System package (default) | Built from vendored source | MSYS2 package (default) | Recommended open-source solver. Performance depends on the BLAS library and on how MUMPS was built: METIS and OpenMP are recommended, ScaLAPACK is not needed (see [INSTALL.md](INSTALL.md#choosing-a-mumps-build)). |
 | **Apple Accelerate** | - | System framework (default) | - | Native macOS sparse solver. |
 | **Intel oneMKL PARDISO** | Optional | - | Optional | Requires Intel oneMKL. |
+| **PaStiX 6** | Optional | - | - | Uses an installed PaStiX ([details](INSTALL.md#pastix)). |
 | **SPOOLES 2.2** | System package | Built from vendored source | System package when available | Classic CalculiX solver, kept for compatibility. **Not recommended**: use MUMPS, Accelerate or PARDISO. Built multithreaded by default for speed; with more than one thread its results can differ from run to run ([details](INSTALL.md#spooles-and-multithreading)). |
 
 Several backends can be compiled into one executable. A deck selects one explicitly with, for example, `*STATIC, SOLVER=MUMPS`; otherwise the build's default solver is used.
@@ -407,7 +408,7 @@ cmake --build build --parallel
 What the build does:
 
 - **Reads the source list from upstream's `src/Makefile.inc`**, so new or removed CalculiX source files are picked up automatically after each upstream sync.
-- **Selects solvers per platform** through `CCX_USE_MUMPS`, `CCX_USE_ACCELERATE`, `CCX_USE_PARDISO` and `CCX_USE_SPOOLES`, and reports the enabled solvers and the default one at configure time.
+- **Selects solvers per platform** through `CCX_USE_MUMPS`, `CCX_USE_ACCELERATE`, `CCX_USE_PARDISO`, `CCX_USE_PASTIX` and `CCX_USE_SPOOLES`, and reports the enabled solvers and the default one at configure time.
 - **Builds MUMPS and SPOOLES from pinned, checksum-verified source archives** on macOS, where no suitable system packages exist ([third_party/](third_party/)).
 - **Chooses a BLAS/LAPACK library for the hardware** (`CCX_BLAS=AUTO`): Accelerate on Apple Silicon, AMD AOCL-BLIS on AMD Zen, OpenBLAS elsewhere, or oneMKL with PARDISO.
 
