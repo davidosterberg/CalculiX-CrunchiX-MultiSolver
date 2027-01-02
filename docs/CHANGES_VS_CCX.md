@@ -381,8 +381,11 @@ upstream itself).
   every step, so a contact force from an overlap drops and rises again in each later
   step, and in the first step an overlap is ramped twice. Now a card before the first
   step acts as if the mesh had been changed: a gap is active from the start, an overlap
-  is ramped once, as any overlap. Slave nodes just outside the edge of the master
-  surface now get the clearance as well. There is no switch back to the old behavior.
+  is ramped once, as any overlap. Slave nodes without an opposite master face in the
+  undeformed geometry now get the clearance as well (normal and, if it is replaced, gap
+  as meshed from the closest slave node that has one); in CCX they keep the gap as
+  meshed, which gives wrong pressures once the parts slide. There is no switch back to
+  the old behavior.
   New:
   - the card can be used within a step. `TRANSITION=RAMP` (default) or `STEP` defines
     how the change from the former clearance takes place, and the new one is kept;
@@ -392,7 +395,7 @@ upstream itself).
   - while it changes, the first iteration of each increment keeps the contact elements
     of the previous increment; otherwise stiff contact (overlap below 1 um) is lost
     before the parts can follow.
-  Tests: `test/clearance1.inp` to `clearance4.inp`.
+  Tests: `test/clearance1.inp` to `clearance5.inp`.
 - Face-to-face contact pairs activated with `*MODEL CHANGE` in a static step: an
   overlap is now ramped over the whole step, as the manual describes. CCX ramps it in
   the first increment only and applies the rest at once in the second

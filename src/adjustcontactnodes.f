@@ -42,11 +42,17 @@
      &     jfaces,islavsurf(2,*),ifaceq(8,6),ifacet(6,4),ifacew1(4,5),
      &     ifacew2(8,5),ipkon(*),kon(*),itab,ihave,ifound,iborder,
      &     nomaster,nunused,level,key,iactive,
-     &     ioffset
+     &     ioffset,nslav,nmatch,nestimated,jn
+!
+      integer,allocatable :: itrimatch(:),jmatch(:),nxs(:),nys(:),
+     &     nzs(:)
 !     
       real*8 cg(3,*),straight(16,*),co(3,*),vold(0:mi(2),*),p(3),
      &     dist,xo(*),yo(*),zo(*),x(*),y(*),z(*),tietol(4,*),adjust,
      &     clearini(3,9,*),clearslavnode(3,*),clear,clearnode
+!
+      real*8,allocatable :: gapmatch(:),xos(:),yos(:),zos(:),xs(:),
+     &     ys(:),zs(:)
 !     
 !     nodes per face for hex elements
 !     
@@ -167,6 +173,15 @@ c     enddo
         call dsort(y,ny,n,kflag)
         call dsort(z,nz,n,kflag)
 !     
+!       itrimatch(.): master triangle opposite of a slave node, or
+!       -1 if the node has a clearance but no opposite triangle
+!       gapmatch(.): gap as meshed
+!
+        nslav=nslavnode(i+1)-nslavnode(i)
+        allocate(itrimatch(nslav),gapmatch(nslav))
+        itrimatch=0
+        gapmatch=0.d0
+!
         do j=nslavnode(i)+1,nslavnode(i+1)
           node=islavnode(j)
 !     
@@ -255,6 +270,8 @@ c     write(*,*) '**regular solution'
      &           straight(14,itri)*p(2)+
      &           straight(15,itri)*p(3)+
      &           straight(16,itri)
+            itrimatch(j-nslavnode(i))=itri
+            gapmatch(j-nslavnode(i))=dist
 !     
 !     check for an adjust parameter (only in the first
 !     increment of the first step)
@@ -302,7 +319,6 @@ c     write(*,*) '**regular solution'
             call clearancetable_get(key,node,clearnode,ifound)
             if(ifound.eq.1) then
               ihave=1
-              if((isol.eq.0).and.(iborder.eq.0)) nomaster=nomaster+1
             endif
           endif
           if(ihave.eq.1) then
@@ -312,6 +328,12 @@ c     write(*,*) '**regular solution'
      &             straight(14,itri)*p(2)+
      &             straight(15,itri)*p(3)+
      &             straight(16,itri)
+              if(itri.ne.0) then
+                itrimatch(j-nslavnode(i))=itri
+                gapmatch(j-nslavnode(i))=dist
+              else
+                itrimatch(j-nslavnode(i))=-1
+              endif
             endif
             if(itri.ne.0) then
               if(ioffset.eq.1) dist=0.d0
@@ -323,14 +345,98 @@ c     write(*,*) '**regular solution'
           endif
         enddo
 !     
-!     loop over all slave faces
+!     slave nodes with a clearance but without opposite master
+!     face: they may get in contact later on, if the parts slide.
+!     The normal direction and the gap as meshed are taken from the
+!     closest slave node which has an opposite master face. With
+!     OFFSET the gap as meshed is not needed: if no slave node has
+!     an opposite master face the normal of the master triangle with
+!     the closest center is used.
 !     
+        nestimated=0
+        if(any(itrimatch.eq.-1)) then
+          nmatch=count(itrimatch.gt.0)
+          allocate(jmatch(nmatch),xos(nmatch),yos(nmatch),zos(nmatch),
+     &         xs(nmatch),ys(nmatch),zs(nmatch),nxs(nmatch),
+     &         nys(nmatch),nzs(nmatch))
+          nmatch=0
+          do jj=1,nslav
+            if(itrimatch(jj).le.0) cycle
+            nmatch=nmatch+1
+            node=islavnode(nslavnode(i)+jj)
+            jmatch(nmatch)=jj
+            xos(nmatch)=co(1,node)
+            yos(nmatch)=co(2,node)
+            zos(nmatch)=co(3,node)
+            xs(nmatch)=xos(nmatch)
+            ys(nmatch)=yos(nmatch)
+            zs(nmatch)=zos(nmatch)
+            nxs(nmatch)=nmatch
+            nys(nmatch)=nmatch
+            nzs(nmatch)=nmatch
+          enddo
+          if(nmatch.gt.0) then
+            kflag=2
+            call dsort(xs,nxs,nmatch,kflag)
+            call dsort(ys,nys,nmatch,kflag)
+            call dsort(zs,nzs,nmatch,kflag)
+          endif
+!     
+          do jj=1,nslav
+            if(itrimatch(jj).ne.-1) cycle
+            j=nslavnode(i)+jj
+            node=islavnode(j)
+            dist=0.d0
+            if(nmatch.gt.0) then
+              kneigh=1
+              call near3d(xos,yos,zos,xs,ys,zs,nxs,nys,nzs,
+     &             co(1,node),co(2,node),co(3,node),nmatch,neigh,
+     &             kneigh)
+              jn=jmatch(neigh(1))
+              itri=itrimatch(jn)
+              if(ioffset.eq.0) then
+                dist=gapmatch(jn)
+                nestimated=nestimated+1
+              endif
+            elseif((ioffset.eq.1).and.(n.gt.0)) then
+              kneigh=1
+              call near3d(xo,yo,zo,x,y,z,nx,ny,nz,co(1,node),
+     &             co(2,node),co(3,node),n,neigh,kneigh)
+              itri=neigh(1)+itietri(1,i)-1
+            else
+              nomaster=nomaster+1
+              cycle
+            endif
+            clearnode=clear
+            if(itab.gt.0) then
+              call clearancetable_get(key,node,clearnode,ifound)
+              if(ifound.eq.0) clearnode=clear
+            endif
+            do k=1,3
+              clearslavnode(k,j)=(clearnode-dist)*straight(12+k,itri)
+            enddo
+          enddo
+          deallocate(jmatch,xos,yos,zos,xs,ys,zs,nxs,nys,nzs)
+        endif
+        deallocate(itrimatch,gapmatch)
+!     
+        if(nestimated.gt.0) then
+          write(*,*) '*INFO in adjustcontactnodes: ',nestimated
+          write(*,*) '      slave nodes with a *CLEARANCE value have no'
+          write(*,*) '      opposite master face; the gap as meshed is'
+          write(*,*) '      taken from the closest slave node which has'
+          write(*,*) '      one'
+        endif
         if(nomaster.gt.0) then
           write(*,*) '*WARNING in adjustcontactnodes: ',nomaster
-          write(*,*) '         slave nodes with a *CLEARANCE value have'
-          write(*,*) '         no opposite master face; their clearance'
-          write(*,*) '         is left as meshed'
+          write(*,*) '         slave nodes with a *CLEARANCE value: no'
+          write(*,*) '         node of the slave surface has an'
+          write(*,*) '         opposite master face; the clearance is'
+          write(*,*) '         left as meshed'
         endif
+!     
+!     loop over all slave faces
+!     
         if(itab.gt.0) then
           call clearancetable_unused(key,nunused)
           if(nunused.gt.0) then

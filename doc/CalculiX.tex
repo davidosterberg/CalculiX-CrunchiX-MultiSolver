@@ -20124,6 +20124,16 @@ nodes themselves are not moved, therefore the clearance is not visible in the
 displacements or in the plotted mesh. All values refer to the undeformed
 geometry.
 
+The clearance is determined once for each slave node and moves with it. Slave nodes
+without an opposite master face in the undeformed geometry also get their
+clearance, since they may come into contact if the parts slide. For these nodes the normal
+is taken from the closest slave node which has an opposite master face. If the clearance as
+meshed has to be replaced (VALUE, or TABULAR without OFFSET), the clearance as meshed
+is unknown at these nodes and is also taken from that closest node; the number of nodes is
+reported. This is exact if the gap in the mesh is uniform. If no node of the
+slave surface has an opposite master face, only OFFSET can be applied; else a
+warning is issued and the clearance is left as meshed.
+
 The card can be used before the first step and, for face-to-face penalty contact,
 within any step. OFFSET and TABULAR also require face-to-face penalty contact.
 
@@ -20204,7 +20214,7 @@ Example:
 linearly removes a clearance defined before.
 
 \bigskip
-Example files: clearance1, clearance2, clearance3, clearance4, contact14.
+Example files: clearance1, clearance2, clearance3, clearance4, clearance5, contact14.
 
 \subsection{\label{cload}*CLOAD}
 

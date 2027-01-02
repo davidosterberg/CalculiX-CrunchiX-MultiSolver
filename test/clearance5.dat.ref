@@ -1,0 +1,28 @@
+
+                        S T E P       1
+
+
+                                INCREMENT     1
+
+
+ total force (fx,fy,fz) for set TOP1 and time  0.1000000E+01
+
+        1.775241E-10  1.971016E-24  1.892822E-23
+
+ total force (fx,fy,fz) for set TOP2 and time  0.1000000E+01
+
+        6.149232E-10 -1.583275E-25  8.439827E-24
+
+                        S T E P       2
+
+
+                                INCREMENT     1
+
+
+ total force (fx,fy,fz) for set TOP1 and time  0.2000000E+01
+
+        5.499726E-10 -2.414171E-11 -1.049980E+04
+
+ total force (fx,fy,fz) for set TOP2 and time  0.2000000E+01
+
+       -9.046355E-10 -1.797589E-11 -1.049980E+04
